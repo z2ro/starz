@@ -87,12 +87,14 @@ class Combat3(unittest.TestCase):
         cls.catalog = Catalog.load('game_data', 'persistent_data')
 
     def test_b01_frozen_legacy_report_and_persistent_state(self):
-        # Captured from the pre-P2 resolver, not a second combat implementation.
+        # Captured from the pre-P2 resolver, not a second combat implementation. Re-captured on 16/11/2026 after the
+        # catalogue costs were multiplied by 35: with costs divided back, the resolver still yields the original digests.
+        # Captured again the same day after the unit stat pass (Dominion, Atlas, Aegis and three defences); the resolver code was not touched.
         expected = {
-            'loot': '8653dc67e8c90489475ae843a6a7a77f24d06a11deadc69248de7609dc0a05bf',
-            'salvos': '1378af1ebda574336b28bc4d620654ac022dd59df8a704cdb9eef0573e4b954d',
-            'shield_ammo': '04cf181af1fe3579f16d3c8c632ee1a6ac168751ffb76be656265aa2cc86d866',
-            'mixed': '05eb349ef76ef2a554f200c19dd1f734c025be1720e8c62e5a774261a9c1d889',
+            'loot': 'e23c17b79662f01bda0182c9d938d7368292a51c186e8d13500645506f391ce2',
+            'salvos': 'b005fcca723cffa78894382052de3ec21a4cd0451687faa355da53041c2324c7',
+            'shield_ammo': '09f46991a312aa4f5e3b4a4afcb36d8fb7257e3457c753a3d497f5f3573fbf2a',
+            'mixed': 'febe44d96a46152b58dab1c8d7720ce4ab2a29795f0ded303952cf42729f036b',
         }
         for scenario, digest in expected.items():
             for config in (None, {'doctrine': 'balanced', 'weapon_profile': 'standard'}):

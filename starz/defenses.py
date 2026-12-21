@@ -6,6 +6,7 @@ from uuid import uuid4, uuid5, NAMESPACE_URL
 from .data import DataValidationError
 from .effects import require_available
 from .progression import effect, level
+from . import pace
 
 
 def ensure_defenses(catalog, state):
@@ -82,7 +83,7 @@ def defense_quote(engine,id,count=1,repair=None):
     for entries in c.items.values():
         for content in sorted(entries.values(),key=lambda d:-len(d.id)):
             requirements=[re.sub(r'(?<![a-z0-9_])'+re.escape(content.id)+r'(?![a-z0-9_])',content.name,r) for r in requirements]
-    return {'links':links,'id':id,'count':count,'unit_cost' :{r:v*factor for r,v in item.cost.items()},'work_rate':1+effect(c,s,'build_speed'),'cost':{r:ceil(v*count*factor) for r,v in item.cost.items()},'duration':max(1,ceil(item.duration*count*factor/(1+effect(c,s,'build_speed')))),'requirements':requirements}
+    return {'links':links,'id':id,'count':count,'unit_cost' :{r:v*factor for r,v in item.cost.items()},'work_rate':1+effect(c,s,'build_speed'),'cost':{r:ceil(v*count*factor) for r,v in item.cost.items()},'duration':pace.seconds(item.duration*count*factor/(1+effect(c,s,'build_speed'))),'requirements':requirements}
 
 
 def build_defense(engine,id,count=1,repair=None):

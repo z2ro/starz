@@ -151,7 +151,7 @@ class StellarProjects(unittest.TestCase):
             e.state.population_total = 1000
             e.state.districts.update(processor=5, solar_field=100, orbital_shipyard=10,
                                     research_lab=15, civil_lab=1, military_lab=1, fundamental_lab=1)
-            e.state.stocks.update(refined_alloy=10000, components=10000, ion_fuel=10000, fusion_fuel=10000)
+            e.state.stocks.update(refined_alloy=1000000, components=1000000, ion_fuel=10000, fusion_fuel=10000)
         self.call(prepare)
 
     def call(self, function):

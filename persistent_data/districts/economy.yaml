@@ -3,21 +3,31 @@
   description: Extrai matéria-prima da superfície.
   category: Mining
   cost:
-    refined_alloy: 18
-    components: 4
-  duration: 20
+    refined_alloy: 630
+    components: 140
+  duration: 700
   workforce: 4
   energy_consumption: 2
   production:
     raw_ore: 12
+- id: storage_depot
+  name: Armazém planetário
+  description: Amplia em 60% por nível o limite de estoque de todos os recursos e
+    combustíveis do planeta.
+  category: Logistics
+  cost:
+    refined_alloy: 1050
+    components: 280
+  duration: 1050
+  workforce: 2
 - id: solar_field
   name: Campo solar
   description: Gera capacidade energética em órbita baixa.
   category: Energy
   cost:
-    refined_alloy: 15
-    components: 3
-  duration: 18
+    refined_alloy: 525
+    components: 105
+  duration: 630
   workforce: 2
   energy_generation: 8
 - id: processor
@@ -25,9 +35,9 @@
   description: Converte ferrita e voláteis em ligas utilizáveis.
   category: Industrial
   cost:
-    refined_alloy: 22
-    components: 6
-  duration: 28
+    refined_alloy: 770
+    components: 210
+  duration: 980
   workforce: 6
   energy_consumption: 4
   processing:
@@ -43,9 +53,9 @@
     repartido em três domínios.'
   category: Research
   cost:
-    refined_alloy: 25
-    components: 8
-  duration: 35
+    refined_alloy: 875
+    components: 280
+  duration: 1225
   workforce: 5
   energy_consumption: 3
   research_rate: 1
@@ -54,10 +64,10 @@
   description: Habitação, serviços e suporte populacional agregados.
   category: Civil
   cost:
-    refined_alloy: 20
-    components: 4
-  duration: 25
-  workforce: 3
+    refined_alloy: 700
+    components: 140
+  duration: 875
+  workforce: 0
   energy_consumption: 2
   population_capacity: 80
   construction_slots: 1
@@ -66,9 +76,9 @@
   description: Estrutura especial para montar naves na órbita do planeta.
   category: Logistics
   cost:
-    refined_alloy: 50
-    components: 20
-  duration: 60
+    refined_alloy: 1750
+    components: 700
+  duration: 2100
   workforce: 10
   energy_consumption: 6
   shipyard_slots: 1
@@ -77,9 +87,9 @@
   description: Extração renovável de insumos e combustível.
   category: Mining
   cost:
-    refined_alloy: 18
-    components: 4
-  duration: 25
+    refined_alloy: 630
+    components: 140
+  duration: 875
   workforce: 4
   energy_consumption: 2
   production:
@@ -89,9 +99,9 @@
   description: Voláteis alimentam viagens e manutenção naval.
   category: Industrial
   cost:
-    refined_alloy: 25
-    components: 6
-  duration: 30
+    refined_alloy: 875
+    components: 210
+  duration: 1050
   workforce: 5
   energy_consumption: 3
   processing:
@@ -104,9 +114,9 @@
   description: Converte liga em componentes industriais.
   category: Industrial
   cost:
-    refined_alloy: 45
-    components: 12
-  duration: 60
+    refined_alloy: 1575
+    components: 420
+  duration: 2100
   workforce: 8
   energy_consumption: 5
   processing:
@@ -121,9 +131,9 @@
   description: Adiciona 12 de poder defensivo local por nível contra incursões.
   category: Defense
   cost:
-    refined_alloy: 65
-    components: 20
-  duration: 60
+    refined_alloy: 2275
+    components: 700
+  duration: 2100
   workforce: 5
   energy_consumption: 4
   requires:
@@ -135,9 +145,9 @@
   category: Research
   science_domain: civil
   cost:
-    refined_alloy: 35
-    components: 12
-  duration: 45
+    refined_alloy: 1225
+    components: 420
+  duration: 1575
   workforce: 6
   energy_consumption: 4
   research_rate: 1.5
@@ -150,9 +160,9 @@
   category: Research
   science_domain: military
   cost:
-    refined_alloy: 35
-    components: 12
-  duration: 45
+    refined_alloy: 1225
+    components: 420
+  duration: 1575
   workforce: 6
   energy_consumption: 4
   research_rate: 1.5
@@ -165,9 +175,9 @@
   category: Research
   science_domain: fundamental
   cost:
-    refined_alloy: 35
-    components: 12
-  duration: 45
+    refined_alloy: 1225
+    components: 420
+  duration: 1575
   workforce: 6
   energy_consumption: 4
   research_rate: 1.5

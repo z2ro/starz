@@ -12,6 +12,8 @@ from .effects import require_available
 from .defenses import ensure_defenses, complete_defenses, regenerate_shields, build_defense
 from .travel import preview_travel as calculate_travel
 from .economy import produce
+from .storage import storage_limits
+from . import pace
 from .progression import effect, research_quote, building_quote, migrate_research, grant_legacy_tiers, DOMAINS
 
 
@@ -61,6 +63,11 @@ class GameState:
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "GameState":
         return cls(**value)
+
+
+# Each level of a generator yields this much more than the previous one, so energy keeps up with
+# exponential costs the way production does.
+ENERGY_GROWTH = 1.15
 
 
 class Engine:
@@ -121,7 +128,7 @@ class Engine:
     def science(self):
         if self.state.science_global is not None: return self.state.science_global
         c = self.capacities()
-        factor = min(c['energy_coverage'], c['workforce_coverage']) * (1 + effect(self.catalog, self.state, 'research'))
+        factor = min(c['energy_coverage'], c['workforce_coverage']) * (1 + effect(self.catalog, self.state, 'research')) * pace.SPEED
         general = self.state.districts.get('research_lab', 0)
         return {domain: {'capacity': general + self.state.districts.get(f'{domain}_lab', 0), 'specialized': self.state.districts.get(f'{domain}_lab', 0), 'rate': (general * self.catalog.get('districts', 'research_lab').research_rate / 3 + self.state.districts.get(f'{domain}_lab', 0) * (self.catalog.items['districts'][f'{domain}_lab'].research_rate if f'{domain}_lab' in self.catalog.items['districts'] else 0)) * factor} for domain in DOMAINS}
 
@@ -259,7 +266,7 @@ class Engine:
         construction_slots = shipyard_slots = 0
         for district_id, level in self.state.districts.items():
             district = self.catalog.get("districts", district_id)
-            generation += district.energy_generation * level
+            generation += district.energy_generation * level * (ENERGY_GROWTH ** max(0, level - 1) if self.state.universe is not None else 1)
             consumption += district.energy_consumption * level
             industrial += district.industrial_capacity * level
             construction_slots += district.construction_slots * level
@@ -307,16 +314,18 @@ class Engine:
         capacities = self.capacities()
         if elapsed <= 0:
             return
+        elapsed *= pace.SPEED
         factor = min(capacities['energy_coverage'], capacities['workforce_coverage'])
         regenerate_shields(self.catalog,self.state,elapsed,factor)
         self._repair_docked_ships(elapsed,factor)
         if self.state.universe is None:
             produce(self.catalog, self.state.stocks, self.state.districts, elapsed, factor)
         else:
-            produce(self.economic_catalog(), self.state.stocks, self.state.districts, elapsed, factor)
-            limit = 100000 * 1.7 ** (effect(self.catalog, self.state, 'storage') * 4)
-            for key in self.state.stocks:
-                self.state.stocks[key] = min(limit, self.state.stocks[key])
+            produce(self.economic_catalog(), self.state.stocks, self.state.districts, elapsed, factor, self.storage_limits())
+
+    def storage_limits(self) -> dict[str, float]:
+        """Storage ceiling of every resource on the active planet."""
+        return storage_limits(self.catalog, self.state.districts, effect(self.catalog, self.state, 'storage'))
 
     def _repair_docked_ships(self,seconds,factor):
         if self.state.universe is None or self.state.districts.get('orbital_shipyard',0)<1:return
@@ -338,7 +347,7 @@ class Engine:
             scale = 1.08 ** max(0, n - 1)
             efficiency = 1 + effect(self.catalog, self.state, 'processing' if district.processing else 'mining')
             outputs = {r: v * scale * efficiency * (1 + effect(self.catalog, self.state, 'components' if r == 'components' else 'alloy') if r in {'components', 'refined_alloy'} else 1) for r, v in district.production.items()}
-            changed['districts'][key] = district.model_copy(update={'production': outputs, 'processing': {r: v * scale for r, v in district.processing.items()}, 'energy_generation': district.energy_generation * (1 + effect(self.catalog, self.state, 'energy')), 'energy_consumption': district.energy_consumption / (1 + effect(self.catalog, self.state, 'energy_efficiency')), 'workforce': district.workforce / (1 + effect(self.catalog, self.state, 'workforce')), 'research_rate': district.research_rate * (1 + effect(self.catalog, self.state, 'research'))})
+            changed['districts'][key] = district.model_copy(update={'production': outputs, 'processing': {r: v * scale for r, v in district.processing.items()}, 'energy_generation': district.energy_generation * ENERGY_GROWTH ** max(0, n - 1) * (1 + effect(self.catalog, self.state, 'energy')), 'energy_consumption': district.energy_consumption / (1 + effect(self.catalog, self.state, 'energy_efficiency')), 'workforce': district.workforce / (1 + effect(self.catalog, self.state, 'workforce')), 'research_rate': district.research_rate * (1 + effect(self.catalog, self.state, 'research'))})
         return Catalog(changed, self.catalog.sources)
 
     def build(self, district_id: str, now: float | None = None) -> dict[str, Any]:
@@ -428,7 +437,7 @@ class Engine:
         ship = {
             "id": str(uuid4()), "hull_id": hull_id, "propulsion_id": propulsion_id,
             "fuel_id": fuel_id, "crew": hull.crew, "mass": hull.mass,
-            "ready_at": self.state.last_updated + hull.duration / (1 + effect(self.catalog, self.state, 'ship_speed')),
+            "ready_at": self.state.last_updated + hull.duration / (1 + effect(self.catalog, self.state, 'ship_speed')) / pace.SPEED,
             "origin_planet_id": self.state.planet_id,
             "system_x": self.state.system_x, "system_y": self.state.system_y,
         }

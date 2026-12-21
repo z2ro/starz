@@ -1,6 +1,7 @@
 """Open-ended research and building formulas, shared by simulation and previews."""
 from math import ceil
 from .data import DataValidationError
+from . import pace
 
 EFFECTS = {'energy_efficiency', 'energy', 'mining', 'processing', 'components', 'fleet_slots', 'sensors', 'espionage', 'counter_intelligence', 'speed', 'weapons', 'shields', 'armor', 'cargo', 'fuel', 'colonies', 'workforce', 'research', 'ship_speed', 'defense', 'carrier', 'transport', 'build_speed', 'alloy', 'population', 'expedition', 'storage', 'recruitment'}
 
@@ -89,4 +90,4 @@ def building_quote(catalog, state, key):
     current = state.districts.get(key, 0) + sum(j['id'] == key for j in state.construction)
     if current >= 50:
         raise DataValidationError('Limite de segurança: construção nível 50.')
-    return {'id': key, 'level': current, 'next_level': current + 1, 'cost': {r: ceil(v * 1.6 ** current) for r, v in district.cost.items()}, 'duration': max(1, ceil(district.duration * 1.4 ** current / (1 + effect(catalog, state, 'build_speed')))), 'production_multiplier': (current + 1) * 1.08 ** current, 'cost_growth': 1.6, 'time_growth': 1.4}
+    return {'id': key, 'level': current, 'next_level': current + 1, 'cost': {r: ceil(v * 1.6 ** current) for r, v in district.cost.items()}, 'duration': pace.seconds(district.duration * 1.4 ** current / (1 + effect(catalog, state, 'build_speed'))), 'production_multiplier': (current + 1) * 1.08 ** current, 'cost_growth': 1.6, 'time_growth': 1.4}

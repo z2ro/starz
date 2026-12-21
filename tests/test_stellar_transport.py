@@ -470,12 +470,12 @@ class CoreTransportPersistence(unittest.TestCase):
         def prepare(e):
             e.state.population_total = 1000
             e.state.districts.update(orbital_shipyard=4, solar_field=100)
-            e.state.stocks.update(refined_alloy=100000, components=100000, ion_fuel=100000)
+            e.state.stocks.update(refined_alloy=10000000, components=10000000, ion_fuel=100000)
             return [e.build_ship('wayfarer_hull', now=e.state.last_updated)['id'] for _ in range(2)]
         ships = store.run(actor, prepare)
         tug = store.transaction(actor, lambda session, empire, e:
             stellar.manufacture(session, empire, e, 'propulsion', uuid4().hex))
-        now[0] += 10000; store.tick()
+        now[0] = tug['complete_at']; store.tick()
         return ships, tug['module_id']
 
     def test_physical_repatriation_native_dispatch_offline_ticks_reinstalls_once_and_returns_fleet(self):

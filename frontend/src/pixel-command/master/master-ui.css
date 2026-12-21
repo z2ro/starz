@@ -143,3 +143,6 @@
 .master-ui .research-workspace .research-node{grid-template-columns:52px minmax(0,1fr)}.master-ui .research-workspace .research-node-art{width:52px;height:52px;background:#081019}.master-ui .research-workspace .research-node-art .research-sprite{width:48px;height:48px}
 .master-ui .research-workspace .px-building-heading .research-art{background:#081019}.master-ui .research-workspace .px-building-heading .research-art .research-sprite{width:64px;height:64px}
 .master-ui .research-workspace .research-node[data-state="Bloqueado"] .research-node-art{filter:grayscale(.85) brightness(.75)}
+/* Storage: a fill bar under each stock; coral when the warehouse is full. */
+.master-ui .resource-indicator .resource-fill{display:block;height:3px;margin-top:3px;background:#17303f}.master-ui .resource-indicator .resource-fill i{display:block;height:100%;background:var(--master-cyan)}
+.master-ui .resource-indicator[data-full] .resource-fill i{background:var(--master-coral)}.master-ui .resource-indicator[data-full] strong{color:var(--master-coral)}

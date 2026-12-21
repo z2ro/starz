@@ -2,6 +2,7 @@
 import math
 
 from .data import Catalog, DataValidationError
+from . import pace
 
 
 def travel_distance(origin, destination, *, intra_system=False):
@@ -14,7 +15,7 @@ def travel_distance(origin, destination, *, intra_system=False):
 
 
 def travel_seconds(distance, speed_factor, time_modifier=1):
-    return max(1, round(distance * 180 * time_modifier / speed_factor))
+    return max(1, round(distance * 180 * time_modifier / speed_factor / pace.SPEED))
 
 
 def preview_travel(catalog: Catalog, origin: tuple[int, int], destination: tuple[int, int], ship: dict, propulsion_id: str, mode: str, *, intra_system: bool = False) -> dict:

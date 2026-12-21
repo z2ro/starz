@@ -18,6 +18,10 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://universe:universe_local_only@universe-db:5432/universe
       STARZ_PERSISTENT: "1"
+      # Universe speed: 1 is the designed pace; raise it only for test universes.
+      STARZ_SPEED: "${STARZ_SPEED:-1}"
+      # Local development only: shows the "Liberar tudo" button, which builds, researches and stocks everything.
+      STARZ_DEV_UNLOCK: "${STARZ_DEV_UNLOCK:-0}"
       STARZ_UNIVERSE_SEED: STARZ-PERSISTENT
     ports: ["127.0.0.1:8030:8000"]
     depends_on:
