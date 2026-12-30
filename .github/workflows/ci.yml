@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: starz
+          POSTGRES_PASSWORD: starz_ci_only # throwaway, dies with the service container
+          POSTGRES_DB: starz_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U starz -d starz_ci"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://starz:starz_ci_only@localhost:5432/starz_ci
+      PERSISTENT_TEST_DATABASE_URL: postgresql+psycopg://starz:starz_ci_only@localhost:5432/starz_ci
+      CAMPAIGN_TEST_DATABASE_URL: postgresql+psycopg://starz:starz_ci_only@localhost:5432/starz_ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Install Python dependencies
+        # test_stellar_custody starts its server with .venv/bin/python.
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.lock
+          .venv/bin/python -m pip install --no-deps -e '.[test]'
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Build the frontend and install Chromium
+        # The same test opens the built frontend in a browser.
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps --only-shell chromium
+      - run: python -m compileall -q starz scripts tests
+      - run: python scripts/validate_game_data.py
+      - run: python scripts/check_frontend.py
+      - name: Run the unittest suite, no skips allowed
+        run: |
+          python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/unittest.log"
+          if ! grep -qx 'OK' "$RUNNER_TEMP/unittest.log"; then
+            echo '::error::The unittest summary is not a plain OK. Skipped tests, if any:'
+            grep -F '... skipped' "$RUNNER_TEMP/unittest.log" || true
+            exit 1
+          fi
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t starz:ci .
