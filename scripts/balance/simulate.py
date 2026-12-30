@@ -19,7 +19,7 @@ DOMAINS = ('civil', 'military', 'fundamental')
 
 
 def new_engine(catalog):
-    """Same opening state as a new empire (starz/persistent/service.py)."""
+    """Same opening state as a new empire (Engine.new)."""
     return Engine.new(catalog, 'STARZ-ALPHA', 0, 1, 0)
 
 

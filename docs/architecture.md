@@ -49,7 +49,7 @@ podem passar `now` explicitamente. Detalhes em [persistence.md](persistence.md).
 ## Limites
 
 - A geração de sistemas é determinística e sob demanda.
-- Só os sistemas com homeworld ou colônia ficam materializados.
+- Só os sistemas com homeworld, colônia ou estrela reservada ficam materializados.
 - Um sistema pode ter muitos PlanetStates; um império pode possuir muitos PlanetStates.
 - `Empire.home_planet_id` identifica o contexto planetário atual do slice.
 - Construções, pesquisa e frotas usam `complete_at`/`arrival_at`.

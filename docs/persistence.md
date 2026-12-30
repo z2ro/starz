@@ -23,7 +23,7 @@ e o escopo de [transações SQLAlchemy](https://docs.sqlalchemy.org/en/20/core/c
 | Tabela | Estado persistido |
 | --- | --- |
 | universe | UUID, seed, nome único, criação |
-| star_system | UUID, universo, coordenadas únicas; só sistemas com homeworld ou colônia |
+| star_system | UUID, universo, coordenadas únicas; só sistemas com homeworld, colônia ou estrela reservada |
 | empire | UUID, universo, sistema inicial, home_planet_id, nome do comandante, last_updated |
 | planet_state | UUID, owner opcional, sistema, planet_index e população mutável |
 | planet_stock | PK planet/resource_id, amount finito não negativo |
@@ -104,6 +104,6 @@ planetária local usa somente sua `fuel_reserve`. Ships persistem
 posição física, não como fonte econômica futura.
 
 Em `COLONIZE`, o mesmo `planet_id` financia população, recursos e combustível da
-missão, e é persistido como `colonization_origin_planet_id`. A API exige esse campo
-para colonização; `MOVE` e `SURVEY` podem usar a reserva quando não houver planeta
+missão, e é persistido como `colonization_origin_planet_id`. Sem esse campo, a API
+usa o homeworld; `MOVE` e `SURVEY` podem usar a reserva quando não houver planeta
 local aplicável.

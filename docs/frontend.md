@@ -23,7 +23,7 @@ a view no refresh:
 - `#/fleets`: posição, composição, missão, ETA e planejamento;
 - `#/relations`: diplomacia, mercado e registros;
 - `#/stellar`: projetos estelares;
-- `#/galaxy`: conhecimento da vizinhança, recentralização, previews e despacho.
+- `#/galaxy`: conhecimento da vizinhança, recentralização e atalho para planejar missões.
 
 O Planet View é um command center de três regiões: hero espacial central, overlays de
 operação sobre o canvas e inspector contextual à direita. A infraestrutura planetária

@@ -74,7 +74,8 @@ Histórico: a compatibilidade JSON abaixo saiu do runtime em D013; trabalho cien
 
 Manter `Technology.duration` como trabalho à taxa nominal 1 evita renomear conteúdo
 desnecessariamente. `remaining_work` é autoritativo, `complete_at` é previsão dinâmica.
-Pesquisa pode ser iniciada com laboratório sem cobertura e permanecer pausada.
+Pesquisa só inicia com taxa científica acima de zero; se a cobertura cair a zero
+depois, ela fica pausada.
 Estado legado converte prazo restante em trabalho usando a taxa nominal no último
 estado salvo; não reconstrói mudanças históricas não registradas. Slots antigos
 excedentes são preservados até terminar e impedem novos inícios enquanto ocupados.
