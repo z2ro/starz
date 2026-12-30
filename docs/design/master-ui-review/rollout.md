@@ -8,7 +8,7 @@ All persistent gameplay routes now render one GameShell, ResourceHUD and Sidebar
 
 Shared primitives: WorkspaceHeader, PixelPanel, PixelButton, PixelTabs/core Tabs, ResourceIndicator, ContextInspector, StatusIndicator and existing ContentPages pagination. The original Button/Panel/Inspector/Badge APIs delegate to the shared primitives. Resource icons in stocks/costs use the same approved identity map as the HUD.
 
-Removed: the route-dependent PixelShell masthead, resource band/toggle, sidebar implementation and 82 unused legacy CSS selectors. The old nonpersistent compatibility bootstrap remains in AppShell because it is still used outside the persistent game; independent labs and authentication are not given a fabricated empire HUD.
+Removed: the route-dependent PixelShell masthead, resource band/toggle, sidebar implementation and 82 unused legacy CSS selectors. Independent labs and authentication are not given a fabricated empire HUD.
 
 Planet keeps its existing image/procedural renderer, physical data, installation data and operations. Its persistent-mode presentation uses explicit scene/data/operations subviews, rather than imposing the old vertically oversized hero. No procedural graphics were replaced.
 

@@ -4,7 +4,8 @@ StarZ usa um monólito modular:
 
 ```text
 FastAPI (api.py)
-  -> db/store.py (transação e mapper ORM ↔ GameState)
+  -> persistent/ (contas, sessões, ordens e locks do universo)
+  -> db/store.py (mapper ORM ↔ GameState)
     -> simulation.py (state, timestamps, rules)
       -> universe.py (seed + coordinates)
       -> data.py (YAML + Pydantic)
@@ -12,7 +13,7 @@ FastAPI (api.py)
       -> travel.py (origem explícita, distância, ETA e consumo)
       -> effects.py (handler de unlock e requirements)
     -> db/models.py (SQLAlchemy 2 / PostgreSQL)
-alembic (schema) / bootstrap (dados iniciais)
+alembic (schema) / criação do universo no primeiro tick
 frontend/ (SPA React + TypeScript + Vite + CSS)
 ```
 
@@ -39,16 +40,16 @@ apresentação; não existe física orbital, terrain simulation ou gameplay no W
 
 O núcleo não depende de FastAPI nem de banco. A engine recebe `now` explicitamente, usa timestamps para trabalho de longa duração e avança estado de forma lazy quando consultado.
 
-O PostgreSQL é a única fonte de estado no runtime. `Store.run(empire_id, action,
-planet_id=...)` abre transação, trava a linha do império, carrega o planeta explícito,
-avança a engine e persiste o resultado.
+O PostgreSQL é a única fonte de estado no runtime. `PersistentStore.transaction(empire_id,
+action, planet_id=...)` abre transação, trava o universo, resolve o que venceu, carrega o
+planeta explícito e persiste o resultado.
 O ORM não entra na engine. Relógio real é fornecido depois de obter o lock; testes
 podem passar `now` explicitamente. Detalhes em [persistence.md](persistence.md).
 
 ## Limites
 
 - A geração de sistemas é determinística e sob demanda.
-- Só o sistema do jogador fica materializado no estado inicial.
+- Só os sistemas com homeworld ou colônia ficam materializados.
 - Um sistema pode ter muitos PlanetStates; um império pode possuir muitos PlanetStates.
 - `Empire.home_planet_id` identifica o contexto planetário atual do slice.
 - Construções, pesquisa e frotas usam `complete_at`/`arrival_at`.
@@ -59,7 +60,7 @@ podem passar `now` explicitamente. Detalhes em [persistence.md](persistence.md).
 `advance(now)` rejeita tempo regressivo ou não finito, aceita zero e é idempotente.
 Aplica eventos vencidos no cursor, encontra o próximo boundary, produz até ele e
 aplica todos os eventos daquele instante. Empates são resolvidos por construção
-(timestamp/ID), pesquisa e frotas (ID). Não existe scheduler ou tick global.
+(timestamp/ID), pesquisa e frotas (ID). Um heartbeat de 2 segundos chama o mesmo avanço.
 
 Energia: `coverage = 1` para consumo zero; caso contrário `min(1, geração/consumo)`.
 Trabalho: `supply = max(0, total - crew_committed)`; cobertura é `min(1, supply/demand)`
@@ -76,11 +77,11 @@ Extração precede processamento; processos concorrentes têm prioridade estáve
 
 `fleet.ship_ids` é a fonte de ownership. Naves sem referência em fleet são unattached;
 uma nave attached continua na mesma entidade após ARRIVED e pode viajar novamente.
-O slice mantém uma nave por frota. `x/y` representam a posição de partida durante
+Uma frota contém uma ou mais naves. `x/y` representam a posição de partida durante
 TRANSIT e o destino após ARRIVED; não há interpolação visual contínua nesta tarefa.
 `travel.py` recebe origem e destino explicitamente, nunca consulta o home system.
 
-Frotas persistem `MOVE`, `SURVEY` ou `COLONIZE`. A chegada colonial cria uma mudança
+Frotas persistem a missão da ordem. A chegada colonial cria uma mudança
 de domínio que o Store materializa como StarSystem/PlanetState; a engine não usa ORM.
 A chegada `SURVEY` usa o mesmo boundary
 temporal para registrar a coordenada em `GameState.system_knowledge`; inserção
@@ -91,13 +92,13 @@ Stocks e combustível são persistidos por `planet_id` em `planet_stock`. O plan
 usa `GameState.stocks`; `stocks_by_planet` mantém os demais estoques necessários para
 persistência e origem física de viagens. Não existe transferência implícita entre
 mundos. Pesquisa permanece global ao império e naves/frotas permanecem imperiais.
-READ COMMITTED + SELECT FOR UPDATE na linha do império serializa ações mesmo entre
+READ COMMITTED + advisory lock transacional do universo serializa ações mesmo entre
 processos. Erro de domínio ou de constraint causa rollback de toda a transação,
 incluindo avanço lazy. Não há RLock local nem escrita de state.json.
 Trabalho restante salvo é preservado, inclusive quando a pesquisa está pausada.
 
 Colonização reserva `(x, y, planet_index)` por uma fleet `COLONIZE` em trânsito.
-Advisory lock transacional por alvo serializa a validação entre impérios; a unicidade
+O lock do universo serializa a validação entre impérios; a unicidade
 `(system_id, planet_index)` é a garantia final. Abrir Galaxy não materializa corpos.
 `PlanetState.last_updated` mantém o cursor lazy local de produção/obras; eventos
 globais usam `Empire.last_updated`, avançados no contexto do homeworld.
@@ -118,16 +119,15 @@ Cada intervalo desconta taxa efetiva × segundos de `remaining_work`. A previsã
 conclusão entra como boundary; após cada boundary a taxa e o ETA são recalculados.
 `complete_at` é somente previsão (null se pausada), não autoridade sobre progresso.
 Mudanças de tripulação na montagem também atualizam o ETA. Sem cobertura, trabalho
-é preservado. Não há tick global nem progresso por segundo persistido.
+é preservado.
 
 ## Contrato HTTP
 
-`/api/travel` e `/api/travel-preview` aceitam `fleet_id` ou `ship_id` opcional,
-mutuamente exclusivos. Sem ambos: primeira fleet ARRIVED por ID; caso não exista,
-primeira nave pronta unattached. Ambos usam o mesmo resolvedor de origem/ownership.
-IDs inválidos, frota em trânsito, motor incompatível e destino igual à origem dão 400.
-Coordenadas fora dos limites dão 422. Preview retorna todos os regimes do catálogo,
-com origem/destino/distância; não debita combustível.
+Fora `/api/catalog`, `/api/auth/login` e `/api/auth/register`, toda rota `/api/` responde
+401 sem sessão. `/api/universe/mission` recebe `ship_ids`, missão e destino;
+`/api/universe/mission-preview` valida a mesma ordem e não debita combustível. IDs
+inválidos, frota em trânsito e motor incompatível dão 400. Coordenadas fora dos limites
+dão 422.
 
 `/api/state` inclui naves, missão de frota, todos os campos de cobertura, `travel_modes` e
 `unlocked_content`. `/api/catalog` projeta para a UI as definições YAML de recursos,
@@ -140,5 +140,5 @@ explícitas e mostra erros da API.
 O cliente usa React Router `HashRouter` e TanStack Query. Queries de state, catálogo e
 galáxia possuem chaves explícitas; mutations invalidam o state afetado. O state sincroniza
 a cada 15 segundos enquanto há atividade temporal e a página está visível. Countdowns são
-visuais: o backend continua avançando o universo apenas em requests. Detalhes em
+visuais: a autoridade do tempo é o backend. Detalhes em
 [frontend.md](frontend.md).

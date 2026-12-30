@@ -35,11 +35,10 @@
 ## Pending
 
 - Lore de origem da civilização.
-- Combate orbital e de superfície.
-- Estoques são físicos por planeta; transporte, reabastecimento remoto, migração
-  populacional, terraformação, colonização avançada, diplomacia e logística.
+- Combate de superfície.
+- Reabastecimento remoto, migração populacional, terraformação e colonização avançada.
 - Fenômenos dinâmicos, debris e efeitos ambientais de guerra.
 - Política de clusters de spawn para escala multi-jogador.
-- Autenticação, ownership multiusuário e operação em produção.
+- Operação em produção.
 - Sensores, níveis intermediários de conhecimento e levantamento orbital detalhado.
 - Naves e módulos especializados em exploração.

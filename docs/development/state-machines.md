@@ -27,7 +27,7 @@ This is a navigation aid for the current code, not an executable specification o
 
 | Machine / family | State and important boundary | Evidence |
 |---|---|---|
-| Session gate | Configuration loading/failure, authenticated, unauthenticated (HTTP 401), account-check failure/retry; registration/login submissions have separate pending/error state. | `frontend/src/universe/SessionGate.tsx`, `frontend/src/api/client.ts` |
+| Session gate | Account check loading, authenticated, unauthenticated (HTTP 401), account-check failure/retry; registration/login submissions have separate pending/error state. | `frontend/src/universe/SessionGate.tsx`, `frontend/src/api/client.ts` |
 | Server queries and mutations | Loading, success, failure and background refresh; identity and selected planet are part of query keys. Do not treat cached information as authorization. | `frontend/src/api/queries.ts`, `frontend/src/api/client.ts`, `frontend/src/components/shell/AppShell.tsx` |
 | Active planet and navigation | Route, selected planet, mobile workspace panel, filters, pagination and selected entities interact; planet changes must not mix snapshots. | `frontend/src/pixel-command/ViewportWorkspace.tsx`, `frontend/src/universe/DevelopmentView.tsx`, `frontend/src/views/GalaxyView.tsx` |
 | Tutorial and return summary | Guide steps can be detected, skipped or hidden; progress and visit snapshots are local presentation data, not proof of server actions. | `frontend/src/universe/experience.ts`, `FirstSessionGuide.tsx`, `ReturnSummary.tsx` |
