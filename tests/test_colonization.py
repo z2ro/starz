@@ -1,28 +1,22 @@
 import copy
 import unittest
-from pathlib import Path
 
 from pydantic import ValidationError
 
-from starz.data import Catalog, Colonization, DataValidationError
+from starz.data import Colonization, DataValidationError
 from starz.simulation import Engine
 from starz.universe import colonization_viability, generate_system
-
-ROOT = Path(__file__).parents[1]
+from tests.universe_state import dispatch, new_engine, universe_catalog
 
 
 class ColonizationDomainTests(unittest.TestCase):
     def setUp(self):
-        self.catalog = Catalog.load(ROOT / 'game_data')
-        self.engine = Engine.new(self.catalog, now=0)
-        self.engine.state.districts['orbital_shipyard'] = 1
-        ship = self.engine.build_ship(now=0)
-        x, y = self.engine.state.system_x, self.engine.state.system_y
-        outward = self.engine.send_fleet(x - 1, y, 'chemical_drive', 'NORMAL', now=ship['ready_at'])
-        self.engine.advance(outward['arrival_at'])
-        home = self.engine.send_fleet(x, y, 'chemical_drive', 'NORMAL', now=outward['arrival_at'], fleet_id=outward['id'])
-        self.engine.advance(home['arrival_at'])
-        self.fleet_id = home['id']
+        self.catalog = universe_catalog()
+        self.engine = new_engine(self.catalog)
+        self.ship = self.engine.build_ship(now=0)
+        self.engine.advance(self.ship['ready_at'])
+        # Each level of colonial astrophysics allows one world beside the homeworld.
+        self.engine.state.universe['levels']['astrophysics'] = 1
 
     def target(self, viability='VIABLE'):
         hx, hy = self.engine.state.system_x, self.engine.state.system_y
@@ -38,7 +32,7 @@ class ColonizationDomainTests(unittest.TestCase):
 
     def colonize(self, target):
         x, y, index = target
-        return self.engine.send_fleet(x, y, 'chemical_drive', 'ECONOMY', now=self.engine.state.last_updated, fleet_id=self.fleet_id, mission='COLONIZE', target_planet_index=index)
+        return dispatch(self.engine, x, y, [self.ship['id']], 'COLONIZE', planet_index=index)
 
     def test_validation_cost_population_and_target(self):
         target = self.target()
@@ -60,6 +54,9 @@ class ColonizationDomainTests(unittest.TestCase):
         self.engine.state.stocks['components'] = 0
         with self.assertRaisesRegex(DataValidationError, 'Recursos'):
             self.colonize(target)
+        self.engine.state.universe['levels']['astrophysics'] = 0
+        with self.assertRaisesRegex(DataValidationError, 'limite de colônias'):
+            self.colonize(target)
 
     def test_arrival_creates_one_colony_without_duplication_and_is_partition_independent(self):
         target = self.target()
@@ -72,6 +69,7 @@ class ColonizationDomainTests(unittest.TestCase):
         self.assertEqual(self.engine.state.population_total, population_before - rules.population)
         for resource, amount in rules.cost.items():
             self.assertEqual(self.engine.state.stocks[resource], stocks_before[resource] - amount)
+        self.engine.state.districts = {}  # Stocks stand still, so the two partitions compare exactly.
         split = Engine(self.catalog, copy.deepcopy(self.engine.state))
         self.engine.advance(mission['arrival_at'] + 100)
         split.advance(mission['arrival_at'] - 1)
@@ -87,13 +85,16 @@ class ColonizationDomainTests(unittest.TestCase):
         self.engine.advance(mission['arrival_at'] + 200)
         self.assertEqual(self.engine.state.notices.count(notice), 1)
 
-    def test_move_and_survey_remain_compatible(self):
+    def test_move_and_survey_carry_no_colonial_target(self):
         x, y = self.engine.state.system_x + 1, self.engine.state.system_y
-        survey = self.engine.send_fleet(x, y, 'chemical_drive', 'ECONOMY', now=self.engine.state.last_updated, fleet_id=self.fleet_id, mission='SURVEY')
+        survey = dispatch(self.engine, x, y, [self.ship['id']], 'SURVEY')
         self.engine.advance(survey['arrival_at'])
         self.assertEqual(self.engine.knowledge_level(x, y), 'SURVEYED')
-        move = self.engine.send_fleet(x + 1, y, 'chemical_drive', 'ECONOMY', now=survey['arrival_at'], fleet_id=self.fleet_id)
+        move = dispatch(self.engine, x + 1, y, [self.ship['id']])
+        self.assertIsNone(survey['target_planet_index'])
         self.assertIsNone(move['target_planet_index'])
+        self.engine.advance(move['arrival_at'])
+        self.assertEqual(self.engine.state.new_colonies, [])
 
     def test_colonization_balance_is_typed_and_validated(self):
         raw = self.engine.colonization_rules.model_dump()

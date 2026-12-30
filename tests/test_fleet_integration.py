@@ -1,21 +1,23 @@
-"""Provisional catalog through the existing build and travel engine (no new rules)."""
+"""The ship catalog through the build and dispatch rules."""
 import unittest
 import json
 from pathlib import Path
-from starz.data import Catalog, DataValidationError
-from starz.simulation import Engine
+from starz.data import DataValidationError
+from tests.universe_state import dispatch, new_engine, universe_catalog
 
 
 class FleetIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.catalog = Catalog.load(Path(__file__).parents[1] / 'game_data')
+        self.catalog = universe_catalog()
 
     def engine(self):
-        engine = Engine.new(self.catalog, now=1000)
+        engine = new_engine(self.catalog, now=1000)
         engine.state.districts = {'orbital_shipyard': 1}
-        engine.state.research['completed'] = ['orbital_engineering', 'nuclear_propulsion']
+        done = ['orbital_engineering', 'nuclear_propulsion', *(t.id for t in self.catalog.items['technologies'].values() if t.advances_tier)]
+        engine.state.research['completed'] = done
+        engine.state.universe['levels'] = dict.fromkeys(done, 1)
         engine.state.population_total = 1000
-        engine.state.stocks.update(refined_alloy=10000, components=10000, ion_fuel=10000, fusion_fuel=10000)
+        engine.state.stocks.update(refined_alloy=50000, components=50000, ion_fuel=10000, fusion_fuel=10000)
         return engine
 
     def test_all_ten_build_with_real_cost_duration_and_travel(self):
@@ -32,12 +34,13 @@ class FleetIntegrationTests(unittest.TestCase):
                 ship = e.build_ship(hull.id, propulsion, fuel, now=1000)
                 self.assertEqual(ship['mass'], hull.mass)
                 self.assertEqual(ship['crew'], hull.crew)
-                self.assertEqual(ship['ready_at'], 1000 + hull.duration)
+                # Orbital engineering level 1 assembles 5% faster.
+                self.assertAlmostEqual(ship['ready_at'], 1000 + hull.duration / 1.05)
                 for key, amount in hull.cost.items():
                     self.assertEqual(e.state.stocks[key], before[key] - amount)
                 self.assertEqual(e.capacities()['shipyard_slots_available'], 0)
                 e.advance(ship['ready_at'])
-                fleet = e.send_fleet(e.state.system_x + 1, e.state.system_y, propulsion, 'NORMAL', now=ship['ready_at'], ship_id=ship['id'])
+                fleet = dispatch(e, e.state.system_x + 1, e.state.system_y, [ship['id']])
                 self.assertEqual(fleet['status'], 'TRANSIT')
                 self.assertEqual(fleet['ship_ids'], [ship['id']])
                 e.advance(fleet['arrival_at'])

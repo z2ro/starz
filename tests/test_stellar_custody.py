@@ -738,7 +738,7 @@ class CustodyPersistence(unittest.TestCase):
                 for client in clients:
                     await client.aclose()
 
-        with patch.object(api.app.state, 'store', store, create=True), patch.object(api.app.state, 'persistent', True, create=True):
+        with patch.object(api.app.state, 'store', store, create=True):
             asyncio.run(exercise())
 
     def test_t64_browser_cession_privacy(self):
@@ -775,7 +775,7 @@ class CustodyPersistence(unittest.TestCase):
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
         env = {**os.environ, 'DATABASE_URL': os.environ['PERSISTENT_TEST_DATABASE_URL'],
-               'PGOPTIONS': '-csearch_path=' + self.schema, 'STARZ_PERSISTENT': '1',
+               'PGOPTIONS': '-csearch_path=' + self.schema,
                'T64_URL': f'http://127.0.0.1:{port}', 'T64_NAMES': json.dumps(names),
                'T64_UNIT': unit, 'T64_OPERATION': offer['operation_id'], 'T64_HOME': home}
         server = subprocess.Popen(['.venv/bin/python', '-m', 'uvicorn', 'starz.api:app',

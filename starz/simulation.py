@@ -7,10 +7,9 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from .data import Catalog, DataValidationError, District, Hull, Propulsion, Technology
-from .universe import StarSystem, colonization_viability, find_spawn_system, generate_system
+from .universe import StarSystem, colonization_viability, generate_system
 from .effects import require_available
 from .defenses import ensure_defenses, complete_defenses, regenerate_shields, build_defense
-from .travel import preview_travel as calculate_travel
 from .economy import produce
 from .storage import storage_limits
 from . import pace
@@ -44,7 +43,7 @@ class GameState:
     occupied_planets: list[str] = field(default_factory=list)
     colonization_claims: dict[str, str] = field(default_factory=dict)
     new_colonies: list[dict[str, Any]] = field(default_factory=list)
-    universe: dict[str, Any] | None = None
+    universe: dict[str, Any] = field(default_factory=dict)
     defenses: dict = field(default_factory=dict)
     stellar_states: dict[str, dict] = field(default_factory=dict)
     science_global: dict | None = None
@@ -52,10 +51,7 @@ class GameState:
     planet_last_updated: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        result = asdict(self)
-        if self.universe is None:
-            result.pop('universe')
-        return result
+        return asdict(self)
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "GameState":
@@ -71,14 +67,20 @@ class Engine:
     def __init__(self, catalog: Catalog, state: GameState):
         self.catalog = catalog
         self.state = state
-        if state.universe is not None: ensure_defenses(catalog,state)
+        ensure_defenses(catalog,state)
 
     @classmethod
-    def new(cls, catalog: Catalog, seed: str = "STARZ-ALPHA", now: float | None = None) -> "Engine":
-        system, report = find_spawn_system(seed, catalog)
-        started_at = time.time() if now is None else now
-        state = GameState(seed, system.x, system.y, {"raw_ore": 220, "volatiles": 100, "refined_alloy": 140, "components": 55, "ion_fuel": 80, "fusion_fuel": 0}, districts={"civil_district": 1, "solar_field": 3, "ore_extractor": 1, "research_lab": 1}, last_updated=started_at, notices=[f"Spawn avaliado: {report.score:.2f} / acesso inicial equilibrado."], system_knowledge={f'{system.x}:{system.y}': started_at}, occupied_planets=[f'{system.x}:{system.y}:0'])
-        return cls(catalog, state)
+    def new(cls, catalog: Catalog, seed: str, x: int, y: int, now: float) -> "Engine":
+        """Opening state of an empire whose homeworld is planet 0 of the system at ``x``, ``y``."""
+        return cls(catalog, GameState(
+            seed, x, y, home_system_x=x, home_system_y=y, last_updated=now,
+            stocks={'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 4000, 'fusion_fuel': 1000},
+            districts={'civil_district': 2, 'solar_field': 5, 'ore_extractor': 1, 'research_lab': 1, 'processor': 1, 'volatile_well': 1, 'fuel_refinery': 1, 'orbital_shipyard': 1},
+            system_knowledge={f'{x}:{y}': now},
+            universe={'levels': {'orbital_engineering': 1}, 'reports': [], 'mode': 'persistent'},
+            research={'active': None, 'complete_at': None, 'completed': ['orbital_engineering'], 'completed_at': {'orbital_engineering': now}},
+            notices=['Universo persistente: a produção, pesquisa e frotas continuam enquanto você está offline.'],
+        ))
 
     def system(self) -> StarSystem:
         return replace(generate_system(self.state.seed, self.state.system_x, self.state.system_y, self.catalog), selected_planet_index=self.state.planet_index)
@@ -130,17 +132,17 @@ class Engine:
         return {domain: {'capacity': general + self.state.districts.get(f'{domain}_lab', 0), 'specialized': self.state.districts.get(f'{domain}_lab', 0), 'rate': (general * self.catalog.get('districts', 'research_lab').research_rate / 3 + self.state.districts.get(f'{domain}_lab', 0) * (self.catalog.items['districts'][f'{domain}_lab'].research_rate if f'{domain}_lab' in self.catalog.items['districts'] else 0)) * factor} for domain in DOMAINS}
 
     def research_jobs(self):
-        return list(self.state.universe['research_domains'].values()) if self.state.universe is not None and 'research_domains' in self.state.universe else [self.state.research]
+        return list(self.state.universe['research_domains'].values()) if 'research_domains' in self.state.universe else [self.state.research]
 
     def research_rate(self, job):
-        if self.state.universe is None or job.get('legacy_rate'): return self.capacities()['effective_research_rate']
+        if job.get('legacy_rate'): return self.capacities()['effective_research_rate']
         return self.science()[self.catalog.get('technologies', job['active']).domain]['rate']
 
     def _research_eta(self) -> None:
         for job in self.research_jobs():
             rate = self.research_rate(job) if job['active'] else 0
             job['complete_at'] = self.state.last_updated + job['remaining_work'] / rate if job['active'] and rate > 0 else None
-        if self.state.universe is not None and 'research_domains' in self.state.universe:
+        if 'research_domains' in self.state.universe:
             active = sorted((job for job in self.research_jobs() if job['active']), key=lambda job: job['complete_at'] if job['complete_at'] is not None else float('inf'))
             self.state.research.update({key: active[0][key] if active else (0 if key == 'remaining_work' else None) for key in ('active','remaining_work','complete_at')})
 
@@ -149,12 +151,11 @@ class Engine:
         for research in self.research_jobs():
             if research["active"] and research['remaining_work'] <= 0:
                 self.state.research.setdefault('completed_at', {})[research['active']] = now
-                if self.state.universe is not None:
-                    levels = self.state.universe.setdefault('levels', {})
-                    levels[research['active']] = levels.get(research['active'], 0) + 1
+                levels = self.state.universe.setdefault('levels', {})
+                levels[research['active']] = levels.get(research['active'], 0) + 1
                 if research['active'] not in self.state.research['completed']:
                     self.state.research['completed'].append(research['active'])
-                if self.state.universe is not None and research.get('legacy_rate'):
+                if research.get('legacy_rate'):
                     grant_legacy_tiers(self.state, self.catalog.get('technologies', research['active']), now)
                 self.state.notices.insert(0, f"Pesquisa concluída: {research['active']}.")
                 research["active"] = None
@@ -174,7 +175,7 @@ class Engine:
         complete_defenses(self.catalog,self.state,now)
         finished = sorted((item for item in self.state.construction if item["complete_at"] <= now), key=lambda item: (item['complete_at'], item['id']))
         for item in finished:
-            if item['id']=='orbital_battery' and self.state.universe is not None:
+            if item['id']=='orbital_battery':
                 self.state.defenses['units'].append({'id':item['job_id'],'type':'point_defense','hp':self.catalog.get('defenses','point_defense').hull_points,'charge':0})
             else:
                 self.state.districts[item["id"]] = self.state.districts.get(item["id"], 0) + 1
@@ -214,7 +215,7 @@ class Engine:
             return {'eligible': False, 'reason': 'Planeta inexistente.'}
         key = self.planet_key(x, y, planet_index)
         viability = colonization_viability(system.planets[planet_index], self.colonization_rules)
-        if self.state.universe is not None and len(self.state.planets) + sum(f['status'] == 'TRANSIT' and f.get('mission') == 'COLONIZE' for f in self.state.fleets) >= 1 + int(effect(self.catalog, self.state, 'colonies')):
+        if len(self.state.planets) + sum(f['status'] == 'TRANSIT' and f.get('mission') == 'COLONIZE' for f in self.state.fleets) >= 1 + int(effect(self.catalog, self.state, 'colonies')):
             return {'eligible': False, 'reason': 'Astrofísica insuficiente: limite de colônias.', 'viability': viability}
         if key in self.state.occupied_planets:
             return {'eligible': False, 'reason': 'Planeta já colonizado.', 'viability': viability}
@@ -261,18 +262,17 @@ class Engine:
         construction_slots = shipyard_slots = 0
         for district_id, level in self.state.districts.items():
             district = self.catalog.get("districts", district_id)
-            generation += district.energy_generation * level * (ENERGY_GROWTH ** max(0, level - 1) if self.state.universe is not None else 1)
+            generation += district.energy_generation * level * ENERGY_GROWTH ** max(0, level - 1)
             consumption += district.energy_consumption * level
             industrial += district.industrial_capacity * level
             construction_slots += district.construction_slots * level
             shipyard_slots += district.shipyard_slots * level
             population_demand += district.workforce * level
             research_rate += district.research_rate * level
-        if self.state.universe is not None:
-            for unit in self.state.defenses.get('units',[]):
-                item=self.catalog.get('defenses',unit['type'])
-                consumption+=item.energy_consumption
-                population_demand+=item.workforce
+        for unit in self.state.defenses.get('units',[]):
+            item=self.catalog.get('defenses',unit['type'])
+            consumption+=item.energy_consumption
+            population_demand+=item.workforce
         generation *= 1 + effect(self.catalog, self.state, 'energy')
         population_demand /= 1 + effect(self.catalog, self.state, 'workforce')
         research_rate *= 1 + effect(self.catalog, self.state, 'research')
@@ -313,17 +313,14 @@ class Engine:
         factor = min(capacities['energy_coverage'], capacities['workforce_coverage'])
         regenerate_shields(self.catalog,self.state,elapsed,factor)
         self._repair_docked_ships(elapsed,factor)
-        if self.state.universe is None:
-            produce(self.catalog, self.state.stocks, self.state.districts, elapsed, factor)
-        else:
-            produce(self.economic_catalog(), self.state.stocks, self.state.districts, elapsed, factor, self.storage_limits())
+        produce(self.economic_catalog(), self.state.stocks, self.state.districts, elapsed, factor, self.storage_limits())
 
     def storage_limits(self) -> dict[str, float]:
         """Storage ceiling of every resource on the active planet."""
         return storage_limits(self.catalog, self.state.districts, effect(self.catalog, self.state, 'storage'))
 
     def _repair_docked_ships(self,seconds,factor):
-        if self.state.universe is None or self.state.districts.get('orbital_shipyard',0)<1:return
+        if self.state.districts.get('orbital_shipyard',0)<1:return
         from .persistent.combat import local_defenders
         health=self.state.universe.setdefault('ship_health',{})
         budget=seconds*2*self.state.districts['orbital_shipyard']*factor
@@ -334,7 +331,6 @@ class Engine:
             health[ship['id']]+=repair;budget-=repair
 
     def economic_catalog(self):
-        if self.state.universe is None: return self.catalog
         changed = dict(self.catalog.items)
         changed['districts'] = {}
         for key, district in self.catalog.items['districts'].items():
@@ -347,7 +343,7 @@ class Engine:
 
     def build(self, district_id: str, now: float | None = None) -> dict[str, Any]:
         self.advance(now)
-        if district_id=='orbital_battery' and self.state.universe is not None:return build_defense(self,'point_defense')
+        if district_id=='orbital_battery':return build_defense(self,'point_defense')
         district: District = self.catalog.get("districts", district_id)  # type: ignore[assignment]
         require_available(self.catalog, self.state, district)
         capacities = self.capacities()
@@ -357,7 +353,7 @@ class Engine:
             raise DataValidationError("capacidade energética insuficiente")
         if capacities['construction_slots_available'] < 1:
             raise DataValidationError('slots de construção ocupados ou indisponíveis')
-        quote = building_quote(self.catalog, self.state, district_id) if self.state.universe is not None else {'cost': district.cost, 'duration': district.duration}
+        quote = building_quote(self.catalog, self.state, district_id)
         self._pay(quote['cost'])
         complete_at = self.state.last_updated + quote['duration']
         self.state.construction.append({"id": district_id, "complete_at": complete_at, "job_id": str(uuid4()), "started_at": self.state.last_updated})
@@ -368,7 +364,7 @@ class Engine:
         self.advance(now)
         district: District = self.catalog.get("districts", district_id)  # type: ignore[assignment]
         level = self.state.districts.get(district_id, 0)
-        if district_id == 'orbital_battery' and self.state.universe is not None:
+        if district_id == 'orbital_battery':
             raise DataValidationError('baterias são gerenciadas em Defesas')
         if level < 1:
             raise DataValidationError('instalação não construída')
@@ -396,15 +392,13 @@ class Engine:
         self.advance(now)
         technology: Technology = self.catalog.get("technologies", technology_id)  # type: ignore[assignment]
         migrate_research(self.catalog, self.state)
-        job = self.state.universe["research_domains"][technology.domain] if self.state.universe is not None else self.state.research
+        job = self.state.universe["research_domains"][technology.domain]
         if job["active"]:
             raise DataValidationError("já existe pesquisa em andamento neste domínio")
-        if self.state.universe is None and technology_id in self.state.research["completed"]:
-            raise DataValidationError("pesquisa já concluída")
         require_available(self.catalog, self.state, technology)
-        if (self.science()[technology.domain]["rate"] if self.state.universe is not None else self.capacities()["research_rate"]) <= 0:
+        if self.science()[technology.domain]["rate"] <= 0:
             raise DataValidationError("nenhuma capacidade de pesquisa")
-        quote = research_quote(self.catalog, self.state, technology_id) if self.state.universe is not None else {'cost': technology.cost, 'work': technology.duration, 'requirements': []}
+        quote = research_quote(self.catalog, self.state, technology_id)
         if quote['requirements']:
             raise DataValidationError('; '.join(quote['requirements']))
         self._pay(quote['cost'])
@@ -440,107 +434,8 @@ class Engine:
         self._research_eta()
         return ship
 
-    def _travel_subject(self, fleet_id: str | None, ship_id: str | None):
-        if fleet_id and ship_id:
-            raise DataValidationError('selecione fleet_id ou ship_id')
-        fleets = sorted(self.state.fleets, key=lambda f: f['id'])
-        fleet = next((f for f in fleets if f['id'] == fleet_id), None) if fleet_id else None
-        if fleet_id and fleet is None:
-            raise DataValidationError('frota inexistente')
-        if not fleet_id and not ship_id:
-            fleet = next((f for f in fleets if f['status'] == 'ARRIVED'), None)
-        attached = {sid for f in fleets for sid in f['ship_ids']}
-        if fleet:
-            if fleet['status'] != 'ARRIVED':
-                raise DataValidationError('frota em trânsito')
-            if len(fleet['ship_ids']) != 1:
-                raise DataValidationError('slice suporta uma nave por frota')
-            ship = next((s for s in self.state.ships if s['id'] == fleet['ship_ids'][0]), None)
-            origin = (fleet['x'], fleet['y'])
-        else:
-            ship = next((s for s in self.state.ships if s['id'] not in attached and (s['id'] == ship_id if ship_id else s['ready_at'] <= self.state.last_updated)), None)
-            origin = (
-                ship.get('system_x') if ship and ship.get('origin_planet_id') and ship.get('system_x') is not None else self.state.system_x,
-                ship.get('system_y') if ship and ship.get('origin_planet_id') and ship.get('system_y') is not None else self.state.system_y,
-            )
-        if ship is None:
-            raise DataValidationError('nenhuma nave livre disponível')
-        if ship['ready_at'] > self.state.last_updated:
-            raise DataValidationError('nave ainda em montagem')
-        return fleet, ship, origin
-
-    def preview_travel(self, target_x: int, target_y: int, propulsion_id: str, mode: str, *, fleet_id: str | None = None, ship_id: str | None = None, planet_id: str | None = None, intra_system: bool = False) -> dict[str, Any]:
-        fleet, ship, origin = self._travel_subject(fleet_id, ship_id)
-        self._travel_source(fleet, ship, origin, planet_id)
-        require_available(self.catalog, self.state, self.catalog.get('travel_modes', mode))
-        return {**calculate_travel(self.catalog, origin, (target_x, target_y), ship, propulsion_id, mode, intra_system=intra_system), 'fleet_id': fleet['id'] if fleet else None, 'ship_id': ship['id']}
-
-    def send_fleet(self, target_x: int, target_y: int, propulsion_id: str, mode: str, now: float | None = None, *, fleet_id: str | None = None, ship_id: str | None = None, mission: str = 'MOVE', target_planet_index: int | None = None, planet_id: str | None = None) -> dict[str, Any]:
-        self.advance(now)
-        if mission not in {'MOVE', 'SURVEY', 'COLONIZE'}:
-            raise DataValidationError('missão de frota inválida')
-        fleet, ship, origin = self._travel_subject(fleet_id, ship_id)
-        if mission == 'COLONIZE':
-            if fleet is None or target_planet_index is None:
-                raise DataValidationError('colonização exige uma frota e planeta alvo')
-            source_id = planet_id or self.state.planet_id
-            if self.state.stocks_by_planet and str(source_id) != str(self.state.planet_id):
-                raise DataValidationError('selecione o planeta de origem da missão')
-            status = self.colonization_status(target_x, target_y, target_planet_index)
-            if not status['eligible']:
-                raise DataValidationError(status['reason'])
-        elif target_planet_index is not None:
-            raise DataValidationError('planeta alvo só é válido para colonização')
-        preview = self.preview_travel(target_x, target_y, propulsion_id, mode, fleet_id=fleet['id'] if fleet else None, ship_id=None if fleet else ship['id'], planet_id=planet_id, intra_system=mission == 'COLONIZE')
-        fuel_stocks, source_id = self._travel_source(fleet, ship, origin, planet_id)
-        reserve_mode = bool(self.state.stocks_by_planet)
-        if fuel_stocks is None:
-            if fleet is None or fleet.get('fuel_reserve', 0) < preview['fuel_cost']:
-                raise DataValidationError('combustível local insuficiente para a viagem')
-            fleet['fuel_reserve'] -= preview['fuel_cost']
-        else:
-            required = preview['fuel_cost'] * 2 if reserve_mode and fleet is None else preview['fuel_cost']
-            if fuel_stocks.get(ship['fuel_id'], 0) < required:
-                raise DataValidationError('combustível local insuficiente para a viagem')
-            fuel_stocks[ship['fuel_id']] -= required
-        if mission == 'COLONIZE':
-            if source_id is None and self.state.stocks_by_planet:
-                raise DataValidationError('colonização exige um planeta de origem no sistema da frota')
-            source_stocks = self.state.stocks_by_planet.get(str(source_id), self.state.stocks) if self.state.stocks_by_planet else self.state.stocks
-            self._pay_from(source_stocks, self.colonization_rules.cost)
-            self.state.population_total -= self.colonization_rules.population
-        if fleet is None:
-            fleet = {'id': str(uuid4()), 'name': f'Fleet {len(self.state.fleets) + 1:02d}', 'ship_ids': [ship['id']], 'x': origin[0], 'y': origin[1], 'origin_planet_id': ship.get('origin_planet_id') or self.state.planet_id, 'fuel_reserve': preview['fuel_cost'] if reserve_mode else 0}
-            self.state.fleets.append(fleet)
-        fleet.update(destination_x=target_x, destination_y=target_y, status='TRANSIT', departure_at=self.state.last_updated, arrival_at=self.state.last_updated + preview['eta_seconds'], propulsion=propulsion_id, mode=mode, fuel_cost=preview['fuel_cost'], mission=mission, target_planet_index=target_planet_index, colonization_population=self.colonization_rules.population if mission == 'COLONIZE' else None, colonization_origin_planet_id=source_id if mission == 'COLONIZE' else None)
-        if mission == 'COLONIZE':
-            self.state.colonization_claims[self.planet_key(target_x, target_y, target_planet_index)] = fleet['id']
-        return {**fleet, 'preview': preview}
-
-    def _travel_source(self, fleet: dict[str, Any] | None, ship: dict[str, Any], origin: tuple[int, int], planet_id: str | None) -> tuple[dict[str, float] | None, str | None]:
-        if not self.state.stocks_by_planet:
-            return self.state.stocks, self.state.planet_id
-        source_id = planet_id
-        if source_id is None:
-            if fleet is None:
-                source_id = ship.get('origin_planet_id') or self.state.planet_id
-            else:
-                active = next((planet for planet in self.state.planets if planet['id'] == self.state.planet_id), None)
-                source_id = self.state.planet_id if active and (active['x'], active['y']) == origin else None
-        if source_id is None:
-            return None, None
-        source = next((planet for planet in self.state.planets if str(planet['id']) == str(source_id)), None)
-        if source is None or str(source_id) not in self.state.stocks_by_planet:
-            raise DataValidationError('planeta de abastecimento não pertence ao império')
-        if (source['x'], source['y']) != origin:
-            raise DataValidationError('planeta de abastecimento não está no sistema da frota')
-        return self.state.stocks_by_planet[str(source_id)], str(source_id)
-
     def _pay(self, costs: dict[str, float]) -> None:
-        self._pay_from(self.state.stocks, costs)
-
-    @staticmethod
-    def _pay_from(stocks: dict[str, float], costs: dict[str, float]) -> None:
+        stocks = self.state.stocks
         missing = [f"{key} ({amount:g})" for key, amount in costs.items() if stocks.get(key, 0) < amount]
         if missing:
             raise DataValidationError("recursos locais insuficientes: " + ", ".join(missing))

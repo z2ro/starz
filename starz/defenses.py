@@ -10,7 +10,6 @@ from . import pace
 
 
 def ensure_defenses(catalog, state):
-    if state.universe is None:return
     for key, value in {'units':[], 'queue':[], 'ammunition':{}}.items():state.defenses.setdefault(key,deepcopy(value))
     old=state.districts.get('orbital_battery',0)
     for index in range(old):
@@ -20,7 +19,6 @@ def ensure_defenses(catalog, state):
 
 
 def complete_defenses(catalog,state,now):
-    if state.universe is None:return
     for job in state.defenses.get('queue',[]):
         if job['complete_at']>now:continue
         item=catalog.get('defenses',job['type'])
@@ -39,7 +37,6 @@ def complete_defenses(catalog,state,now):
 
 
 def regenerate_shields(catalog,state,seconds,factor):
-    if state.universe is None:return
     for u in state.defenses.get('units',[]):
         cap=catalog.get('defenses',u['type']).shield*(1+effect(catalog,state,'shields'))
         u['charge']=min(cap,u.get('charge',0)+seconds*factor*catalog.get('defenses',u['type']).shield_regen) if cap else 0
@@ -95,7 +92,6 @@ def build_defense(engine,id,count=1,repair=None):
 
 
 def validate_defenses(catalog,state):
-    if state.universe is None:return
     ids=set()
     for u in state.defenses.get('units',[]):
         item=catalog.get('defenses',u['type'])

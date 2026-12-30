@@ -7,7 +7,7 @@ EFFECTS = {'energy_efficiency', 'energy', 'mining', 'processing', 'components', 
 
 
 def level(state, key):
-    return (state.universe or {}).get('levels', {}).get(key, 0)
+    return state.universe.get('levels', {}).get(key, 0)
 
 
 DOMAINS = ('civil', 'military', 'fundamental')
@@ -24,7 +24,7 @@ def technology_effects(tech, value):
 
 
 def effect(catalog, state, key):
-    return sum(technology_effects(tech, level(state, tech.id)).get(key, 0) for tech in catalog.items['technologies'].values()) if state.universe is not None else 0
+    return sum(technology_effects(tech, level(state, tech.id)).get(key, 0) for tech in catalog.items['technologies'].values())
 
 
 def grant_legacy_tiers(state, tech, stamp):
@@ -37,7 +37,6 @@ def grant_legacy_tiers(state, tech, stamp):
 
 
 def migrate_research(catalog, state):
-    if state.universe is None: return
     state.universe.setdefault('research_schema', 2)
     if 'research_domains' not in state.universe:
         jobs = {domain: {'active': None, 'remaining_work': 0, 'complete_at': None} for domain in DOMAINS}

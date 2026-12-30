@@ -2,7 +2,7 @@ import copy
 import unittest
 from uuid import uuid4
 from starz.data import Catalog,DataValidationError
-from starz.simulation import Engine
+from tests.universe_state import new_engine
 from starz.defenses import build_defense,defense_quote,ensure_defenses
 from starz.persistent.combat import resolve_battle,resolve_missiles,local_defenders
 from starz.persistent.research_planning import plan_research
@@ -11,7 +11,7 @@ class DefenseRules(unittest.TestCase):
     @classmethod
     def setUpClass(cls):cls.catalog=Catalog.load('game_data','persistent_data')
     def engine(self):
-        e=Engine.new(self.catalog,now=1000);e.state.planet_id=str(uuid4());e.state.universe={'levels':{t.id:1 if t.kind=='breakthrough' else 5 for t in self.catalog.items['technologies'].values()}}
+        e=new_engine(self.catalog,now=1000);e.state.planet_id=str(uuid4());e.state.universe={'levels':{t.id:1 if t.kind=='breakthrough' else 5 for t in self.catalog.items['technologies'].values()}}
         e.state.research['completed']=list(e.state.universe['levels']);e.state.research['completed_at']={id:1000 for id in e.state.research['completed']}
         e.state.districts.update(processor=3,manufacturing=3,solar_field=100);e.state.population_total=500;e.state.stocks.update(refined_alloy=10000000,components=10000000,volatiles=100000);e.advance(1000);return e
     def unit(self,e,type,hp=None,charge=0):

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..data import DataValidationError
 from ..db import models as m
-from ..db.store import Store, load, persist, utc, epoch, _planet_summary, validate_state
+from ..db.store import load, persist, utc, epoch, _planet_summary, validate_state
 from ..simulation import Engine
 from ..universe import generate_system, colonization_viability
 from ..progression import effect, level, research_quote, building_quote
@@ -50,9 +50,9 @@ def power(engine, ships, defensive=False):
     return result
 
 
-class PersistentStore(Store):
+class PersistentStore:
     def __init__(self, database, catalog, seed='STARZ-PERSISTENT', clock=time):
-        super().__init__(database, catalog, seed, clock)
+        self.database, self.catalog, self.seed, self.clock = database, catalog, seed, clock
 
     def lock(self, session):
         session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('starz-persistent-universe', 0))"))
@@ -88,18 +88,9 @@ class PersistentStore(Store):
         planet = m.Planet(system_id=star.id, planet_index=0, empire_id=empire.id, population_total=100, created_at=utc(now), last_updated=utc(now))
         session.add(planet); session.flush()
         empire.home_planet_id = planet.id
-        e = Engine.new(self.catalog, universe.seed, now)
-        s = e.state
-        s.system_x, s.system_y = chosen
+        s = Engine.new(self.catalog, universe.seed, *chosen, now).state
         s.planet_id = s.home_planet_id = str(planet.id)
-        s.home_system_x, s.home_system_y = chosen
         s.planets = [_planet_summary(planet, star, True)]
-        s.stocks = {'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 4000, 'fusion_fuel': 1000}
-        s.districts = {'civil_district':2, 'solar_field':5, 'ore_extractor':1, 'research_lab':1, 'processor':1, 'volatile_well':1, 'fuel_refinery':1, 'orbital_shipyard':1}
-        s.system_knowledge = {f'{chosen[0]}:{chosen[1]}':now}
-        s.universe = {'levels': {'orbital_engineering':1}, 'reports': [], 'mode':'persistent'}
-        s.research['completed'] = ['orbital_engineering']; s.research['completed_at'] = {'orbital_engineering':now}
-        s.notices = ['Universo persistente: a produção, pesquisa e frotas continuam enquanto você está offline.']
         persist(session, empire, planet, s)
         return empire
 
@@ -150,7 +141,7 @@ class PersistentStore(Store):
             universe = self.universe(session)
             self.settle(session, universe, self.clock())
 
-    def run(self, empire_id, call, now=None, *, planet_id=None, colony_target=None):
+    def run(self, empire_id, call, now=None, *, planet_id=None):
         with Session(self.database) as session, session.begin():
             self.lock(session)
             universe = self.universe(session)

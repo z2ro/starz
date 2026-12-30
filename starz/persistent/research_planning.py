@@ -30,7 +30,7 @@ def plan_research(engine,target,target_level=None):
         capacity[t.domain]={'domain':t.domain,'current':science['capacity'],'required':max(previous,TIER_CAPACITY[t.tier-1]),'specialized':science['specialized'],'specialized_required':max(int(t.tier>1),capacity.get(t.domain,{}).get('specialized_required',0)),'rate':science['rate']}
         while level(state,id)<needed:
             q=research_quote(catalog,state,id);next_level=level(state,id)+1
-            active=(engine.state.universe or {}).get('research_domains',{}).get(t.domain,{})
+            active=engine.state.universe.get('research_domains',{}).get(t.domain,{})
             in_progress=active.get('active')==id and next_level==level(engine.state,id)+1
             steps.append({'id':id,'level':next_level,'domain':t.domain,'tier':t.tier,'cost':{} if in_progress else q['cost'],'work':active['remaining_work'] if in_progress else q['work'],'in_progress':in_progress,'requirements':q['requirements']})
             state.universe.setdefault('levels',{})[id]=next_level

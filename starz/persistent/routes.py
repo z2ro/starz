@@ -27,11 +27,6 @@ class Credentials(BaseModel):
     password: str = Field(min_length=12,max_length=128)
 
 
-def gate(request):
-    if not getattr(request.app.state,'persistent',False): raise HTTPException(404,'Modo persistente desabilitado.')
-    return request.app.state.store
-
-
 def throttle(request):
     key=request.client.host if request.client else 'local'
     now=time()
@@ -54,7 +49,7 @@ def issue(session,account,response,request):
 
 @router.post('/api/auth/register')
 def register(body:Credentials,request:Request,response:Response):
-    store=gate(request);throttle(request)
+    store=request.app.state.store;throttle(request)
     hashed=password_hash(body.password)
     with Session(store.database) as session,session.begin():
         store.lock(session)
@@ -67,7 +62,7 @@ def register(body:Credentials,request:Request,response:Response):
 
 @router.post('/api/auth/login')
 def login(body:Credentials,request:Request,response:Response):
-    store=gate(request);throttle(request)
+    store=request.app.state.store;throttle(request)
     with Session(store.database) as session,session.begin():
         account=session.scalar(select(m.PlayerAccount).where(m.PlayerAccount.username==body.username.lower()))
         encoded=account.password_hash if account else 'pbkdf2_sha256$'+'00'*16+'$'+'00'*32
@@ -77,7 +72,7 @@ def login(body:Credentials,request:Request,response:Response):
 
 @router.post('/api/auth/logout')
 def logout(request:Request,response:Response):
-    store=gate(request)
+    store=request.app.state.store
     with Session(store.database) as session,session.begin():
         session.execute(delete(m.PlayerSession).where(m.PlayerSession.token_hash==token_hash(request.cookies.get(COOKIE,''))))
     response.delete_cookie(COOKIE,path='/api')
@@ -86,7 +81,7 @@ def logout(request:Request,response:Response):
 
 @router.get('/api/auth/me')
 def me(request:Request):
-    store=gate(request)
+    store=request.app.state.store
     with Session(store.database) as session:
         account=session.scalar(select(m.PlayerAccount).where(m.PlayerAccount.empire_id==current_empire.get()))
         return {'username':account.username,'empire_id':str(account.empire_id)}
@@ -111,7 +106,7 @@ class Mission(BaseModel):
 
 
 def perform(request,call,planet_id=None):
-    try:return gate(request).transaction(current_empire.get(),call,planet_id=planet_id)
+    try:return request.app.state.store.transaction(current_empire.get(),call,planet_id=planet_id)
     except (DataValidationError,ValueError) as exc:raise HTTPException(400,str(exc)) from exc
 
 

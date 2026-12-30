@@ -1,11 +1,9 @@
-"""Transactional PostgreSQL adapter for StarZ domain state."""
+"""PostgreSQL adapter for StarZ domain state: load, validate and persist."""
 from copy import deepcopy
 from datetime import datetime, timezone
-from time import time
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from sqlalchemy import create_engine, delete, select, text
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session
 
 from starz.data import Catalog, DataValidationError
@@ -29,82 +27,6 @@ def database_engine(url: str):
     return create_engine(url, isolation_level='READ COMMITTED', pool_pre_ping=True, hide_parameters=True)
 
 
-class Store:
-    def __init__(self, database, catalog: Catalog, seed: str = 'STARZ-ALPHA', clock=time):
-        self.database, self.catalog, self.seed, self.clock = database, catalog, seed, clock
-
-    def bootstrap(self, now: float | None = None):
-        stamp = utc(self.clock() if now is None else now)
-        with Session(self.database) as session, session.begin():
-            session.execute(insert(m.Universe).values(id=uuid4(), name='StarZ', seed=self.seed, created_at=stamp).on_conflict_do_nothing(index_elements=['name']))
-            universe = session.scalar(select(m.Universe).where(m.Universe.name == 'StarZ').with_for_update())
-            empire = session.scalar(select(m.Empire).where(m.Empire.universe_id == universe.id, m.Empire.name == 'Local Empire').with_for_update())
-            if empire is None:
-                engine = Engine.new(self.catalog, universe.seed, epoch(stamp))
-                system = m.StarSystem(universe_id=universe.id, x=engine.state.system_x, y=engine.state.system_y, created_at=stamp)
-                session.add(system)
-                session.flush()
-                empire = m.Empire(universe_id=universe.id, home_system_id=system.id, name='Local Empire', last_updated=stamp, created_at=stamp)
-                session.add(empire)
-                session.flush()
-                planet = m.Planet(system_id=system.id, planet_index=0, empire_id=empire.id, population_total=engine.state.population_total, created_at=stamp, last_updated=stamp)
-                session.add(planet)
-                session.flush()
-                empire.home_planet_id = planet.id
-                engine.state.planet_id = engine.state.home_planet_id = str(planet.id)
-                engine.state.home_system_x, engine.state.home_system_y = system.x, system.y
-                engine.state.planets = [_planet_summary(planet, system, True)]
-                persist(session, empire, planet, engine.state)
-            else:
-                engine = Engine(self.catalog, load(session, empire, catalog=self.catalog))
-            validate_state(self.catalog, engine.state)
-            empire_id = empire.id
-        return empire_id
-
-    @staticmethod
-    def _lock_target(session: Session, universe_id, target: tuple[int, int, int]) -> None:
-        key = f'{universe_id}:{target[0]}:{target[1]}:{target[2]}'
-        session.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))'), {'key': key})
-
-    def run(self, empire_id, call, now: float | None = None, *, planet_id=None, colony_target: tuple[int, int, int] | None = None):
-        with Session(self.database) as session, session.begin():
-            empire = session.scalar(select(m.Empire).where(m.Empire.id == empire_id).with_for_update())
-            if empire is None:
-                raise RuntimeError('império inexistente')
-            if colony_target is not None:
-                self._lock_target(session, empire.universe_id, colony_target)
-            arriving = session.execute(select(m.Fleet.destination_x, m.Fleet.destination_y, m.Fleet.target_planet_index).where(m.Fleet.empire_id == empire.id, m.Fleet.status == 'TRANSIT', m.Fleet.mission == 'COLONIZE')).all()
-            for target in sorted((x, y, index) for x, y, index in arriving):
-                self._lock_target(session, empire.universe_id, target)
-            stamp = max(self.clock(), epoch(empire.last_updated)) if now is None else now
-            try:
-                selected_id = UUID(str(planet_id)) if planet_id is not None else empire.home_planet_id
-            except ValueError as exc:
-                raise DataValidationError('planet_id inválido') from exc
-            if selected_id != empire.home_planet_id:
-                home = session.get(m.Planet, empire.home_planet_id)
-                home_state = load(session, empire, catalog=self.catalog)
-                home_engine = Engine(self.catalog, home_state)
-                home_engine.advance(stamp)
-                persist(session, empire, home, home_state)
-                session.flush()
-                state = load(session, empire, planet_id=selected_id, catalog=self.catalog)
-                engine = Engine(self.catalog, state)
-                engine.advance_planet(stamp)
-            else:
-                state = load(session, empire, catalog=self.catalog)
-                engine = Engine(self.catalog, state)
-                engine.advance(stamp)
-            validate_state(self.catalog, state)
-            result = call(engine)
-            validate_state(self.catalog, state)
-            planet = session.get(m.Planet, UUID(state.planet_id))
-            if planet is None or planet.empire_id != empire.id:
-                raise DataValidationError('planeta ativo persistido inválido')
-            persist(session, empire, planet, state)
-            return result
-
-
 def _planet_summary(planet: m.Planet, system: m.StarSystem, home: bool) -> dict:
     return {'id': str(planet.id), 'x': system.x, 'y': system.y, 'planet_index': planet.planet_index, 'population_total': planet.population_total, 'created_at': epoch(planet.created_at), 'last_updated': epoch(planet.last_updated), 'home': home}
 
@@ -117,7 +39,8 @@ def load(session: Session, empire: m.Empire, planet_id=None, catalog: Catalog | 
         active = session.get(m.Planet, UUID(str(planet_id))) if planet_id is not None else home
     except ValueError as exc:
         raise DataValidationError('planet_id inválido') from exc
-    if universe is None or home_system is None or home is None or home.empire_id != empire.id or home.system_id != home_system.id:
+    progress = session.get(m.EmpireProgress, empire.id)
+    if None in (universe, home_system, home, progress) or home.empire_id != empire.id or home.system_id != home_system.id:
         raise DataValidationError('homeworld persistido inválido')
     if active is None or active.empire_id != empire.id:
         raise DataValidationError('planeta inexistente ou não pertence ao império')
@@ -160,17 +83,14 @@ def load(session: Session, empire: m.Empire, planet_id=None, catalog: Catalog | 
         occupied_planets=[f'{system.x}:{system.y}:{planet.planet_index}' for planet, system in occupied],
         colonization_claims={f'{x}:{y}:{index}': str(fleet_id) for fleet_id, x, y, index in claims},
         planet_last_updated=epoch(active.last_updated),
+        universe=deepcopy(progress.payload),
     )
-    progress = session.get(m.EmpireProgress, empire.id)
-    state.universe = deepcopy(progress.payload) if progress else None
-    if progress:
-        for source, origin in session.execute(select(m.StellarSource, m.StarSystem).join(m.StarSystem, m.StarSystem.id == m.StellarSource.origin_system_id).where(m.StellarSource.universe_id == empire.universe_id)):
-            reserved = session.scalar(select(m.StellarProject.id).where(m.StellarProject.source_id == source.id, m.StellarProject.status != 'cancelled')) is not None
-            state.stellar_states[f'{origin.x}:{origin.y}'] = {'canonical_star_id': str(source.id), 'present': source.removed_at is None, 'reserved': reserved, 'lifecycle': 'absent' if source.removed_at is not None else 'reserved' if reserved else 'available'}
-    if progress:
-        missions = {row.payload.get('fleet_id'): row.payload.get('mission') for row in rows(m.UniverseOrder) if row.kind == 'mission' and not row.resolved}
-        for fleet in state.fleets:
-            fleet['operation'] = missions.get(fleet['id'], fleet['mission'])
+    for source, origin in session.execute(select(m.StellarSource, m.StarSystem).join(m.StarSystem, m.StarSystem.id == m.StellarSource.origin_system_id).where(m.StellarSource.universe_id == empire.universe_id)):
+        reserved = session.scalar(select(m.StellarProject.id).where(m.StellarProject.source_id == source.id, m.StellarProject.status != 'cancelled')) is not None
+        state.stellar_states[f'{origin.x}:{origin.y}'] = {'canonical_star_id': str(source.id), 'present': source.removed_at is None, 'reserved': reserved, 'lifecycle': 'absent' if source.removed_at is not None else 'reserved' if reserved else 'available'}
+    missions = {row.payload.get('fleet_id'): row.payload.get('mission') for row in rows(m.UniverseOrder) if row.kind == 'mission' and not row.resolved}
+    for fleet in state.fleets:
+        fleet['operation'] = missions.get(fleet['id'], fleet['mission'])
     if catalog is not None:
         from ..progression import migrate_research, DOMAINS
         migrate_research(catalog, state)
@@ -187,15 +107,15 @@ def load(session: Session, empire: m.Empire, planet_id=None, catalog: Catalog | 
             )
             local_engine = Engine(catalog, context)
             research_rate += local_engine.capacities()['effective_research_rate']
-            for domain, values in (local_engine.science() if progress else {}).items():
+            for domain, values in local_engine.science().items():
                 for key, value in values.items(): science[domain][key] += value
         state.research_rate_global = research_rate
-        state.science_global = science if progress else None
+        state.science_global = science
     return state
 
 
 def persist(session: Session, empire: m.Empire, planet: m.Planet, state: GameState):
-    if state.universe is not None: session.merge(m.PlanetDefenseState(planet_id=planet.id,payload=deepcopy(state.defenses)))
+    session.merge(m.PlanetDefenseState(planet_id=planet.id,payload=deepcopy(state.defenses)))
     stamp = utc(state.last_updated)
     empire.last_updated, planet.population_total, planet.last_updated = stamp, state.population_total, stamp
     state.stocks_by_planet[str(planet.id)] = state.stocks
@@ -223,8 +143,7 @@ def persist(session: Session, empire: m.Empire, planet: m.Planet, state: GameSta
             session.add(m.District(planet_id=colony_row.id, district_id=district_id, level=level))
         for resource_id, amount in colony.get('initial_stocks', {}).items():
             session.add(m.PlanetStock(planet_id=colony_row.id, resource_id=resource_id, amount=amount))
-    if state.universe is not None:
-        session.merge(m.EmpireProgress(empire_id=empire.id, payload=deepcopy(state.universe)))
+    session.merge(m.EmpireProgress(empire_id=empire.id, payload=deepcopy(state.universe)))
     research = state.research
     session.merge(m.Research(empire_id=empire.id, active_technology_id=research['active'], remaining_work=research.get('remaining_work', 0), complete_at=utc(research['complete_at']), updated_at=stamp))
     for technology_id in research['completed']:
@@ -240,8 +159,7 @@ def persist(session: Session, empire: m.Empire, planet: m.Planet, state: GameSta
         if session.get(m.Ship, UUID(ship['id'])) is None:
             session.add(m.Ship(id=UUID(ship['id']), empire_id=empire.id, hull_id=ship['hull_id'], propulsion_id=ship['propulsion_id'], fuel_id=ship['fuel_id'], crew=ship['crew'], mass=ship['mass'], ready_at=utc(ship['ready_at']), created_at=stamp, origin_planet_id=UUID(ship['origin_planet_id']) if ship.get('origin_planet_id') else None, system_x=ship.get('system_x'), system_y=ship.get('system_y')))
     session.flush()
-    if state.universe is not None:
-        session.execute(delete(m.FleetShip).where(m.FleetShip.empire_id == empire.id))
+    session.execute(delete(m.FleetShip).where(m.FleetShip.empire_id == empire.id))
     for fleet in state.fleets:
         session.merge(m.Fleet(id=UUID(fleet['id']), empire_id=empire.id, name=fleet['name'], x=fleet['x'], y=fleet['y'], destination_x=fleet['destination_x'], destination_y=fleet['destination_y'], status=fleet['status'], mission=fleet.get('mission', 'MOVE'), target_planet_index=fleet.get('target_planet_index'), colonization_population=fleet.get('colonization_population'), colonization_origin_planet_id=UUID(fleet['colonization_origin_planet_id']) if fleet.get('colonization_origin_planet_id') else None, fuel_reserve=fleet.get('fuel_reserve', 0), departure_at=utc(fleet['departure_at']), arrival_at=utc(fleet['arrival_at']), propulsion_id=fleet['propulsion'], mode=fleet['mode'], fuel_cost=fleet['fuel_cost']))
         session.flush()
@@ -271,7 +189,7 @@ def validate_state(catalog: Catalog, state: GameState):
         for district_id in colony['districts']:
             catalog.get('districts', district_id)
     from math import isfinite
-    for domain, job in (state.universe or {}).get('research_domains', {}).items():
+    for domain, job in state.universe.get('research_domains', {}).items():
         if domain not in ('civil','military','fundamental') or not isfinite(job['remaining_work']) or job['remaining_work'] < 0:
             raise DataValidationError('Estado científico inválido')
         if job['active'] and catalog.get('technologies', job['active']).domain != domain:
