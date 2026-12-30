@@ -3,7 +3,7 @@ from alembic import op
 from sqlalchemy.schema import CreateTable
 from starz.db.models import PlayerAccount, PlayerSession, EmpireProgress, UniverseOrder
 revision = 'd02b00000001'
-down_revision = 'c01a00000001'
+down_revision = '8c9d3e2f5a01'
 branch_labels = None
 depends_on = None
 TABLES = (PlayerAccount.__table__, PlayerSession.__table__, EmpireProgress.__table__, UniverseOrder.__table__)

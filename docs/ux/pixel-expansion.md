@@ -54,4 +54,4 @@ Abrir `http://localhost:8030/#/universe`. `scripts/pixel_game_qa.cjs` e `scripts
 
 ## Limitações
 
-Validação em Chromium com SwiftShader; não é benchmark de GPU nem teste em Safari/iOS físico. Abas e catálogos mobile usam rolagem lateral controlada. Telas densas mantêm rolagem vertical. Não foi repetida uma campanha completa de combate/comércio entre jogadores; as ações e validações existentes não foram alteradas. Aprovação artística final continua com o responsável. Não houve merge ou PR.
+Validação em Chromium com SwiftShader; não é benchmark de GPU nem teste em Safari/iOS físico. Abas e catálogos mobile usam rolagem lateral controlada. Telas densas mantêm rolagem vertical. Não foi repetido um teste completo de combate/comércio entre jogadores; as ações e validações existentes não foram alteradas. Aprovação artística final continua com o responsável. Não houve merge ou PR.

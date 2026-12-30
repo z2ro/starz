@@ -117,5 +117,5 @@ nenhuma partida anterior foi apagada ou reinicializada.
 Foco na primeira sessão: desktop 1440×900 e mobile 390×844 em Chromium/SwiftShader.
 Não é benchmark de GPU, certificação WCAG, auditoria de segurança ou estudo com
 novos jogadores humanos. Diplomacia, comércio, combate e colonização conservaram
-seus sistemas; não tiveram uma nova campanha end-to-end nesta revisão de UX.
+seus sistemas; não tiveram um novo teste end-to-end nesta revisão de UX.
 A validação humana de clareza e direção visual continua necessária.

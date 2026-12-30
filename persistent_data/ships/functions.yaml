@@ -117,8 +117,8 @@
   name: Odyssey
   classification: science_cruiser
   role: science
-  description: Plataforma naval science cruiser. Capacidades de campanha declaradas
-    nos atributos.
+  description: Plataforma naval science cruiser. Atributos de gameplay
+    declarados nos atributos.
   category: hull
   mass: 65
   crew: 12
@@ -172,8 +172,8 @@
   name: Spearhead
   classification: battlecruiser
   role: power_projection
-  description: Plataforma naval battlecruiser. Capacidades de campanha declaradas
-    nos atributos.
+  description: Plataforma naval battlecruiser. Atributos de gameplay
+    declarados nos atributos.
   category: hull
   mass: 120
   crew: 32

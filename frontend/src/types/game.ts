@@ -1,4 +1,3 @@
-import type { Campaign } from '../campaign/types';
 export type Content = { id: string; name: string; description: string; category: string; cost: Record<string, number>; requires: string[] };
 export type District = Content & { duration: number; workforce: number; energy_generation: number; energy_consumption: number; production: Record<string, number>; processing: Record<string, number>; research_rate: number; population_capacity: number; industrial_capacity: number; construction_slots: number; shipyard_slots: number };
 export type ResearchDomain = 'civil' | 'military' | 'fundamental';
@@ -14,7 +13,7 @@ export type Fleet = { operation?: string; id: string; name: string; status: 'ARR
 export type Ship = { id: string; hull_id: string; propulsion_id: string; fuel_id: string; crew: number; mass: number; ready_at: number; origin_planet_id?: string | null; system_x?: number | null; system_y?: number | null };
 export type State = {
   economic_districts?: District[] | null; persistent?: boolean; empire_levels?: Record<string,number>; research_work?: number | null; building_quotes?: Record<string,{cost:Record<string,number>;duration:number;level:number;next_level:number}>;
-  campaign?: Campaign | null; observed_at?: number;
+  observed_at?: number;
   system: { name: string; x: number; y: number; star: { stellar_class: string; mass: number; luminosity: number; age: number; activity: number }; planet: Planet };
   stocks: Record<string, number>;
   capacities: Record<string, number> & { energy_generation: number; energy_consumption: number; energy_coverage: number; industrial_capacity: number; construction_slots: number; construction_slots_available: number; shipyard_slots: number; shipyard_slots_available: number; effective_research_rate: number; workforce_supply: number; workforce_demand: number; workforce_coverage: number; crew_committed: number };
@@ -41,9 +40,9 @@ export type State = {
   unlocked_content: string[];
 };
 export type GalaxyPlanet = { planet_index: number; name: string; gravity: number; temperature: number; water: number; radiation: number; viability: 'VIABLE' | 'HOSTILE' | 'UNINHABITABLE'; ownership: 'OWNED' | 'OCCUPIED' | 'UNCLAIMED'; colonization: { eligible: boolean; reason: string | null; population: number; cost: Record<string, number> } };
-export type GalaxySystem = { civilization?: string | null; id: string; name?: string; x: number; y: number; distance: number; home: boolean; knowledge_level: 'UNKNOWN' | 'SURVEYED'; star?: { present?:boolean; canonical_star_id?:string; lifecycle?:string; reserved?:boolean; stellar_class: string; luminosity: number; activity: number }; planet?: { name: string; gravity: number; temperature: number; water: number; radiation: number }; planets?: GalaxyPlanet[] };
+export type GalaxySystem = { id: string; name?: string; x: number; y: number; distance: number; home: boolean; knowledge_level: 'UNKNOWN' | 'SURVEYED'; star?: { present?:boolean; canonical_star_id?:string; lifecycle?:string; reserved?:boolean; stellar_class: string; luminosity: number; activity: number }; planet?: { name: string; gravity: number; temperature: number; water: number; radiation: number }; planets?: GalaxyPlanet[] };
 export type Galaxy = { center: number[]; home: number[]; radius: number; systems: GalaxySystem[] };
 export type TravelPreview = { origin: number[]; destination: number[]; distance: number; eta_seconds: number; fuel_cost: number; heat: number; signature: number };
 export type View = 'overview' | 'planet' | 'economy' | 'research' | 'shipyard' | 'fleets' | 'galaxy';
 export type PlanetTab = 'overview' | 'districts' | 'orbit' | 'data';
-export type ActionName = 'build' | 'demolish' | 'research' | 'build-ship' | 'travel-preview' | 'travel' | 'campaign/order' | 'campaign/new' | 'campaign/load';
+export type ActionName = 'build' | 'demolish' | 'research' | 'build-ship' | 'travel-preview' | 'travel';

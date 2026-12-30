@@ -10,8 +10,6 @@ Consolidar a decisão do responsável e o [GDD §8–9 e §14](STARZ-GDD-v1.md),
 
 `IMPLEMENTED`: design procedural `stargrave`, sem hull convencional no registro visual; pesquisa preliminar `stellar_containment` com bônus energético no catálogo persistente. Não há no universo persistente entidade de estrela capturada, construção multietapas, mobilidade estelar ou bombardeio Stargrave.
 
-`IMPLEMENTED`, **apenas Concordat**: cenário opcional possui projeto de quatro segmentos associado à vitória de campanha e regras por turnos. Isso não representa a unidade militar móvel nem autoriza vitória automática no multiplayer. D04 é uma diferença de escopo que precisa permanecer explícita.
-
 ## 3. Decisões aprovadas
 
 | Estado | Contrato |
@@ -78,4 +76,4 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 
 - Contrato explicitamente aprovado pelo responsável nesta tarefa; [GDD §8–14](STARZ-GDD-v1.md).
 - [Referência visual Stargrave-class](../design/imperial-command-v2/frotas/STARGRAVE-CLASS.md), [registro visual](../../frontend/src/visual/ShipDesignRegistry.ts).
-- [Pesquisa persistente](../../persistent_data/technologies/levels.yaml), [projeto do cenário opcional](../../starz/campaign.py), [Concordat](../complete-game.md).
+- [Pesquisa persistente](../../persistent_data/technologies/levels.yaml).

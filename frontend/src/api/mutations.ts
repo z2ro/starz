@@ -10,8 +10,7 @@ export function useGameMutation(planetId?: string | null) {
     onSuccess: (_result, variables) => {
       if (variables.action !== 'travel-preview') { void queryClient.invalidateQueries({ queryKey: ['universe'] }); }
       if (variables.action !== 'travel-preview') void queryClient.invalidateQueries({ queryKey: queryKeys.state(planetId) });
-      if (variables.action === 'campaign/order') void queryClient.invalidateQueries({ queryKey: ['state'] });
-      if (variables.action === 'travel' || variables.action === 'campaign/order') void queryClient.invalidateQueries({ queryKey: ['galaxy'] });
+      if (variables.action === 'travel') void queryClient.invalidateQueries({ queryKey: ['galaxy'] });
     },
   });
 }

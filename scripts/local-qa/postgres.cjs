@@ -13,7 +13,7 @@ async function temporaryDatabase(runId,options,call){
   if(!ready)throw Error('Disposable PostgreSQL readiness timeout.');
   const ports=JSON.parse(capture('docker',['inspect',name,'--format','{{json .NetworkSettings.Ports}}']));const port=ports['5432/tcp'][0];if(port.HostIp!=='127.0.0.1')throw Error('QA database must bind only loopback.');
   const url=`postgresql+psycopg://starz_qa:${password}@127.0.0.1:${port.HostPort}/starz_qa`;
-  return await call({TEST_DATABASE_URL:url,PERSISTENT_TEST_DATABASE_URL:url,CAMPAIGN_TEST_DATABASE_URL:url},[password,url]);
+  return await call({TEST_DATABASE_URL:url,PERSISTENT_TEST_DATABASE_URL:url},[password,url]);
  }finally{
   // Only the exact container created for this run can be removed; never Compose projects/volumes.
   let label;try{label=capture('docker',['inspect',name,'--format','{{index .Config.Labels "starz.local-qa"}}']);}catch{}

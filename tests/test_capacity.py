@@ -39,6 +39,13 @@ class CapacityTests(unittest.TestCase):
         e.state.population_total = 100
         e.build('solar_field', now=job['complete_at'])
 
+    def test_power_shortage_does_not_block_building_a_generator(self):
+        e = self.e
+        e.state.districts['research_lab'] = 8
+        self.assertLess(e.capacities()['energy_generation'], e.capacities()['energy_consumption'])
+        e.build('solar_field', now=0)
+        self.assertEqual(e.state.construction[0]['id'], 'solar_field')
+
     def test_shipyard_slots_and_readiness(self):
         e = self.e
         e.state.districts['orbital_shipyard'] = 1

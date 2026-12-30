@@ -12,19 +12,11 @@ docker compose -f compose.persistent.yaml up -d --build --wait
 ```
 
 Abra **http://localhost:8030/#/universe**. Para dois jogadores, use perfis de navegador
-separados. Banco/volume próprios; não substitui os saves originais ou de Concordat.
+separados. Banco/volume próprios; não substitui os saves originais.
 [Regras, fórmulas, segurança, comandos e limitações](docs/persistent-universe.md).
 
-# StarZ — Concordat experiment
+# StarZ
 
-Esta branch contém uma campanha single-player completa em ambiente **isolado**.
-Para jogar sem tocar nos saves/containers originais:
-
-```bash
-docker compose -f compose.experiment.yaml up -d --build --wait
-```
-
-Abra **http://localhost:8020/#/campaign**. [Regras, tutorial, saves e validação](docs/complete-game.md).
 As instruções abaixo descrevem o sandbox original; não misture os dois arquivos Compose.
 
 

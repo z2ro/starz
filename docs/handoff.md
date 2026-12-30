@@ -5,7 +5,7 @@ Checkpoint de implementação mais recente: limites de estoque, balanceamento, v
 
 ## 1. Orientação para a próxima sessão
 
-- STARZ é um jogo multiplayer persistente de estratégia espacial, inspirado na experiência de administração de império do OGame. Não é mais uma campanha de turnos.
+- STARZ é um jogo multiplayer persistente de estratégia espacial, inspirado na experiência de administração de império do OGame.
 - Ler [AGENTS.md](../AGENTS.md), [design system](design/starz-master-design-system.md) e [política de QA](development/local-qa.md).
 - Para gameplay, ler o [GDD](game-design/STARZ-GDD-v1.md), o [índice de decisões](game-design/README.md) e o contrato do subsistema. `APPROVED`, `IMPLEMENTED`, `TESTED` e `BALANCED` não são equivalentes.
 - Não reconstruir Research, Combat, Stargrave, shell ou renderizadores que já funcionam. Preservar autoridade Python/PostgreSQL, autenticação, isolamento e idempotência.
@@ -194,7 +194,7 @@ Recomendações da análise ainda não feitas: levar o padrão de painel de deta
 
 O ambiente em nuvem do agente roda PostgreSQL 16, Vitest e Chromium; notas anteriores dizendo o contrário estão superadas. A produção usa PostgreSQL 17.
 
-- Python com banco (`TEST_DATABASE_URL` e `PERSISTENT_TEST_DATABASE_URL`): todos passam. Antes havia 32 falhas causadas pelos custos e prazos novos; o mesmo código com os números antigos passava. Foram ajustados estoques e esperas das preparações, e duas conferências de recuperação da Stargrave agora usam `MODULE_COST`. Os testes de campanha (`CAMPAIGN_TEST_DATABASE_URL`) não rodaram.
+- Python com banco (`TEST_DATABASE_URL` e `PERSISTENT_TEST_DATABASE_URL`): todos passam. Antes havia 32 falhas causadas pelos custos e prazos novos; o mesmo código com os números antigos passava. Foram ajustados estoques e esperas das preparações, e duas conferências de recuperação da Stargrave agora usam `MODULE_COST`.
 - Vitest: 377 de 378 na suíte; `space_scene` excedeu 5 s na máquina de teste e passou com limite de 30 s. `colony_building` agora cobre as 13 instalações.
 - `npm run build` aprovado. "Liberar tudo", demolir e construir exercitados pela API com banco; botão e cena conferidos no Chromium em 1456×900.
 - Não revisados: celular, planetas desérticos e congelados, animação de cada instalação individualmente.

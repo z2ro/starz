@@ -8,7 +8,7 @@ The existing `#/galaxy` workspace has two levels: a 2D SVG strategic map and a l
 |---|---|
 | `/api/galaxy?radius=2` | Only returned locations are drawn. Centers remain home or arrived fleets; no expanded query limits. |
 | `system.x/y` | Stable identity across UNKNOWN (`x:y`) and SURVEYED (`system-x-y`) aliases; versioned warped/jittered visual positions. |
-| `knowledge_level` | Unknown entries are explicitly stripped of name, star, planets and civilization before rendering, even if malformed data includes them. |
+| `knowledge_level` | Unknown entries are explicitly stripped of name, star and planets before rendering, even if malformed data includes them. |
 | Surveyed planet gravity, temperature, water, radiation | Existing physical inspector data and `derivePlanetVisual` mappings. Missing chemistry, geology and climate inputs keep existing documented presentation defaults; no city lights. |
 | `state.fleets/ships`, catalog hull IDs | Own authorized fleet markers, composition, mission, destination and server arrival time. No inferred enemy fleets. Approved hull registry selects models; unknown designs are never replaced with Horizon. |
 | Departure/arrival timestamps | Transit marker progression interpolates display positions. This is not a simulated flight path or a new travel mechanic. Invalid/missing timing suppresses the interpolated marker. |

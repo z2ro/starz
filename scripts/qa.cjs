@@ -9,7 +9,7 @@ const CONFIG=['package.json','package-lock.json','tsconfig.json','vite.config.ts
 function options(argv){const o={mode:argv[0],jobs:2,verbose:false,force:false};if(!['quick','affected','full'].includes(o.mode))throw Error('Use quick, affected or full.');for(let i=1;i<argv.length;i++){const a=argv[i];if(a==='--verbose')o.verbose=true;else if(a==='--no-cache')o.force=true;else if(a==='--jobs'){o.jobs=Number(argv[++i]);if(!Number.isInteger(o.jobs)||o.jobs<1||o.jobs>4)throw Error('--jobs must be 1–4');}else if(a==='--base'){o.base=argv[++i];if(!o.base)throw Error('--base needs a Git commit/ref');}else throw Error('Unknown QA option.');}return o;}
 function browserPath(){if(process.env.CHROMIUM_PATH)return path.resolve(process.env.CHROMIUM_PATH);try{const p=require('playwright').chromium.executablePath();if(fs.existsSync(p))return p;}catch{}const cache=path.join(os.homedir(),'.cache/ms-playwright');for(const n of fs.existsSync(cache)?fs.readdirSync(cache).sort().reverse():[])if(/^chromium-\d+$/.test(n))for(const sub of ['chrome-linux64/chrome','chrome-linux/chrome']){const p=path.join(cache,n,sub);if(fs.existsSync(p))return p;}return null;}
 function jobsFor(plan){
- const pyInputs=['starz','game_data','persistent_data','campaign_data','migrations','alembic.ini','pyproject.toml','requirements.lock','tests'];
+ const pyInputs=['starz','game_data','persistent_data','migrations','alembic.ini','pyproject.toml','requirements.lock','tests'];
  const frontInputs=['frontend','tests',...CONFIG];
  const jobs={
   runner:{inputs:COMMON,command:[NODE,'--test','tests/local_qa.test.cjs'],format:'tap'},
