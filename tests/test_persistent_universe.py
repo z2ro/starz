@@ -155,7 +155,6 @@ class SharedUniverse(unittest.TestCase):
         now[0]=f['arrival_at'];store.tick()
         colonies=snapshot(aid)['planets'];self.assertEqual(len(colonies),2)
         with self.assertRaises(DataValidationError):store.run(bid,lambda e:None,planet_id=next(p['id'] for p in colonies if not p['home']))
-        self.assertEqual(snapshot(aid)['campaign'] if 'campaign' in snapshot(aid) else None,None)
         # A completion boundary cannot apply new mining bonuses to earlier colony output.
         colony_id=next(p['id'] for p in colonies if not p['home'])
         def clean_colony(e):

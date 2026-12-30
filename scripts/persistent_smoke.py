@@ -15,7 +15,6 @@ for c,name in zip((a,b),users):post(c,'auth/register',{'username':name,'password
 sa=a.get('/api/state').json();sb=b.get('/api/state').json()
 assert sa['active_planet']['id']!=sb['active_planet']['id']
 assert a.get('/api/state',params={'planet_id':sb['active_planet']['id']}).status_code==400
-assert a.post('/api/campaign/new',json={}).status_code==404
 post(a,'research',{'id':'computing'});post(a,'build-ship',{'hull_id':'scout_hull','propulsion_id':'chemical_drive','fuel_id':'ion_fuel'})
 post(b,'research',{'id':'logistics'})
 post(b,'universe/market',{'action':'offer','give':'volatiles','want':'raw_ore','give_amount':30,'want_amount':20})

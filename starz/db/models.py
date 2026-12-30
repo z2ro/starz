@@ -192,14 +192,6 @@ class SystemKnowledge(Base):
     surveyed_at: Mapped[datetime]
 
 
-class Campaign(Base):
-    __tablename__ = 'campaign'
-    empire_id: Mapped[UUID] = mapped_column(ForeignKey('empire.id'), primary_key=True)
-    payload: Mapped[dict] = mapped_column(JSONB)
-    selected_at: Mapped[datetime] = mapped_column(server_default=func.now())
-    created_at: Mapped[datetime]
-
-
 class PlayerAccount(Base):
     __tablename__ = 'player_account'
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
