@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "databaseClasses": ["tests.test_postgres.PostgresTests", "tests.test_campaign_db.CampaignDatabase", "tests.test_persistent_universe.SharedUniverse", "tests.test_planetary_defense.DefensePersistence", "tests.test_fleet_intelligence.IntelligencePersistence"],
+  "databaseClasses": ["tests.test_postgres.PostgresTests", "tests.test_persistent_universe.SharedUniverse", "tests.test_planetary_defense.DefensePersistence", "tests.test_fleet_intelligence.IntelligencePersistence"],
   "frontendModules": [
     {"prefix": "frontend/src/views/EconomyView.tsx", "tests": ["tests/economy_command.test.tsx", "tests/react_frontend.test.tsx"], "views": ["production"]},
     {"prefix": "frontend/src/views/GalaxyView.tsx", "tests": ["tests/imperial_command_ui.test.tsx", "tests/strategy_experience.test.tsx", "tests/mission_draft.test.tsx"], "views": ["galaxy", "missions"]},

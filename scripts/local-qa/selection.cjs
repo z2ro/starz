@@ -16,7 +16,7 @@ function select(mode,changes){
    if(rule&&!map.sharedFrontend.some(prefix=>p.startsWith(prefix))){add(FRONT);rule.tests.forEach(t=>tests.add(t));rule.views.forEach(v=>views.add(v));}
    else front();
   }else if(/^tests\/[^/]+\.test\.tsx$/.test(p)){add(FRONT);tests.add(p);allViews=true;}
-  else if(p.startsWith('starz/')||p.startsWith('migrations/')||/^(game_data|persistent_data|campaign_data)\//.test(p)){add(ALL);allTests=allViews=broad=true;}
+  else if(p.startsWith('starz/')||p.startsWith('migrations/')||/^(game_data|persistent_data)\//.test(p)){add(ALL);allTests=allViews=broad=true;}
   else {add(ALL);allTests=allViews=broad=true;}
  }
  if(mode==='quick')for(const id of ['backend-db','browser-check','build','visual'])groups.delete(id);
