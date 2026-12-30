@@ -113,7 +113,7 @@ describe('shared scene model', () => {
     expect(shipFactory).toHaveBeenCalledTimes(1);
     expect(hull.geometry.getAttribute('position').array).toEqual(vertices);
     model.dispose();
-  }, 30_000);
+  });
   it('advances visual time and freezes all animation while leaving settings usable', () => {
     const model = createSpaceSceneModel(defaults);
     const initialPhase = model.phase;
