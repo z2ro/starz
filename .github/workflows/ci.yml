@@ -63,9 +63,10 @@ jobs:
       - run: python scripts/validate_game_data.py
       - run: python scripts/check_frontend.py
       - name: Run the unittest suite, no skips allowed
+        # Reads the result two lines below the last "Ran N tests in". With -u, what the tests print comes before it.
         run: |
-          python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/unittest.log"
-          if ! grep -qx 'OK' "$RUNNER_TEMP/unittest.log"; then
+          python -u -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/unittest.log"
+          if [ "$(grep -A2 -E '^Ran [0-9]+ tests? in ' "$RUNNER_TEMP/unittest.log" | tail -n 1)" != 'OK' ]; then
             echo '::error::The unittest summary is not a plain OK. Skipped tests, if any:'
             grep -F '... skipped' "$RUNNER_TEMP/unittest.log" || true
             exit 1
