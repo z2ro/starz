@@ -1,9 +1,8 @@
 # STARZ — Persistent Universe experiment
 
-Base: `experiment/complete-game` (`a164425`). Branch: `experiment/persistent-universe`.
+Base: `a164425`. Branch: `experiment/persistent-universe`.
 O modo principal deste experimento é um universo assíncrono compartilhado. Não possui
-turnos, ordens por turno, prazo final, objetivo obrigatório ou derrota de campanha.
-Concordat continua opcional, no seu Compose e banco separados.
+turnos, prazo final, objetivo obrigatório ou derrota final.
 
 ## Rodar e jogar com duas pessoas
 
@@ -22,11 +21,10 @@ no mesmo universo procedural. Não há seleção global de save neste modo.
 
 O banco usa **5545**, serviços `universe-app`/`universe-db`, projeto
 `starz-persistent-universe` e volume exclusivo `starz-persistent-universe_universe-save`.
-Não usa o banco original nem o de Concordat (8020/5544). `down` preserva os saves;
+Não usa o banco original. `down` preserva os saves;
 **não use `down -v`**. Reconstruir/reiniciar retoma contas, níveis, frotas e recursos.
 O Compose original e as branches anteriores não são alterados.
 
-Para a versão opcional Concordat: `docker compose -f compose.experiment.yaml up -d --build --wait`.
 Não compile `frontend/dist` no checkout compartilhado para testar esta versão:
 o app original pode servir esse diretório. O build experimental fica na imagem Docker.
 
@@ -63,7 +61,7 @@ experimental, não um casco convencional.
   Excedentes de produção são descartados no limite; transferências também ficam
   sujeitas ao limite no próximo avanço. Não há armazém imperial compartilhado.
 - Limite técnico de segurança deste protótipo: **50 níveis** por linha/estrutura,
-  100 naves selecionáveis por missão. Não é uma campanha com final obrigatório.
+  100 naves selecionáveis por missão. Não há final obrigatório.
 
 ## Missões e interação humana
 
@@ -87,7 +85,7 @@ combustível e carga. As reservas de retorno são físicas e persistidas.
   estoques/distritos fica privado. O alvo recebe aviso. Retorno automático.
 - **EXPEDITION:** requer Ciência de expedições 1 e exploradora/científica com carga
   (Odyssey). Coleta mineral/voláteis limitada à capacidade, com bônus científico,
-  e só credita recursos ao retornar. Não usa loot aleatório nem artefatos de campanha.
+  e só credita recursos ao retornar. Não usa loot aleatório nem artefatos.
 - **ATTACK:** exige guerra declarada e alvo humano real. Paz/aliança aceita durante
   trânsito impede combate. Defendem naves prontas associadas ao planeta e suas defesas locais. Não existem formações ou posições táticas inventadas.
 
@@ -138,7 +136,7 @@ npm test
 docker compose -f compose.persistent.yaml build
 PERSISTENT_TEST_DATABASE_URL=postgresql+psycopg://universe:universe_local_only@localhost:5545/universe \
   .venv/bin/python -m unittest tests.test_persistent_universe -v
-.venv/bin/python -m unittest tests.test_campaign tests.test_fleet_integration -q
+.venv/bin/python -m unittest tests.test_fleet_integration -q
 .venv/bin/python scripts/persistent_smoke.py
 git diff --check
 ```
@@ -157,8 +155,7 @@ Credenciais Compose são somente de desenvolvimento. Um universo por instalaçã
 sem chat, alianças multilaterais, ranking, guildas, mercado automático ou conquista
 territorial. Reservas não se abastecem sozinhas. Recall e retorno são condicionados ao estado real e à reserva; colonização comprometida e retorno já iniciado não aceitam recall.
 
-Não há NPC neste universo por padrão. A IA estratégica anterior continua no cenário
-Concordat opcional; ela não é apresentada como jogador humano. Carriers usam alas
+Não há NPC neste universo por padrão. Carriers usam alas
 abstratas; não há strike craft independentes. Expedições são uma coleta simples,
 sem gerador de eventos próprio. Balanceamento de longo prazo ainda é provisório.
 
@@ -207,7 +204,7 @@ Research 2.0 mantém os 32 IDs e acrescenta projetos de tier, capacidade por dom
 - Typecheck e build Docker passaram; serviços novos ficaram healthy.
 - 221 testes React/Vitest e os testes Node de assets/visuais passaram. A última
   alteração de navegação também passou pelo typecheck e pelos testes focados.
-- 13 testes anteriores de campanha/frota passaram. Três testes Python novos cobrem
+- 13 testes anteriores de regras e frota passaram. Três testes Python novos cobrem
   conteúdo/segurança, efeitos reais e um fluxo SQL com dois impérios, pesquisa nível
   2, espionagem, frete, batalha/baixas, concorrência, escrow e segunda colônia.
 - Migração em schema descartável e `alembic check`: sem diferenças pendentes.
@@ -222,7 +219,7 @@ Research 2.0 mantém os 32 IDs e acrescenta projetos de tier, capacidade por dom
   Não são dados de produção nem benchmark de GPU. Aprovação artística continua humana.
 
 Não houve auditoria de segurança de produção, teste de carga, balanceamento de
-meses ou campanha militar manual completa pelo browser. Esses trabalhos continuam
+meses ou guerra manual completa pelo browser. Esses trabalhos continuam
 necessários antes de qualquer exposição pública.
 
 Operações, reconhecimento e relatórios privados evoluíram em [Fleet Combat & Intelligence 2.0](fleet-intelligence-2.md).

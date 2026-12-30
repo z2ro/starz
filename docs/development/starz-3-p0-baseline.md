@@ -88,7 +88,7 @@ A instrução de implementação STARZ 3.0 substitui a restrição documental de
 
 | Verificação executada | Resultado | Evidência local |
 |---|---|---|
-| Catálogo base + campanha + persistente | PASS, três catálogos | `.qa/runs/starz3-p0/content.log` |
+| Catálogos de conteúdo, base e persistente incluídos | PASS, três catálogos | `.qa/runs/starz3-p0/content.log` |
 | Backend sem banco | PASS, 83 testes | `.qa/runs/starz3-p0/backend-unit.log` |
 | PostgreSQL/migrations/multiplayer | PASS, 32 testes, zero skips | `.qa/runs/starz3-p0/backend-db.log` |
 

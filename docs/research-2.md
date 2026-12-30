@@ -2,7 +2,7 @@
 
 ## Audit and scope
 
-The persistent universe already had 32 repeatable IDs, exponential quotes, local stock spending, empire levels in PostgreSQL `empire_progress.payload`, a relational completed-discovery set and one relational active research row. Production, combat, travel, colonization and ship construction already consume the central `effect()` evaluator. This release extends those mechanisms rather than replacing them. Optional Concordat and the original one-shot catalog retain their execution path.
+The persistent universe already had 32 repeatable IDs, exponential quotes, local stock spending, empire levels in PostgreSQL `empire_progress.payload`, a relational completed-discovery set and one relational active research row. Production, combat, travel, colonization and ship construction already consume the central `effect()` evaluator. This release extends those mechanisms rather than replacing them. The original one-shot catalog retains its execution path.
 
 The design takes infrastructure-gated progression from the [official Sins II research overview](https://forums.sinsofasolarempire.com/532748/video-blog-technological-domination) and combines it with repeatable progression. All thresholds, costs and effects below are STARZ balance decisions, not copied game rules.
 

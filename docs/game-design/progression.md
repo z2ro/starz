@@ -2,17 +2,17 @@
 
 ## 1. Propósito e escopo
 
-Relacionar começo, expansão e endgame à experiência persistente do STARZ, sem transformar as fases do [GDD §3](STARZ-GDD-v1.md) em turnos, campanha obrigatória ou prazos de derrota.
+Relacionar começo, expansão e endgame à experiência persistente do STARZ, sem transformar as fases do [GDD §3](STARZ-GDD-v1.md) em turnos, roteiro obrigatório ou prazos de derrota.
 
 ## 2. Comportamento implementado
 
-`IMPLEMENTED`: contas independentes compartilham universo PostgreSQL; cada império possui colônias, pesquisa e frotas. Produção, construção, pesquisa e missões avançam por timestamps, inclusive offline. O universo persistente não impõe vitória final ou derrota por expiração de campanha. NPCs não substituem interação humana.
+`IMPLEMENTED`: contas independentes compartilham universo PostgreSQL; cada império possui colônias, pesquisa e frotas. Produção, construção, pesquisa e missões avançam por timestamps, inclusive offline. O universo persistente não impõe vitória final ou derrota por prazo. NPCs não substituem interação humana.
 
 O desenvolvimento usa extração/processamento, energia e população locais; centros científicos, três filas por domínio e desbloqueios; dez classes convencionais; exploração, colonização, transporte, diplomacia, mercado, inteligência e guerra reais. A existência dessas peças não comprova caminhos igualmente competitivos ou tutorial completo.
 
 ## 3. Decisões aprovadas
 
-`APPROVED`: preservar identidade de estratégia espacial multiplayer persistente e compatibilidade de saves. Stargrave é unidade excepcional de endgame, não botão de vitória multiplayer. O cenário Concordat permanece distinto; suas regras não definem o ritmo do universo aberto.
+`APPROVED`: preservar identidade de estratégia espacial multiplayer persistente e compatibilidade de saves. Stargrave é unidade excepcional de endgame, não botão de vitória multiplayer.
 
 ## 4. Mudanças propostas
 
@@ -46,11 +46,11 @@ Frotas têm limite operacional derivado de `computing`/`fleet_slots`; propulsão
 
 ## 8. Questões abertas
 
-`OPEN`: como tornar rotas pacíficas competitivas em PvP? Quais proteções e avisos para iniciantes/offline? Quais metas intermediárias comunicam progresso sem campanha obrigatória? Como recuperar um império após perdas e impedir domínio estelar irreversível? Essas decisões exigem aprovação e simulação.
+`OPEN`: como tornar rotas pacíficas competitivas em PvP? Quais proteções e avisos para iniciantes/offline? Quais metas intermediárias comunicam progresso sem roteiro obrigatório? Como recuperar um império após perdas e impedir domínio estelar irreversível? Essas decisões exigem aprovação e simulação.
 
 ## 9. Fontes
 
 - [GDD §1–3, §10–11 e §15](STARZ-GDD-v1.md), [universo persistente](../persistent-universe.md).
 - [Capacidades e colonização](../../starz/simulation.py), [tiers e legado](../../starz/progression.py).
 - [Multiplayer, missões e diplomacia](../../starz/persistent/service.py), [rotas e propriedade](../../starz/persistent/routes.py), [modelos persistentes](../../starz/db/models.py).
-- [Concordat — cenário separado](../complete-game.md), [seleção de modo](../../starz/api.py).
+- [Seleção de modo](../../starz/api.py).

@@ -66,7 +66,7 @@ Ver [implementação e evidências P0–P6](../development/starz-3-implementatio
 
 Inventário efetivo: 32 pesquisas repetíveis, 12 avanços de tier, três domínios, cinco tiers, dez hulls convencionais, seis estruturas defensivas e três tipos de munição. Onze designs visuais não equivalem a onze hulls construíveis.
 
-O [cenário Concordat](../complete-game.md) usa `campaign_data/` e regras próprias. Turnos, prazos e vitória de campanha não são regras do universo persistente. Documentos históricos como [fundação do jogo](../game-design.md), [persistência inicial](../persistence.md) e [primeira integração de frotas](../fleet-gameplay-integration.md) devem ser lidos no contexto de sua versão.
+Turnos, prazos e vitória final não são regras do universo persistente. Documentos históricos como [fundação do jogo](../game-design.md), [persistência inicial](../persistence.md) e [primeira integração de frotas](../fleet-gameplay-integration.md) devem ser lidos no contexto de sua versão.
 
 ## Diferenças registradas
 
@@ -75,7 +75,7 @@ O [cenário Concordat](../complete-game.md) usa `campaign_data/` e regras própr
 | D01 | `stellar_containment` exige `carrier_operations: 3` e concede energia. | GDD §4 propõe separar ciência estelar da linha de porta-naves. | `APPROVED`: remover requisito de `carrier_operations` em futura implementação; `PROPOSED`: detalhes de migração e operação. Ver [R3.0-D01](research-3.md). |
 | D02 | Roles e coeficientes existem; várias habilidades de classe não existem. | GDD §6 propõe escolta, interceptação, ciência e comando especializados. | `PROPOSED`: não apresentar o rótulo como habilidade executável. Ver [naves](ships.md). |
 | D03 | Indústria habilita construções; não há projeto estelar multietapas. | GDD §5/9 propõe cadeias de megaengenharia e logística estelar. | `PROPOSED`: contratos ainda a definir. Ver [economia](economy.md). |
-| D04 | Stargrave visual e pesquisa preliminar; Concordat tem projeto de vitória próprio. | Contrato aprovado: unidade militar móvel, derrotável, sem vitória automática no multiplayer. | `APPROVED` não implementado no persistente. Ver [Stargrave](stargrave.md). |
+| D04 | Stargrave visual e pesquisa preliminar. | Contrato aprovado: unidade militar móvel, derrotável, sem vitória automática no multiplayer. | `APPROVED` não implementado no persistente. Ver [Stargrave](stargrave.md). |
 | D05 | Mísseis estratégicos já danificam defesas e níveis de instalações. | GDD §8 propõe bombardeio estelar preparado, interrompível e com contrajogo. | Mecanismos distintos; não atribuir o míssil à Stargrave. Ver [combate](combat.md). |
 | D06 | Custos/tempos atuais são os YAML e fórmulas do motor. | Semanas de progressão, 12–24 h de preparo e equivalência de 30–50 Dominion são hipóteses do GDD. | `PROPOSED`, não metas verificadas. Ver [balanceamento](balance.md). |
 | D07 | Sessões independentes, missões persistentes e frotas multinave existem. | Documentos iniciais ainda descrevem limitações anteriores. | Diferença de versão, não autorização para regredir sistemas. |

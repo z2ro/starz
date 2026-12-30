@@ -58,7 +58,7 @@ Follow the [risk-based local QA policy](../development/local-qa.md). Shared-shel
 
 Preserve the reference Overview's layout and renderer. Review actual captures for framing, legibility, clipping and shared shell geometry; passing overflow checks is insufficient. Use isolated fixtures, never private accounts or screenshot credentials. Historical numerical review scores below record the original approval exercise, not a requirement to rescore every future edit.
 
-The optional master flow uses controlled in-memory API snapshots and real rendered UI: dialogs, keyboard mode changes, stock/population refresh with stable canvas/geography, both planet selectors and contextual destinations. It never sends paid actions, logs out a real account or edits a database. This is UI integration evidence, not a persistent multiplayer campaign test.
+The optional master flow uses controlled in-memory API snapshots and real rendered UI: dialogs, keyboard mode changes, stock/population refresh with stable canvas/geography, both planet selectors and contextual destinations. It never sends paid actions, logs out a real account or edits a database. This is UI integration evidence, not a persistent multiplayer playthrough test.
 
 Every persistent gameplay view uses these shared primitives. Keep the implementation linked from AGENTS.md and the STARZ UI skill; changes to the visual direction require explicit owner authorization.
 
@@ -135,7 +135,6 @@ The desktop HUD now wraps from its measured content budget (`flex-basis: 975px` 
 | `/relations` | Diplomacy, market (`?tab=market`) and records (`?tab=reports`) |
 | `/planet` | Existing image/procedural renderer, physical data and operations in finite subviews |
 | `/missions` | Existing planner alias; destination/draft query parameters preserved |
-| `/campaign` | Existing scenario route/fallback; no new campaign mechanics |
 
 The independent lab routes (`/planet-lab`, `/ship-geometry-lab`, `/space-scene-lab`, `/space-scene-live`) remain outside AppShell. Authentication/loading/error screens have no invented empire data. The old nonpersistent compatibility branch still uses its own bootstrap; it is not a second shell within the persistent universe, and its used components are retained.
 

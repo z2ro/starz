@@ -84,7 +84,7 @@ Unknown dependencies broaden selection. A changed dependency-map rule must updat
 | assets | Existing four Node asset/registry/icon scripts |
 | backend-unit | Existing Python unittest discovery, non-database cases |
 | backend-db | Existing PostgreSQL tests and migrations, isolated temporary database |
-| content | Existing Catalog validation for base, campaign and persistent overlays |
+| content | Existing Catalog validation for the base catalog and the persistent overlay |
 | skills | Existing offline skill trust-boundary tests, including manifest checksums and local references |
 | browser-check | Existing Playwright layout-checker unit tests |
 | build | Existing Vite config, after typecheck, without compiling TypeScript again |

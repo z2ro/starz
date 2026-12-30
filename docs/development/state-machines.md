@@ -22,7 +22,6 @@ This is a navigation aid for the current code, not an executable specification o
 | Stargrave unit | `operational`, `damaged`, `incapacitated`, `transit`, `sealed_wreck`, `rebuilding`, `repatriating`, `core_transit`, `sealed_relic`, `reinstalled`; damage, active orders, location and subsystem health constrain transitions. | `starz/persistent/stargrave.py`, `stellar_custody.py`, `stellar_transport.py`; `StellarUnit` in `starz/db/models.py` |
 | Custody and core transport | Operation `pending`, `offered`, `working`, `transit`, `returning` or terminal `completed`, `cancelled`, `contested`, `failed`. Custody version, actor, recipient, location, fleet, ledger and unit state are separate constraints. | `starz/persistent/stellar_custody.py`, `stellar_transport.py`; `StellarOperation`, `StellarLedger` in `starz/db/models.py` |
 | Orbital combat / bombardment | Orders and combat rounds resolve through server-side snapshots; Stargrave preparation, arrival, cancellation and damage affect unit and order state. | `starz/persistent/combat.py`, `stargrave.py`, `service.py` |
-| Optional Concordat campaign | `phase` and turn-based jobs/events/outcome are separate from the persistent-universe rules. | `starz/campaign.py`, `Campaign` in `starz/db/models.py` |
 
 ## Client and presentation state
 
@@ -44,4 +43,4 @@ This is a navigation aid for the current code, not an executable specification o
 
 ### Discovery pointers
 
-The local UI-state search `rg -l 'useState|useReducer|useQuery|useMutation' frontend/src --glob '*.{ts,tsx}'` currently identifies 38 files. In addition to the feature views above, it includes `api/mutations.ts`, `api/queries.ts`, `components/shell/AppShell.tsx`, `pixel-command/ContentPages.tsx`, `PixelCommand.tsx`, `PixelShell.tsx`, `ViewportWorkspace.tsx`, `components/ui/MapViewport.tsx`, `galaxy/OrbitalSystemScene.tsx`, `components/ships/ShipPreviewScene.tsx`, `campaign/CampaignView.tsx`, and the Planet, Ship Geometry, Space Scene and Live labs. UI state can also live in refs, URL parameters, storage and Three.js objects, so hook search alone is not exhaustive.
+The local UI-state search `rg -l 'useState|useReducer|useQuery|useMutation' frontend/src --glob '*.{ts,tsx}'` currently identifies 37 files. In addition to the feature views above, it includes `api/mutations.ts`, `api/queries.ts`, `components/shell/AppShell.tsx`, `pixel-command/ContentPages.tsx`, `PixelCommand.tsx`, `PixelShell.tsx`, `ViewportWorkspace.tsx`, `components/ui/MapViewport.tsx`, `galaxy/OrbitalSystemScene.tsx`, `components/ships/ShipPreviewScene.tsx`, and the Planet, Ship Geometry, Space Scene and Live labs. UI state can also live in refs, URL parameters, storage and Three.js objects, so hook search alone is not exhaustive.

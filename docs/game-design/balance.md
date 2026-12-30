@@ -2,7 +2,7 @@
 
 ## 1. Propósito e escopo
 
-Separar fórmulas executadas de hipóteses do [GDD §10 e §13](STARZ-GDD-v1.md). Registrar necessidades de simulação, sem alterar valores ou executar uma nova campanha de testes.
+Separar fórmulas executadas de hipóteses do [GDD §10 e §13](STARZ-GDD-v1.md). Registrar necessidades de simulação, sem alterar valores ou executar uma nova rodada de testes.
 
 ## 2. Comportamento implementado
 
