@@ -218,313 +218,345 @@
     {
       "id": "scout_hull",
       "name": "Horizon",
-      "description": "Corveta leve projetada para reconhecimento e levantamento de sistemas.",
+      "description": "Corveta leve projetada para reconhecimento e levantamento de sistemas. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 16.0,
-        "components": 8.0
+        "refined_alloy": 560.0,
+        "components": 280.0
       },
       "requires": [
         "orbital_shipyard"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
+      "hull_points": 90.0,
+      "weapon_damage": 5.0,
+      "shield_points": 10.0,
       "combat_class": "light",
       "weapon_modifiers": {},
       "classification": "corvette",
       "role": "exploration",
       "mass": 10.0,
       "crew": 3,
-      "duration": 30.0,
+      "duration": 1050.0,
       "compatible_propulsion": [
         "chemical_drive",
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
+      "combat_power": 2.0,
+      "cargo_capacity": 0.0,
+      "science_bonus": 0.0,
       "carrier_capacity": 0
     },
     {
       "id": "wayfarer_hull",
       "name": "Wayfarer",
-      "description": "Plataforma naval freighter. Balanceamento provisório; sem habilidades especiais de gameplay.",
+      "description": "Plataforma naval freighter. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 36.0,
-        "components": 18.0
+        "refined_alloy": 1260.0,
+        "components": 630.0
       },
       "requires": [
         "orbital_shipyard",
         "orbital_engineering"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
-      "combat_class": "light",
+      "hull_points": 150.0,
+      "weapon_damage": 3.0,
+      "shield_points": 10.0,
+      "combat_class": "medium",
       "weapon_modifiers": {},
       "classification": "freighter",
       "role": "logistics",
       "mass": 24.0,
       "crew": 8,
-      "duration": 60.0,
+      "duration": 2100.0,
       "compatible_propulsion": [
         "chemical_drive",
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
+      "combat_power": 1.0,
+      "cargo_capacity": 180.0,
+      "science_bonus": 0.0,
       "carrier_capacity": 0
     },
     {
       "id": "vanguard_hull",
       "name": "Vanguard",
-      "description": "Plataforma naval frigate. Balanceamento provisório; sem habilidades especiais de gameplay.",
+      "description": "Plataforma naval frigate. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 54.0,
-        "components": 28.0
+        "refined_alloy": 1890.0,
+        "components": 980.0
       },
       "requires": [
         "orbital_shipyard",
-        "orbital_engineering"
+        "orbital_engineering",
+        "military_tier_2"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
+      "hull_points": 180.0,
+      "weapon_damage": 24.0,
+      "shield_points": 25.0,
       "combat_class": "light",
-      "weapon_modifiers": {},
+      "weapon_modifiers": {
+        "light": 1.5,
+        "medium": 1.0,
+        "capital": 0.7
+      },
       "classification": "frigate",
       "role": "escort",
       "mass": 32.0,
       "crew": 10,
-      "duration": 90.0,
+      "duration": 3150.0,
       "compatible_propulsion": [
         "chemical_drive",
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
+      "combat_power": 18.0,
+      "cargo_capacity": 0.0,
+      "science_bonus": 0.0,
       "carrier_capacity": 0
     },
     {
       "id": "sentinel_hull",
       "name": "Sentinel",
-      "description": "Plataforma naval destroyer. Balanceamento provisório; sem habilidades especiais de gameplay.",
+      "description": "Plataforma naval destroyer. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 90.0,
-        "components": 48.0
+        "refined_alloy": 3150.0,
+        "components": 1680.0
       },
       "requires": [
         "orbital_shipyard",
-        "nuclear_propulsion"
+        "nuclear_propulsion",
+        "military_tier_2"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
-      "combat_class": "light",
-      "weapon_modifiers": {},
+      "hull_points": 280.0,
+      "weapon_damage": 38.0,
+      "shield_points": 45.0,
+      "combat_class": "medium",
+      "weapon_modifiers": {
+        "light": 1.5,
+        "medium": 1.0,
+        "capital": 0.7
+      },
       "classification": "destroyer",
       "role": "defense",
       "mass": 52.0,
       "crew": 16,
-      "duration": 150.0,
+      "duration": 5250.0,
       "compatible_propulsion": [
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
+      "combat_power": 28.0,
+      "cargo_capacity": 0.0,
+      "science_bonus": 0.0,
       "carrier_capacity": 0
     },
     {
       "id": "odyssey_hull",
       "name": "Odyssey",
-      "description": "Plataforma naval science cruiser. Balanceamento provisório; sem habilidades especiais de gameplay.",
+      "description": "Plataforma naval science cruiser. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 110.0,
-        "components": 70.0
+        "refined_alloy": 3850.0,
+        "components": 2450.0
       },
       "requires": [
         "orbital_shipyard",
-        "nuclear_propulsion"
+        "nuclear_propulsion",
+        "fundamental_tier_3"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
-      "combat_class": "light",
+      "hull_points": 210.0,
+      "weapon_damage": 9.0,
+      "shield_points": 60.0,
+      "combat_class": "medium",
       "weapon_modifiers": {},
       "classification": "science_cruiser",
       "role": "science",
       "mass": 65.0,
       "crew": 12,
-      "duration": 180.0,
+      "duration": 6300.0,
       "compatible_propulsion": [
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
+      "combat_power": 4.0,
+      "cargo_capacity": 30.0,
+      "science_bonus": 2.0,
       "carrier_capacity": 0
     },
     {
       "id": "aegis_hull",
       "name": "Aegis",
-      "description": "Plataforma naval cruiser. Balanceamento provisório; sem habilidades especiais de gameplay.",
+      "description": "Plataforma naval cruiser. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 160.0,
-        "components": 90.0
+        "refined_alloy": 5600.0,
+        "components": 3150.0
       },
       "requires": [
         "orbital_shipyard",
-        "nuclear_propulsion"
+        "nuclear_propulsion",
+        "military_tier_3"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
-      "combat_class": "light",
+      "hull_points": 420.0,
+      "weapon_damage": 70.0,
+      "shield_points": 90.0,
+      "combat_class": "medium",
       "weapon_modifiers": {},
       "classification": "cruiser",
       "role": "line_combat",
       "mass": 85.0,
       "crew": 24,
-      "duration": 240.0,
+      "duration": 8400.0,
       "compatible_propulsion": [
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
+      "combat_power": 42.0,
+      "cargo_capacity": 0.0,
+      "science_bonus": 0.0,
       "carrier_capacity": 0
     },
     {
       "id": "spearhead_hull",
       "name": "Spearhead",
-      "description": "Plataforma naval battlecruiser. Balanceamento provisório; sem habilidades especiais de gameplay.",
+      "description": "Plataforma naval battlecruiser. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 230.0,
-        "components": 130.0
+        "refined_alloy": 8050.0,
+        "components": 4550.0
       },
       "requires": [
         "orbital_shipyard",
-        "nuclear_propulsion"
+        "nuclear_propulsion",
+        "military_tier_4"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
-      "combat_class": "light",
-      "weapon_modifiers": {},
+      "hull_points": 580.0,
+      "weapon_damage": 90.0,
+      "shield_points": 110.0,
+      "combat_class": "capital",
+      "weapon_modifiers": {
+        "light": 0.6,
+        "medium": 1.0,
+        "capital": 1.5
+      },
       "classification": "battlecruiser",
       "role": "power_projection",
       "mass": 120.0,
       "crew": 32,
-      "duration": 330.0,
+      "duration": 11550.0,
       "compatible_propulsion": [
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
+      "combat_power": 64.0,
+      "cargo_capacity": 0.0,
+      "science_bonus": 0.0,
       "carrier_capacity": 0
     },
     {
       "id": "leviathan_hull",
       "name": "Leviathan",
-      "description": "Plataforma naval battleship. Balanceamento provisório; sem habilidades especiais de gameplay.",
+      "description": "Plataforma naval battleship. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 360.0,
-        "components": 210.0
+        "refined_alloy": 12600.0,
+        "components": 7350.0
       },
       "requires": [
         "orbital_shipyard",
-        "nuclear_propulsion"
+        "nuclear_propulsion",
+        "military_tier_4"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
-      "combat_class": "light",
-      "weapon_modifiers": {},
+      "hull_points": 1000.0,
+      "weapon_damage": 140.0,
+      "shield_points": 180.0,
+      "combat_class": "capital",
+      "weapon_modifiers": {
+        "light": 0.6,
+        "medium": 1.0,
+        "capital": 1.5
+      },
       "classification": "battleship",
       "role": "capital",
       "mass": 190.0,
       "crew": 48,
-      "duration": 480.0,
+      "duration": 16800.0,
       "compatible_propulsion": [
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
+      "combat_power": 100.0,
+      "cargo_capacity": 0.0,
+      "science_bonus": 0.0,
       "carrier_capacity": 0
     },
     {
       "id": "atlas_hull",
       "name": "Atlas",
-      "description": "Plataforma naval carrier. Balanceamento provisório; sem habilidades especiais de gameplay.",
+      "description": "Plataforma naval carrier. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 400.0,
-        "components": 260.0
+        "refined_alloy": 14000.0,
+        "components": 9100.0
       },
       "requires": [
         "orbital_shipyard",
-        "nuclear_propulsion"
+        "nuclear_propulsion",
+        "military_tier_5"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
-      "combat_class": "light",
-      "weapon_modifiers": {},
+      "hull_points": 1000.0,
+      "weapon_damage": 95.0,
+      "shield_points": 150.0,
+      "combat_class": "capital",
+      "weapon_modifiers": {
+        "light": 1.8,
+        "medium": 1.0,
+        "capital": 0.5
+      },
       "classification": "carrier",
       "role": "carrier_operations",
       "mass": 210.0,
       "crew": 60,
-      "duration": 540.0,
+      "duration": 18900.0,
       "compatible_propulsion": [
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
-      "carrier_capacity": 0
+      "combat_power": 45.0,
+      "cargo_capacity": 100.0,
+      "science_bonus": 0.0,
+      "carrier_capacity": 10
     },
     {
       "id": "dominion_hull",
       "name": "Dominion",
-      "description": "Plataforma naval dreadnought. Balanceamento provisório; sem habilidades especiais de gameplay.",
+      "description": "Plataforma naval dreadnought. Atributos de gameplay declarados nos atributos.",
       "category": "hull",
       "cost": {
-        "refined_alloy": 620.0,
-        "components": 400.0
+        "refined_alloy": 21700.0,
+        "components": 14000.0
       },
       "requires": [
         "orbital_shipyard",
-        "nuclear_propulsion"
+        "nuclear_propulsion",
+        "military_tier_5"
       ],
-      "hull_points": 100,
-      "weapon_damage": 5,
-      "shield_points": 0,
-      "combat_class": "light",
-      "weapon_modifiers": {},
+      "hull_points": 2000.0,
+      "weapon_damage": 260.0,
+      "shield_points": 350.0,
+      "combat_class": "capital",
+      "weapon_modifiers": {
+        "light": 0.6,
+        "medium": 1.0,
+        "capital": 1.5
+      },
       "classification": "dreadnought",
       "role": "command",
       "mass": 320.0,
       "crew": 90,
-      "duration": 720.0,
+      "duration": 25200.0,
       "compatible_propulsion": [
         "nuclear_drive"
       ],
-      "combat_power": 0,
-      "cargo_capacity": 0,
-      "science_bonus": 0,
+      "combat_power": 150.0,
+      "cargo_capacity": 0.0,
+      "science_bonus": 0.0,
       "carrier_capacity": 0
     }
   ],

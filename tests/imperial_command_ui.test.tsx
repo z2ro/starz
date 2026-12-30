@@ -2,15 +2,15 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Badge } from '../frontend/src/components/ui/Badge';
 import { DataRow } from '../frontend/src/components/ui/DataRow';
-import { HUDMetric } from '../frontend/src/components/ui/HUDMetric';
 import { Inspector, InspectorSection } from '../frontend/src/components/ui/Inspector';
+import { Metric } from '../frontend/src/components/ui/Metric';
 import { OperationsColumn, OperationsDeck, QueueItem } from '../frontend/src/components/ui/OperationsDeck';
 import { Panel } from '../frontend/src/components/ui/Panel';
 import { Progress } from '../frontend/src/components/ui/Progress';
 
 describe('Imperial Command UI foundation', () => {
   it('renders semantic metrics, states and accessible progress', () => {
-    render(<><HUDMetric icon="energy" label="Energia" value="14 / 20" detail="+6 margem" tone="positive" /><Badge tone="warning">ATENÇÃO</Badge><Progress value={58} text="58% concluído" tone="research" /><DataRow label="Coordenadas" value="0:1" /></>);
+    render(<><Metric label="Energia" value="14 / 20" detail="+6 margem" tone="positive" /><Badge tone="warning">ATENÇÃO</Badge><Progress value={58} text="58% concluído" tone="research" /><DataRow label="Coordenadas" value="0:1" /></>);
     expect(screen.getByText('Energia')).toBeInTheDocument();
     expect(screen.getByText('ATENÇÃO')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '58');

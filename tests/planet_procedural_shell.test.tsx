@@ -13,6 +13,7 @@ vi.mock('../frontend/src/space-scene-live/LiveSceneRenderer', () => ({ LiveScene
   dispose() { this.canvas.remove(); gpu.dispose(); }
 } }));
 const clients: QueryClient[] = [];
+const universe = { empire_id: 'procedural-qa', name: 'Civilização QA', colony_limit: 2 };
 const response = (body: unknown) => ({ ok: true, json: async () => body }) as Response;
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear(); localStorage.setItem(PLANET_VISUAL_PREFERENCE_KEY, 'procedural');
@@ -31,12 +32,12 @@ it('retains the real Planet View canvas across selection, hides old HUD/inspecto
   const requests: string[] = [];
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     requests.push(url);
-    return url.includes(SECOND_PLANET_ID) ? new Promise<Response>(resolve => { resolveOther = resolve; }) : Promise.resolve(response(url.includes('/api/catalog') ? planetCatalog : home));
+    return url.includes(`/api/state?planet_id=${SECOND_PLANET_ID}`) ? new Promise<Response>(resolve => { resolveOther = resolve; }) : Promise.resolve(response(url.includes('/api/catalog') ? planetCatalog : url.includes('/api/universe') ? universe : home));
   }));
   const view = mount();
   await waitFor(() => expect(document.querySelector('.planet-hero')).toHaveAttribute('data-visual-mode', 'procedural'));
   const canvas = document.querySelector('canvas'); expect(canvas).not.toBeNull();
-  fireEvent.change(screen.getByLabelText('Selecionar planeta'), { target: { value: SECOND_PLANET_ID } });
+  fireEvent.change(screen.getByLabelText('Planeta atual'), { target: { value: SECOND_PLANET_ID } });
   expect(screen.getByText('Sincronizando planeta selecionado…')).toBeInTheDocument();
   expect(document.querySelector('.shell-snapshot-content')).toHaveAttribute('inert');
   expect(gpu.setDescriptor).toHaveBeenLastCalledWith(null); expect(document.querySelector('canvas')).toBe(canvas);
@@ -47,18 +48,19 @@ it('retains the real Planet View canvas across selection, hides old HUD/inspecto
   expect(document.querySelector('.shell-snapshot-content')).not.toHaveAttribute('inert');
   expect(gpu.setDescriptor.mock.calls.at(-1)![0].identity.planetKey).toBe(SECOND_PLANET_ID);
   expect(gpu.construct).toHaveBeenCalledTimes(1); expect(document.querySelector('canvas')).toBe(canvas);
-  expect(requests.sort()).toEqual(['/api/catalog', '/api/state', `/api/state?planet_id=${SECOND_PLANET_ID}`].sort());
+  expect(requests.sort()).toEqual(['/api/catalog', '/api/state', `/api/state?planet_id=${SECOND_PLANET_ID}`, `/api/universe?planet_id=${home.active_planet!.id}`, `/api/universe?planet_id=${SECOND_PLANET_ID}`].sort());
   view.unmount(); expect(gpu.dispose).toHaveBeenCalledTimes(1);
 });
 
 it('covers errors during a selected-planet load and recovers without reviving an old snapshot', async () => {
   const { home, other } = planetPair(); let failing = true;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/api/universe')) return response(universe);
     if (url.includes(SECOND_PLANET_ID)) { if (failing) throw new Error('Fixture offline'); return response(other); }
     return response(url.includes('/api/catalog') ? planetCatalog : home);
   }));
   mount(); await waitFor(() => expect(gpu.construct).toHaveBeenCalledTimes(1)); const canvas = document.querySelector('canvas');
-  fireEvent.change(screen.getByLabelText('Selecionar planeta'), { target: { value: SECOND_PLANET_ID } });
+  fireEvent.change(screen.getByLabelText('Planeta atual'), { target: { value: SECOND_PLANET_ID } });
   await screen.findByText('Não foi possível sincronizar o planeta.');
   expect(gpu.setDescriptor).toHaveBeenLastCalledWith(null); expect(document.querySelector('canvas')).toBe(canvas);
   failing = false; fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));

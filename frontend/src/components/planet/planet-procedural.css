@@ -16,8 +16,6 @@ body:has(.planet-command-view) { min-width: 0; }
   .planet-command-view .planet-hero { min-height: 920px; }
 }
 @media (max-width: 520px) {
-  body:has(.planet-command-view) .top-hud .brand { width: 100px; }
-  body:has(.planet-command-view) .top-hud > .hud-metric { min-width: 0; flex: 1 1 0; padding-inline: 8px; gap: 5px; }
   .planet-procedural-stage canvas { touch-action: pan-y !important; }
   .planet-hero .hero-header { flex-wrap: wrap; gap: var(--space-3); }
   .planet-visual-toolbar { justify-items: start; max-width: 100%; }

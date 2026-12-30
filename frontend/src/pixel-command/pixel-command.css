@@ -1,6 +1,4 @@
 @font-face{font-family:Silkscreen;src:url('/static/fonts/silkscreen/Silkscreen-Regular.ttf') format('truetype');font-display:swap;font-weight:400}
-.pixel-preview.persistent-experience .main-content{padding:0;max-width:none}
-.pixel-preview .app-shell{display:block;min-height:100dvh}
 .pixel-command{--px-space:#080f1c;--px-graphite:#172331;--px-surface:#203346;--px-shadow:#030914;--px-ivory:#eee9d5;--px-cyan:#83e5e5;--px-amber:#ffc465;--px-muted:#b0bdc6;--px-line:#4d6979;--px-retro:Silkscreen,monospace;background:var(--px-space);color:var(--px-ivory);font:14px/1.5 system-ui,sans-serif;min-height:100dvh;font-variant-numeric:tabular-nums}
 .pixel-command *{box-sizing:border-box}
 .pixel-command a,.pixel-command a:visited{color:var(--px-cyan);text-decoration:none}

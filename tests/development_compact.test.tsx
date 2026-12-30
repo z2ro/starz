@@ -14,7 +14,7 @@ import {DevelopmentView} from '../frontend/src/universe/DevelopmentView';
 
 afterEach(cleanup);
 it('selects an installation and preserves the build action and shortage blocking',()=>{
- const state=planetSnapshot();state.persistent=true;state.population.available=100;state.stocks={raw_ore:100};
+ const state=planetSnapshot();state.population.available=100;state.stocks={raw_ore:100};
  const source=rawCatalog as Catalog;
  const districts=source.districts.filter(d=>['ore_extractor','solar_field'].includes(d.id)).map(d=>({...d,requires:[],workforce:0,energy_consumption:0}));
  const catalog={...source,districts,technologies:[]};
@@ -33,7 +33,7 @@ it('selects an installation and preserves the build action and shortage blocking
  expect(execute).not.toHaveBeenCalled();
 });
 it('shows the four concept artworks for the selected installation and keeps other icons',()=>{
- const state=planetSnapshot();state.persistent=true;state.population.available=100;state.stocks={raw_ore:100};
+ const state=planetSnapshot();state.population.available=100;state.stocks={raw_ore:100};
  const source=rawCatalog as Catalog;
  const districts=source.districts.map(d=>({...d,requires:[],workforce:0,energy_consumption:0}));
  mocks.context={state,catalog:{...source,districts,technologies:[]},activePlanetId:'planet-test',execute:vi.fn(),busy:false,setFeedback:vi.fn()};
@@ -55,7 +55,7 @@ it('shows the four concept artworks for the selected installation and keeps othe
  expect(within(list).getByRole('button',{name:/Campo solar/}).querySelector('.installation-art')).toBeNull();
 });
 it('keeps selection and construction available when browsing another grid page',()=>{
- const state=planetSnapshot();state.persistent=true;state.population.available=100;state.stocks={raw_ore:100};
+ const state=planetSnapshot();state.population.available=100;state.stocks={raw_ore:100};
  const source=rawCatalog as Catalog;
  const districts=source.districts.map(d=>({...d,requires:[],workforce:0,energy_consumption:0}));
  districts.push({...districts[0],id:'test_district',name:'Instalação de teste'});
@@ -72,7 +72,7 @@ it('keeps selection and construction available when browsing another grid page',
 });
 it('maps the six additional installations to their own artwork',()=>{
  const files={civil_lab:'civil_engineering_lab.webp',fuel_refinery:'fuel_refinery.webp',fundamental_lab:'fundamental_science_institute.webp',manufacturing:'advanced_manufacturing.webp',military_lab:'military_research_complex.webp',processor:'materials_processor.webp'};
- const state=planetSnapshot();state.persistent=true;state.population.available=100;state.stocks={raw_ore:100};
+ const state=planetSnapshot();state.population.available=100;state.stocks={raw_ore:100};
  const source=rawCatalog as Catalog;
  const districts=Object.keys(files).map(id=>({...source.districts[0],id,name:id,requires:[],workforce:0,energy_consumption:0}));
  mocks.context={state,catalog:{...source,districts,technologies:[]},activePlanetId:'planet-test',execute:vi.fn(),busy:false,setFeedback:vi.fn()};

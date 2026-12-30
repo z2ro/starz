@@ -33,30 +33,30 @@ it('groups navigation and exposes planet selection without issuing an order',()=
  const nav=screen.getByRole('navigation',{name:'Navegação principal'});for(const name of ['Planeta','Tecnologia','Espaço','Império'])expect(within(nav).getByRole('heading',{name,exact:true})).toBeTruthy();
 });
 it('retains the exact selected destination and planet index in the colonization form',()=>{
- const s=planetSnapshot();s.persistent=true;
+ const s=planetSnapshot();
  render(<MemoryRouter initialEntries={['/missions?mission=COLONIZE&x=3&y=-2&planet_index=4']}><Routes><Route element={<Outlet context={{state:s,catalog,activePlanetId:s.active_planet?.id,execute:vi.fn(),setFeedback:vi.fn()}}/>}><Route path="/missions" element={<OperationsView/>}/></Route></Routes></MemoryRouter>);
  expect(screen.getByLabelText('Missão')).toHaveValue('COLONIZE');expect(screen.getByLabelText('Coordenada X')).toHaveValue(3);expect(screen.getByLabelText('Coordenada Y')).toHaveValue(-2);expect(screen.getByLabelText('Índice')).toHaveValue(4);fireEvent.click(screen.getByRole('tab',{name:'3 · Lançamento'}));expect(screen.getByRole('button',{name:/Confirmar envio/})).toBeDisabled();
 });
 it('blocks an offer that cannot be reserved from local stock',()=>{
- const s=planetSnapshot();s.persistent=true;s.stocks.raw_ore=10;
+ const s=planetSnapshot();s.stocks.raw_ore=10;
  render(<MemoryRouter initialEntries={['/relations?tab=market']}><Routes><Route element={<Outlet context={{state:s,catalog,activePlanetId:s.active_planet?.id,execute:vi.fn(),setFeedback:vi.fn()}}/>}><Route path="/relations" element={<OperationsView/>}/></Route></Routes></MemoryRouter>);
  expect(screen.getByRole('button',{name:'Publicar oferta'})).toBeDisabled();expect(screen.getByText('Estoque insuficiente para reservar esta oferta.')).toBeTruthy();
  fireEvent.change(screen.getByLabelText('Quantidade oferecida'),{target:{value:'5'}});expect(screen.getByRole('button',{name:'Publicar oferta'})).toBeEnabled();
  fireEvent.change(screen.getByLabelText('Quantidade desejada'),{target:{value:'0'}});expect(screen.getByRole('button',{name:'Publicar oferta'})).toBeDisabled();
 });
 it('keeps the arrived fleet selected when opening its mission planner',()=>{
- const s=planetSnapshot();s.persistent=true;s.ships=[{id:'ready',hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:3,mass:2,ready_at:0}];s.fleets=[{...s.fleets[0],id:'selected-fleet',status:'ARRIVED',ship_ids:['ready'],x:0,y:0}];
+ const s=planetSnapshot();s.ships=[{id:'ready',hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:3,mass:2,ready_at:0}];s.fleets=[{...s.fleets[0],id:'selected-fleet',status:'ARRIVED',ship_ids:['ready'],x:0,y:0}];
  render(<MemoryRouter initialEntries={['/missions?fleet=selected-fleet&x=2&y=0']}><Routes><Route element={<Outlet context={{state:s,catalog,activePlanetId:s.active_planet?.id,execute:vi.fn(),setFeedback:vi.fn()}}/>}><Route path="/missions" element={<OperationsView/>}/></Route></Routes></MemoryRouter>);
  expect(screen.getByRole('checkbox')).toBeChecked();fireEvent.click(screen.getByRole('tab',{name:'3 · Lançamento'}));expect(screen.getByRole('button',{name:'Calcular missão'})).toBeEnabled();expect(screen.getByRole('button',{name:/Confirmar envio/})).toBeDisabled();
 });
 vi.mock('../frontend/src/api/queries',()=>({useGalaxyQuery:()=>({isPending:false,data:{radius:2,home:[0,0],center:[0,0],systems:[{id:'home',name:'Sistema natal',x:0,y:0,distance:0,home:true,knowledge_level:'SURVEYED',planets:[{planet_index:1,name:'Mundo livre',gravity:1,temperature:290,water:50,radiation:0,viability:'VIABLE',ownership:'UNCLAIMED',colonization:{eligible:true,reason:null,population:20,cost:{}}}]}]}})}));
 it('exposes surveyed home-system planets and retains their index in the mission link',()=>{
- const s=planetSnapshot();s.persistent=true;
+ const s=planetSnapshot();
  render(<MemoryRouter><Routes><Route element={<Outlet context={{state:s,catalog,execute:vi.fn()}}/>}><Route path="/" element={<GalaxyView/>}/></Route></Routes></MemoryRouter>);
  fireEvent.click(screen.getByRole('button',{name:/Mundo livre/}));expect(screen.getByRole('link',{name:'Planejar missão para 0:0'})).toHaveAttribute('href','#/fleets?plan=1&x=0&y=0&mission=COLONIZE&planet_index=1');
 });
 it('restores a mission draft while explicit galaxy coordinates replace its target',()=>{
- const s=planetSnapshot();s.persistent=true;const id=s.active_planet!.id;
+ const s=planetSnapshot();const id=s.active_planet!.id;
  sessionStorage.setItem(`starz.mission.${id}`,JSON.stringify({ids:[],mission:'TRANSPORT',target:'old-target',x:5,y:6,index:2,resource:'components',amount:7}));
  render(<MemoryRouter initialEntries={['/fleets?plan=1&x=3&y=4']}><Routes><Route element={<Outlet context={{state:s,catalog,activePlanetId:id,execute:vi.fn(),setFeedback:vi.fn()}}/>}><Route path="/fleets" element={<OperationsView/>}/></Route></Routes></MemoryRouter>);
  expect(screen.getByLabelText('Missão')).toHaveValue('TRANSPORT');expect(screen.getByLabelText('Coordenada X')).toHaveValue(3);expect(screen.getByLabelText('Coordenada Y')).toHaveValue(4);expect(screen.getByLabelText('Planeta de destino')).toHaveValue('');expect(screen.getByLabelText('Recurso')).toHaveValue('components');expect(screen.getByLabelText('Quantidade')).toHaveValue(7);

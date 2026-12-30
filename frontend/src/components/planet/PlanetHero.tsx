@@ -15,7 +15,7 @@ import './planet-procedural.css';
 
 function mode(): 'image' | '3d' { return typeof window !== 'undefined' && /(^|[?&])planet_visual=3d(&|$)/.test(window.location.search) ? '3d' : 'image'; }
 
-export function PlanetHero({ catalog, state, onPlanetChange, onNavigate, snapshotReady = true, compact=false }: { compact?:boolean; catalog: Catalog; state: State; onPlanetChange: (id: string) => void; onNavigate: (path: string) => void; snapshotReady?: boolean }) {
+export function PlanetHero({ catalog, state, onNavigate, snapshotReady = true }: { catalog: Catalog; state: State; onNavigate: (path: string) => void; snapshotReady?: boolean }) {
   const [failed, setFailed] = useState(false);
   const [preference, setPreference] = useState<PlanetVisualMode>(readPlanetVisualPreference);
   const [proceduralReady, setProceduralReady] = useState(false), [proceduralError, setProceduralError] = useState<string>();
@@ -38,11 +38,11 @@ export function PlanetHero({ catalog, state, onPlanetChange, onNavigate, snapsho
 </>;
   return <section className="planet-hero" data-visual-mode={currentMode}>
     <div className="planet-art-layer"><img className="hero-image" hidden={currentMode !== 'image'} src={artwork.path} alt="" decoding="async" fetchPriority="high" onError={() => { if (!useProcedural) setFailed(true); }} />{useProcedural && <PlanetProceduralView state={state} catalog={catalog} snapshotReady={snapshotReady} onReady={ready} onFailure={unavailable} />}{currentMode === '3d' && <PlanetThreeView state={state} catalog={catalog} mode="3d" />}<div className="hero-shade" /></div>
-    <div className="hero-header"><PlanetHeader compact={compact} state={state} onPlanetChange={onPlanetChange} /><div className="planet-visual-toolbar"><div className="planet-visual-switch" role="group" aria-label="Visualização do planeta"><Button variant="ghost" aria-pressed={!useProcedural} onClick={() => chooseMode('image')}>IMAGE</Button><Button variant="ghost" aria-pressed={useProcedural} onClick={() => chooseMode('procedural')}>PROCEDURAL</Button></div>{proceduralError && <p role="status" className="planet-visual-notice" title={proceduralError}>Procedural indisponível. Exibindo imagem.</p>}{useProcedural && !proceduralReady && <p role="status" className="planet-visual-notice">Preparando visualização…</p>}</div></div>
+    <div className="hero-header"><PlanetHeader state={state} /><div className="planet-visual-toolbar"><div className="planet-visual-switch" role="group" aria-label="Visualização do planeta"><Button variant="ghost" aria-pressed={!useProcedural} onClick={() => chooseMode('image')}>IMAGE</Button><Button variant="ghost" aria-pressed={useProcedural} onClick={() => chooseMode('procedural')}>PROCEDURAL</Button></div>{proceduralError && <p role="status" className="planet-visual-notice" title={proceduralError}>Procedural indisponível. Exibindo imagem.</p>}{useProcedural && !proceduralReady && <p role="status" className="planet-visual-notice">Preparando visualização…</p>}</div></div>
     <div className="hero-markers" aria-label="Presença orbital do sistema">
       {state.capacities.shipyard_slots > 0 && <span><Icon name="shipyard" className="ui-icon" /> Estaleiro orbital</span>}
       {arrived.length > 0 && <span><Icon name="fleets" className="ui-icon" /> {arrived.length} {arrived.length === 1 ? 'frota no sistema' : 'frotas no sistema'}</span>}
     </div>
-    <OperationsDeck className="hero-overlays">{compact?<ContentPages label="Operações do planeta">{operations}</ContentPages>:operations}</OperationsDeck>
+    <OperationsDeck className="hero-overlays"><ContentPages label="Operações do planeta">{operations}</ContentPages></OperationsDeck>
   </section>;
 }

@@ -6,7 +6,7 @@ import { changesSince,detectedGuideSteps,initialGuide,shortage,visitSnapshot } f
 import { planetSnapshot } from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
 import type { Catalog,State } from '../frontend/src/types/game';
-const state=()=>({...planetSnapshot(),persistent:true,empire_levels:{}} as State);
+const state=()=>({...planetSnapshot(),empire_levels:{}} as State);
 const catalog=rawCatalog as Catalog;
 afterEach(()=>{cleanup();localStorage.clear();});
 it('only recognizes real build/research/ship/mission state, not navigation',()=>{

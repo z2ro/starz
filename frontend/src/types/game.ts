@@ -12,7 +12,7 @@ export type Planet = { name: string; mass: number; radius: number; gravity: numb
 export type Fleet = { operation?: string; id: string; name: string; status: 'ARRIVED' | 'TRANSIT'; mission: 'MOVE' | 'SURVEY' | 'COLONIZE'; target_planet_index?: number | null; x: number; y: number; destination_x: number; destination_y: number; ship_ids: string[]; eta: number; propulsion: string; mode: string; fuel_cost: number; fuel_reserve?: number; departure_at: number; arrival_at: number };
 export type Ship = { id: string; hull_id: string; propulsion_id: string; fuel_id: string; crew: number; mass: number; ready_at: number; origin_planet_id?: string | null; system_x?: number | null; system_y?: number | null };
 export type State = {
-  economic_districts?: District[] | null; persistent?: boolean; empire_levels?: Record<string,number>; research_work?: number | null; building_quotes?: Record<string,{cost:Record<string,number>;duration:number;level:number;next_level:number}>;
+  economic_districts: District[]; empire_levels?: Record<string,number>; research_work?: number | null; building_quotes?: Record<string,{cost:Record<string,number>;duration:number;level:number;next_level:number}>;
   observed_at?: number;
   system: { name: string; x: number; y: number; star: { stellar_class: string; mass: number; luminosity: number; age: number; activity: number }; planet: Planet };
   stocks: Record<string, number>;
@@ -24,12 +24,12 @@ export type State = {
   ship_health?:Record<string,number>;
   defenses?:import('../universe/defenseTypes').DefenseInventory;
   /** Storage ceiling per resource on the active planet; production stops there, deliveries may exceed it. */
-  storage?:Record<string,number>|null;
+  storage?:Record<string,number>;
   /** Universe speed multiplier; 1 is the designed pace. */
   speed?:number;
   /** True only on a local development server started with STARZ_DEV_UNLOCK=1. */
   dev_unlock?:boolean;
-  research_domains?: Record<ResearchDomain,ResearchJob>;
+  research_domains: Record<ResearchDomain,ResearchJob>;
   research: { active: string | null; complete_at: number | null; completed: string[]; remaining_work: number };
   active_planet?: { id: string | null; planet_index: number; home: boolean };
   planets?: Array<{ id: string; name: string; x: number; y: number; planet_index: number; population_total: number; home: boolean; stocks?: Record<string, number> }>;
@@ -42,7 +42,5 @@ export type State = {
 export type GalaxyPlanet = { planet_index: number; name: string; gravity: number; temperature: number; water: number; radiation: number; viability: 'VIABLE' | 'HOSTILE' | 'UNINHABITABLE'; ownership: 'OWNED' | 'OCCUPIED' | 'UNCLAIMED'; colonization: { eligible: boolean; reason: string | null; population: number; cost: Record<string, number> } };
 export type GalaxySystem = { id: string; name?: string; x: number; y: number; distance: number; home: boolean; knowledge_level: 'UNKNOWN' | 'SURVEYED'; star?: { present?:boolean; canonical_star_id?:string; lifecycle?:string; reserved?:boolean; stellar_class: string; luminosity: number; activity: number }; planet?: { name: string; gravity: number; temperature: number; water: number; radiation: number }; planets?: GalaxyPlanet[] };
 export type Galaxy = { center: number[]; home: number[]; radius: number; systems: GalaxySystem[] };
-export type TravelPreview = { origin: number[]; destination: number[]; distance: number; eta_seconds: number; fuel_cost: number; heat: number; signature: number };
-export type View = 'overview' | 'planet' | 'economy' | 'research' | 'shipyard' | 'fleets' | 'galaxy';
 export type PlanetTab = 'overview' | 'districts' | 'orbit' | 'data';
-export type ActionName = 'build' | 'demolish' | 'research' | 'build-ship' | 'travel-preview' | 'travel';
+export type ActionName = 'build' | 'demolish' | 'research' | 'build-ship';

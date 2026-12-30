@@ -2,14 +2,13 @@ import {StellarView} from '../universe/StellarView';
 import {DefenseView} from '../universe/DefenseView';
 import { DevelopmentView } from '../universe/DevelopmentView';
 import { OperationsView } from '../universe/OperationsView';
-import { UniverseView } from '../universe/UniverseView';
-import type { ShellContext } from '../components/shell/AppShell';
-import { HashRouter, Navigate, Route, Routes, useOutletContext, useLocation } from 'react-router-dom';
+import { PixelCommand } from '../pixel-command/PixelCommand';
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '../components/shell/AppShell';
 import { OverviewView } from '../views/OverviewView';
 import { PlanetView } from '../views/PlanetView';
 import { EconomyView } from '../views/EconomyView';
-import { ResearchView } from '../views/ResearchView';
+import { LevelResearch } from '../universe/LevelResearch';
 import { ShipyardView } from '../views/ShipyardView';
 import { FleetWorkspace } from '../views/FleetsView';
 import { GalaxyView } from '../views/GalaxyView';
@@ -32,19 +31,17 @@ export function AppRouter() {
       <Route path="/development" element={<DevelopmentView />} />
       <Route path="/missions" element={<MissionAlias />} />
       <Route path="/relations" element={<OperationsView />} />
-      <Route path="/universe" element={<UniverseView />} />
+      <Route path="/universe" element={<PixelCommand />} />
       <Route path="/overview" element={<OverviewView />} />
       <Route path="/planet" element={<PlanetView />} />
       <Route path="/economy" element={<EconomyView />} />
-      <Route path="/research" element={<ResearchView />} />
+      <Route path="/research" element={<LevelResearch />} />
       <Route path="/shipyard" element={<ShipyardView />} />
       <Route path="/fleets" element={<FleetWorkspace />} />
       <Route path="/galaxy" element={<GalaxyView />} />
-      <Route path="*" element={<Landing />} />
+      <Route path="*" element={<Navigate to="/universe" replace />} />
     </Route>
   </Routes></HashRouter>;
 }
-
-function Landing(){const {state}=useOutletContext<ShellContext>();return <Navigate to={state.persistent?"/universe":"/overview"} replace/>;}
 
 function MissionAlias(){const location=useLocation();const params=new URLSearchParams(location.search);params.set("plan","1");return <Navigate replace to={`/fleets?${params}`}/>;}
