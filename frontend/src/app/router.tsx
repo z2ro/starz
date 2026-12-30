@@ -4,7 +4,6 @@ import { DevelopmentView } from '../universe/DevelopmentView';
 import { OperationsView } from '../universe/OperationsView';
 import { UniverseView } from '../universe/UniverseView';
 import type { ShellContext } from '../components/shell/AppShell';
-import { CampaignView } from '../campaign/CampaignView';
 import { HashRouter, Navigate, Route, Routes, useOutletContext, useLocation } from 'react-router-dom';
 import { AppShell } from '../components/shell/AppShell';
 import { OverviewView } from '../views/OverviewView';
@@ -34,7 +33,6 @@ export function AppRouter() {
       <Route path="/missions" element={<MissionAlias />} />
       <Route path="/relations" element={<OperationsView />} />
       <Route path="/universe" element={<UniverseView />} />
-      <Route path="/campaign" element={<CampaignView />} />
       <Route path="/overview" element={<OverviewView />} />
       <Route path="/planet" element={<PlanetView />} />
       <Route path="/economy" element={<EconomyView />} />
@@ -47,6 +45,6 @@ export function AppRouter() {
   </Routes></HashRouter>;
 }
 
-function Landing(){const {state}=useOutletContext<ShellContext>();return <Navigate to={state.persistent?"/universe":state.campaign?"/campaign":"/overview"} replace/>;}
+function Landing(){const {state}=useOutletContext<ShellContext>();return <Navigate to={state.persistent?"/universe":"/overview"} replace/>;}
 
 function MissionAlias(){const location=useLocation();const params=new URLSearchParams(location.search);params.set("plan","1");return <Navigate replace to={`/fleets?${params}`}/>;}

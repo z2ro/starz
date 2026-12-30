@@ -1,4 +1,4 @@
-/* Shared persistent-game skin. Labs and optional campaign retain their own presentation. */
+/* Shared persistent-game skin. Labs retain their own presentation. */
 .pixel-game{--background-primary:#080f1c;--background-secondary:#111e2b;--surface-primary:#172331;--surface-raised:#203346;--surface-hover:#294252;--border-subtle:#405766;--border-strong:#6b8b97;--text-primary:#eee9d5;--text-secondary:#bdc9d0;--text-muted:#9fafba;--accent-primary:#83e5e5;--positive:#a5c5a0;--warning:#ffc465;--research:#c8b2d4;--danger:#f0a394;--radius-sm:0;--radius-md:0;--bg:var(--background-primary);--text:var(--text-primary);--muted:var(--text-secondary);--faint:var(--text-muted);--line:var(--border-subtle);--accent:var(--accent-primary);--good:var(--positive);--warn:var(--warning)}
 .pixel-game .px-page{padding:24px;min-width:0;max-width:1840px;width:100%;margin:0 auto;outline:none}
 .pixel-game .px-page-universe{padding:0}.pixel-game .px-page-universe>.px-workspace{max-width:none}

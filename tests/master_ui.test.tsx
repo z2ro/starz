@@ -9,7 +9,7 @@ import {planetSnapshot} from './fixtures/planetIntegration';
 import catalog from './fixtures/fleet-api-catalog.json';
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{name:'Test Empire',empire_id:'qa',colony_limit:2}})}));
 afterEach(cleanup);
-it.each(['/universe','/development','/economy','/defenses','/research','/shipyard','/fleets','/fleets?plan=1','/galaxy','/overview','/relations','/relations?tab=market','/relations?tab=reports','/planet','/campaign'])('uses one approved shell and one resource HUD on %s',route=>{
+it.each(['/universe','/development','/economy','/defenses','/research','/shipyard','/fleets','/fleets?plan=1','/galaxy','/overview','/relations','/relations?tab=market','/relations?tab=reports','/planet'])('uses one approved shell and one resource HUD on %s',route=>{
  const state=planetSnapshot();render(<MemoryRouter initialEntries={[route]}><PixelShell state={state} catalog={catalog}>Route content</PixelShell></MemoryRouter>);
  expect(document.querySelectorAll('.game-shell')).toHaveLength(1);expect(document.querySelectorAll('.resource-hud')).toHaveLength(1);expect(document.querySelectorAll('.sidebar-navigation')).toHaveLength(1);
  expect(document.querySelector('.px-masthead')).toBeNull();expect(screen.getAllByRole('region',{name:/Estoque local/})).toHaveLength(1);expect(screen.getByText('Route content')).toBeTruthy();
