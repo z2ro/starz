@@ -1,7 +1,8 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -19,7 +20,7 @@ class Universe(Base):
 
 class StarSystem(Base):
     __tablename__ = 'star_system'
-    __table_args__ = (UniqueConstraint('universe_id', 'x', 'y'),)
+    __table_args__ = (UniqueConstraint('universe_id', 'x', 'y'), UniqueConstraint('id', 'universe_id'))
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
     x: Mapped[int]
@@ -29,7 +30,7 @@ class StarSystem(Base):
 
 class Empire(Base):
     __tablename__ = 'empire'
-    __table_args__ = (UniqueConstraint('universe_id', 'name'),)
+    __table_args__ = (UniqueConstraint('universe_id', 'name'), UniqueConstraint('id', 'universe_id'))
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
     home_system_id: Mapped[UUID] = mapped_column(ForeignKey('star_system.id'))
@@ -45,6 +46,8 @@ class Planet(Base):
     __tablename__ = 'planet_state'
     __table_args__ = (
         UniqueConstraint('system_id', 'planet_index'),
+        UniqueConstraint('id', 'empire_id'),
+        UniqueConstraint('id', 'system_id'),
         CheckConstraint('planet_index >= 0', name='planet_index_nonnegative'),
         CheckConstraint('population_total >= 0', name='population_nonnegative'),
     )
@@ -187,3 +190,208 @@ class SystemKnowledge(Base):
     system_y: Mapped[int] = mapped_column(primary_key=True)
     knowledge_level: Mapped[str] = mapped_column(default='SURVEYED', server_default='SURVEYED')
     surveyed_at: Mapped[datetime]
+
+
+class Campaign(Base):
+    __tablename__ = 'campaign'
+    empire_id: Mapped[UUID] = mapped_column(ForeignKey('empire.id'), primary_key=True)
+    payload: Mapped[dict] = mapped_column(JSONB)
+    selected_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    created_at: Mapped[datetime]
+
+
+class PlayerAccount(Base):
+    __tablename__ = 'player_account'
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    username: Mapped[str] = mapped_column(unique=True)
+    password_hash: Mapped[str]
+    empire_id: Mapped[UUID] = mapped_column(ForeignKey('empire.id'), unique=True)
+    created_at: Mapped[datetime]
+
+
+class PlayerSession(Base):
+    __tablename__ = 'player_session'
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey('player_account.id'), index=True)
+    expires_at: Mapped[datetime]
+
+
+class EmpireProgress(Base):
+    __tablename__ = 'empire_progress'
+    empire_id: Mapped[UUID] = mapped_column(ForeignKey('empire.id'), primary_key=True)
+    payload: Mapped[dict] = mapped_column(JSONB)
+
+
+class UniverseOrder(Base):
+    __tablename__ = 'universe_order'
+    __table_args__ = (
+        ForeignKeyConstraint(['empire_id', 'universe_id'], ['empire.id', 'empire.universe_id'],
+                             name='fk_universe_order_empire_universe'),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'), index=True)
+    empire_id: Mapped[UUID] = mapped_column(ForeignKey('empire.id'), index=True)
+    kind: Mapped[str]
+    payload: Mapped[dict] = mapped_column(JSONB)
+    due_at: Mapped[datetime | None] = mapped_column(index=True)
+    resolved: Mapped[bool] = mapped_column(default=False)
+
+
+class PlanetDefenseState(Base):
+    __tablename__ = 'planet_defense_state'
+    planet_id: Mapped[UUID] = mapped_column(ForeignKey('planet_state.id'), primary_key=True)
+    payload: Mapped[dict] = mapped_column(JSONB)
+
+
+class StellarSource(Base):
+    __tablename__ = 'stellar_source'
+    __table_args__ = (
+        UniqueConstraint('origin_system_id'),
+        UniqueConstraint('id', 'universe_id'),
+        ForeignKeyConstraint(['origin_system_id', 'universe_id'], ['star_system.id', 'star_system.universe_id']),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
+    origin_system_id: Mapped[UUID]
+    removed_at: Mapped[datetime | None]
+    created_at: Mapped[datetime]
+
+
+class StellarProject(Base):
+    __tablename__ = 'stellar_project'
+    __table_args__ = (
+        UniqueConstraint('id', 'universe_id', 'empire_id'),
+        UniqueConstraint('id', 'universe_id'),
+        ForeignKeyConstraint(['source_id', 'universe_id'], ['stellar_source.id', 'stellar_source.universe_id']),
+        ForeignKeyConstraint(['empire_id', 'universe_id'], ['empire.id', 'empire.universe_id']),
+        CheckConstraint("status IN ('reserved', 'building', 'commissioned', 'cancelled')", name='stellar_project_status'),
+        CheckConstraint('completed_phases BETWEEN 0 AND 5', name='stellar_project_phases'),
+        CheckConstraint("(status = 'commissioned') = (completed_phases = 5)", name='stellar_project_commissioned'),
+        Index('stellar_project_active_source', 'source_id', unique=True, postgresql_where=text("status <> 'cancelled'")),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
+    source_id: Mapped[UUID]
+    empire_id: Mapped[UUID]
+    status: Mapped[str]
+    completed_phases: Mapped[int]
+    phase_records: Mapped[list] = mapped_column(JSONB)
+    stocks: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
+
+
+class StellarModule(Base):
+    __tablename__ = 'stellar_module'
+    __table_args__ = (
+        UniqueConstraint('id', 'universe_id'),
+        ForeignKeyConstraint(['empire_id', 'universe_id'], ['empire.id', 'empire.universe_id']),
+        ForeignKeyConstraint(['origin_planet_id', 'empire_id'], ['planet_state.id', 'planet_state.empire_id']),
+        ForeignKeyConstraint(['project_id', 'universe_id', 'empire_id'], ['stellar_project.id', 'stellar_project.universe_id', 'stellar_project.empire_id']),
+        ForeignKeyConstraint(['fleet_id', 'empire_id'], ['fleet.id', 'fleet.empire_id']),
+        ForeignKeyConstraint(['current_planet_id', 'empire_id'], ['planet_state.id', 'planet_state.empire_id']),
+        ForeignKeyConstraint(['operation_id', 'universe_id', 'empire_id'], ['stellar_operation.id', 'stellar_operation.universe_id', 'stellar_operation.actor_id']),
+        CheckConstraint("kind IN ('containment', 'shielding', 'control', 'propulsion', 'weapons')", name='stellar_module_kind'),
+        CheckConstraint("status IN ('manufacturing', 'ready', 'transit', 'delivered', 'committed', 'consumed')", name='stellar_module_status'),
+        CheckConstraint("(status = 'transit') = (fleet_id IS NOT NULL)", name='stellar_module_fleet'),
+        CheckConstraint("status NOT IN ('delivered', 'committed', 'consumed') OR project_id IS NOT NULL OR operation_id IS NOT NULL", name='stellar_module_project'),
+        CheckConstraint('consumed_phase IS NULL OR consumed_phase BETWEEN 1 AND 5', name='stellar_module_phase'),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
+    empire_id: Mapped[UUID]
+    kind: Mapped[str]
+    status: Mapped[str]
+    origin_planet_id: Mapped[UUID]
+    current_planet_id: Mapped[UUID | None]
+    operation_id: Mapped[UUID | None]
+    project_id: Mapped[UUID | None]
+    fleet_id: Mapped[UUID | None]
+    consumed_phase: Mapped[int | None]
+    manufacture_order_id: Mapped[UUID] = mapped_column(ForeignKey('universe_order.id'), unique=True)
+    phase_order_id: Mapped[UUID | None] = mapped_column(ForeignKey('universe_order.id'), unique=True)
+    delivery_order_id: Mapped[UUID | None] = mapped_column(ForeignKey('universe_order.id'))
+    created_at: Mapped[datetime]
+    updated_at: Mapped[datetime]
+
+
+class StellarUnit(Base):
+    __tablename__ = 'stellar_unit'
+    __table_args__ = (
+        UniqueConstraint('source_id'),
+        UniqueConstraint('project_id'),
+        UniqueConstraint('id', 'source_id', 'universe_id'),
+        ForeignKeyConstraint(['custodian_empire_id', 'universe_id'], ['empire.id', 'empire.universe_id']),
+        CheckConstraint('custody_version >= 0', name='stellar_custody_version'),
+        ForeignKeyConstraint(['source_id', 'universe_id'], ['stellar_source.id', 'stellar_source.universe_id']),
+        ForeignKeyConstraint(['project_id', 'universe_id'], ['stellar_project.id', 'stellar_project.universe_id']),
+        ForeignKeyConstraint(['empire_id', 'universe_id'], ['empire.id', 'empire.universe_id']),
+        ForeignKeyConstraint(['system_id', 'universe_id'], ['star_system.id', 'star_system.universe_id']),
+        ForeignKeyConstraint(['planet_id', 'system_id'], ['planet_state.id', 'planet_state.system_id']),
+        CheckConstraint("state IN ('operational', 'damaged', 'incapacitated', 'sealed_wreck', 'rebuilding', 'repatriating', 'core_transit', 'sealed_relic', 'reinstalled', 'transit')", name='stellar_unit_state'),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
+    source_id: Mapped[UUID]
+    project_id: Mapped[UUID]
+    empire_id: Mapped[UUID]
+    custodian_empire_id: Mapped[UUID | None]
+    custody_version: Mapped[int] = mapped_column(default=0, server_default='0')
+    system_id: Mapped[UUID]
+    planet_id: Mapped[UUID | None]
+    state: Mapped[str]
+    payload: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime]
+    stocks: Mapped[dict] = mapped_column(JSONB)
+
+
+class StellarOperation(Base):
+    __tablename__ = 'stellar_operation'
+    __table_args__ = (
+        UniqueConstraint('id', 'universe_id', 'actor_id'),
+        UniqueConstraint('id', 'unit_id', 'universe_id'),
+        ForeignKeyConstraint(['unit_id', 'source_id', 'universe_id'], ['stellar_unit.id', 'stellar_unit.source_id', 'stellar_unit.universe_id']),
+        ForeignKeyConstraint(['actor_id', 'universe_id'], ['empire.id', 'empire.universe_id']),
+        ForeignKeyConstraint(['recipient_id', 'universe_id'], ['empire.id', 'empire.universe_id']),
+        ForeignKeyConstraint(['system_id', 'universe_id'], ['star_system.id', 'star_system.universe_id']),
+        ForeignKeyConstraint(['planet_id', 'system_id'], ['planet_state.id', 'planet_state.system_id']),
+        CheckConstraint("kind IN ('claim', 'conquer', 'offer', 'rebuild', 'repatriate', 'withdraw', 'decommission')", name='stellar_operation_kind'),
+        CheckConstraint("status IN ('pending', 'offered', 'working', 'transit', 'returning', 'completed', 'cancelled', 'contested', 'failed')", name='stellar_operation_status'),
+        Index('stellar_operation_active_unit', 'unit_id', unique=True,
+              postgresql_where=text("status IN ('pending', 'offered', 'working', 'transit', 'returning')")),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
+    source_id: Mapped[UUID]
+    unit_id: Mapped[UUID]
+    actor_id: Mapped[UUID]
+    recipient_id: Mapped[UUID | None]
+    kind: Mapped[str]
+    status: Mapped[str]
+    system_id: Mapped[UUID]
+    planet_id: Mapped[UUID | None]
+    custody_version: Mapped[int]
+    payload: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime]
+    due_at: Mapped[datetime | None]
+    completed_at: Mapped[datetime | None]
+
+
+class StellarLedger(Base):
+    __tablename__ = 'stellar_ledger'
+    __table_args__ = (
+        UniqueConstraint('unit_id', 'event_key'),
+        ForeignKeyConstraint(['unit_id', 'source_id', 'universe_id'], ['stellar_unit.id', 'stellar_unit.source_id', 'stellar_unit.universe_id']),
+        ForeignKeyConstraint(['operation_id', 'unit_id', 'universe_id'], ['stellar_operation.id', 'stellar_operation.unit_id', 'stellar_operation.universe_id']),
+        ForeignKeyConstraint(['actor_id', 'universe_id'], ['empire.id', 'empire.universe_id']),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
+    source_id: Mapped[UUID]
+    unit_id: Mapped[UUID]
+    operation_id: Mapped[UUID]
+    actor_id: Mapped[UUID]
+    event_key: Mapped[str]
+    effect: Mapped[str]
+    payload: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime]

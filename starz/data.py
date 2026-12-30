@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -42,11 +42,23 @@ class Propulsion(Content):
 
 
 class Technology(Content):
+    domain: Literal["civil", "military", "fundamental"] = "fundamental"
+    tier: int = Field(default=1, ge=1, le=5)
+    kind: Literal["repeatable", "breakthrough"] = "repeatable"
+    future_unlocks: list[Literal["planetary_shields", "missile_defense", "orbital_platforms", "stellar_megastructures"]] = Field(default_factory=list)
+    advances_tier: int | None = Field(default=None, ge=2, le=5)
+    milestones: dict[int, dict[str, NonNegative]] = Field(default_factory=dict)
     duration: float = Field(gt=0)
     unlocks: list[str] = Field(default_factory=list)
+    level_cost_growth: float = Field(default=1.7, ge=1, le=3)
+    level_work_growth: float = Field(default=1.55, ge=1, le=3)
+    level_requires: dict[str, int] = Field(default_factory=dict)
+    infrastructure: dict[str, int] = Field(default_factory=dict)
+    effects: dict[str, NonNegative] = Field(default_factory=dict)
 
 
 class District(Content):
+    science_domain: Literal["civil", "military", "fundamental"] | None = None
     duration: float = Field(gt=0)
     workforce: int = Field(ge=0)
     energy_generation: float = Field(default=0, ge=0)
@@ -67,12 +79,38 @@ class District(Content):
 
 
 class Hull(Content):
+    hull_points: Positive = 100
+    weapon_damage: NonNegative = 5
+    shield_points: NonNegative = 0
+    combat_class: Literal["light", "medium", "capital"] = "light"
+    weapon_modifiers: dict[Literal["light", "medium", "capital"], Positive] = Field(default_factory=dict)
     classification: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     role: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     mass: float = Field(gt=0)
     crew: int = Field(ge=0)
     duration: float = Field(gt=0)
     compatible_propulsion: list[str] = Field(min_length=1)
+    combat_power: NonNegative = 0
+    cargo_capacity: NonNegative = 0
+    science_bonus: NonNegative = 0
+    carrier_capacity: int = Field(default=0, ge=0)
+
+
+class Defense(Content):
+    kind: Literal['structure', 'ammunition'] = 'structure'
+    duration: Positive
+    industrial_requirement: int = Field(default=1, ge=1, le=50)
+    level_requires: dict[str, int] = Field(default_factory=dict)
+    hull_points: Positive = 100
+    damage: NonNegative = 0
+    shield: NonNegative = 0
+    energy_consumption: NonNegative = 0
+    workforce: int = Field(default=0, ge=0)
+    modifiers: dict[Literal['light', 'medium', 'capital'], Positive] = Field(default_factory=dict)
+    ammunition: str | None = None
+    missile_range: NonNegative = 0
+    intercept_capacity: int = Field(default=0,ge=0,le=100)
+    shield_regen: NonNegative = 0
 
 
 class Archetype(Content):
@@ -166,6 +204,7 @@ KINDS: dict[str, type[Content]] = {
     "technologies": Technology,
     "districts": District,
     "ships": Hull,
+    "defenses": Defense,
     "stars": StarArchetype,
     "planets": PlanetArchetype,
     "travel_modes": TravelMode,
@@ -179,15 +218,19 @@ class Catalog:
         self.sources = sources
 
     @classmethod
-    def load(cls, root: str | Path) -> "Catalog":
+    def load(cls, root: str | Path, overlay: str | Path | None = None) -> "Catalog":
         root = Path(root)
         items: dict[str, dict[str, Content]] = {kind: {} for kind in KINDS}
         sources: dict[str, str] = {}
         errors: list[str] = []
         if not root.is_dir():
             raise DataValidationError(f"diretório inexistente: {root}")
-        for path in sorted(root.rglob("*.yaml")):
-            kind = path.relative_to(root).parts[0]
+        override_root = Path(overlay) if overlay is not None else None
+        overridden: set[str] = set()
+        paths = sorted(root.rglob("*.yaml")) + (sorted(override_root.rglob("*.yaml")) if override_root else [])
+        for path in paths:
+            override = override_root is not None and path.is_relative_to(override_root)
+            kind = path.relative_to(override_root if override else root).parts[0]
             if kind not in KINDS:
                 errors.append(f"{path}: diretório de conteúdo desconhecido")
                 continue
@@ -198,11 +241,13 @@ class Catalog:
                     raise ValueError("arquivo deve conter um mapa ou lista de mapas")
                 for entry in entries:
                     item = KINDS[kind].model_validate(entry)
-                    if item.id in sources:
+                    if item.id in sources and (not override or item.id in overridden):
                         errors.append(f"ID duplicado: {item.id} ({sources[item.id]} e {path})")
                     else:
                         items[kind][item.id] = item
                         sources[item.id] = str(path)
+                        if override:
+                            overridden.add(item.id)
             except (OSError, yaml.YAMLError, ValidationError, ValueError) as exc:
                 errors.append(f"{path}: {exc}")
         catalog = cls(items, sources)
@@ -216,7 +261,7 @@ class Catalog:
     def _reference_errors(self) -> list[str]:
         errors: list[str] = []
         resources = set(self.items["resources"])
-        unlockable = set().union(*(self.items[kind] for kind in ('technologies', 'districts', 'ships', 'fuels', 'propulsion', 'travel_modes')))
+        unlockable = set().union(*(self.items[kind] for kind in ('technologies', 'districts', 'ships', 'fuels', 'propulsion', 'travel_modes', 'defenses')))
         for kind, entries in self.items.items():
             for item in entries.values():
                 for resource_id in item.cost:
@@ -225,7 +270,28 @@ class Catalog:
                 for ref in item.requires:
                     if ref not in self.items['technologies'] and ref not in self.items['districts']:
                         errors.append(f"{item.id}: referência desconhecida: {ref}")
+                if isinstance(item, Defense):
+                    for ref, required in item.level_requires.items():
+                        if ref not in self.items['technologies'] or not 1 <= required <= 50:
+                            errors.append(f'{item.id}: requisito tecnológico inválido: {ref}')
+                    if item.ammunition and (item.ammunition not in self.items['defenses'] or self.items['defenses'][item.ammunition].kind != 'ammunition'):
+                        errors.append(f'{item.id}: munição inválida')
                 if isinstance(item, Technology):
+                    if item.advances_tier and (item.kind != "breakthrough" or item.advances_tier != item.tier):
+                        errors.append(f"{item.id}: avanço de tier inválido")
+                    if item.advances_tier and (item.id != f'{item.domain}_tier_{item.tier}' or (item.tier > 2 and f'{item.domain}_tier_{item.tier-1}' not in item.requires)):
+                        errors.append(f"{item.id}: cadeia de avanço inválida")
+                    from .progression import EFFECTS
+                    if set(item.effects) - EFFECTS or any(set(v) - EFFECTS for v in item.milestones.values()):
+                        errors.append(f"{item.id}: efeito desconhecido")
+                    if any(n < 1 or n > 50 for n in item.milestones):
+                        errors.append(f"{item.id}: milestone inválido")
+                    for ref, level in item.level_requires.items():
+                        if ref not in self.items['technologies'] or not 1 <= level <= 50:
+                            errors.append(f'{item.id}: requisito de nível inválido: {ref}')
+                    for ref, level in item.infrastructure.items():
+                        if ref not in self.items['districts'] or not 1 <= level <= 50:
+                            errors.append(f'{item.id}: infraestrutura inválida: {ref}')
                     for ref in item.unlocks:
                         if ref not in unlockable:
                             errors.append(f"{item.id}: unlock inválido: {ref}")
@@ -262,14 +328,22 @@ class Catalog:
         return errors
 
     def _technology_cycles(self) -> list[str]:
+        errors: list[str] = []
         graph = {item.id: list(item.requires) for entries in self.items.values() for item in entries.values()}
+        for defense in self.items['defenses'].values():
+            graph[defense.id].extend(defense.level_requires)
         for technology in self.items['technologies'].values():
+            graph[technology.id].extend(technology.level_requires)
+            graph[technology.id].extend(technology.infrastructure)
+            if technology.tier > 1 and not technology.advances_tier:
+                gate = f'{technology.domain}_tier_{technology.tier}'
+                if gate in graph: graph[technology.id].append(gate)
+                else: errors.append(f'{technology.id}: avanço de tier ausente')
             for target in technology.unlocks:
                 if target in graph:
                     graph[target].append(technology.id)
         visiting: set[str] = set()
         visited: set[str] = set()
-        errors: list[str] = []
 
         def visit(node: str) -> None:
             if node in visiting:

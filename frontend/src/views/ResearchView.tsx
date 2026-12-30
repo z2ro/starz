@@ -1,3 +1,4 @@
+import { LevelResearch } from '../universe/LevelResearch';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { cost, fmt, label, remaining } from '../app/format';
@@ -30,6 +31,7 @@ export function ResearchView() {
   useEffect(() => { if (selected && selected.id !== selectedId) setSelectedId(selected.id); }, [selectedId, selected?.id]);
   const completed = state.research.completed.length;
 
+  if (state.persistent) return <LevelResearch />;
   if (!catalog.technologies.length) return <div className="research-command"><header className="research-command-header"><div><span className="eyebrow">SCIENCE DIRECTORATE</span><h1>Pesquisa</h1></div></header><EmptyState title="Nenhuma tecnologia catalogada" icon="research">O catálogo atual não contém programas científicos.</EmptyState></div>;
 
   return <div className="research-command">
@@ -68,12 +70,12 @@ function TechnologyInspector({ catalog, state, technology, execute, busy }: { ca
     {technology.requires.length > 0 && <InspectorSection title="Requisitos">{technology.requires.map(id => { const satisfied = state.research.completed.includes(id) || (state.districts[id] ?? 0) > 0; return <DataRow key={id} label={label(catalog, id)} value={satisfied ? 'Atendido' : 'Pendente'} tone={satisfied ? 'positive' : 'warning'} />; })}</InspectorSection>}
     {technology.unlocks.length > 0 && <InspectorSection title="Desbloqueia">{technology.unlocks.map(id => <DataRow key={id} label={label(catalog, id)} value="Desbloqueia" tone="active" />)}</InspectorSection>}
     <InspectorSection title="Trabalho e custo"><DataRow label="Trabalho necessário" value={fmt(technology.duration)} unit="unidades" />{Object.keys(technology.cost).length > 0 && <DataRow label="Custo" value={cost(catalog, technology.cost)} />}</InspectorSection>
-    {active && <InspectorSection title="Pesquisa ativa"><Progress value={progress(technology, state.research.remaining_work)} text={`${remaining(state.research.complete_at)} · ${fmt(progress(technology, state.research.remaining_work))}%`} tone="research" /><DataRow label="Trabalho restante" value={fmt(state.research.remaining_work, 2)} unit="unidades" /></InspectorSection>}
+    {active && <InspectorSection title="Pesquisa ativa"><Progress value={progress(technology, state.research.remaining_work)} text={`${remaining(state.research.complete_at, state.observed_at)} · ${fmt(progress(technology, state.research.remaining_work))}%`} tone="research" /><DataRow label="Trabalho restante" value={fmt(state.research.remaining_work, 2)} unit="unidades" /></InspectorSection>}
     <InspectorSection title="Ação">{canStart ? <Button variant="primary" loading={busy} onClick={() => void execute('research', { id: technology.id }).catch(() => undefined)}>Iniciar pesquisa</Button> : <p className="technology-action-note">{active ? 'Programa de pesquisa em andamento.' : status === 'completed' ? 'Pesquisa já concluída.' : state.research.active ? 'Programa de pesquisa já ativo.' : externalRequirements.length ? 'Requisitos externos pendentes.' : 'Requisitos ainda não atendidos.'}</p>}</InspectorSection>
   </Inspector>;
 }
 
 function ActiveResearchConsole({ catalog, state }: { catalog: ShellContext['catalog']; state: ShellContext['state'] }) {
   const technology = state.research.active ? catalog.technologies.find(item => item.id === state.research.active) : undefined;
-  return <section className="active-research-console" aria-label="Pesquisa ativa"><SectionHeader title="Pesquisa ativa" eyebrow="CONSOLE CIENTÍFICO" count={technology ? 1 : 0} />{technology ? <div className="active-research-content"><Icon name="research" className="ui-icon" /><div><strong>{technology.name}</strong><span>Programa científico global · taxa efetiva {fmt(state.capacities.effective_research_rate, 2)}/s</span><Progress value={progress(technology, state.research.remaining_work)} text={`${remaining(state.research.complete_at)} · ${fmt(state.research.remaining_work, 2)} unidades restantes`} tone="research" /></div><Badge tone="research">EM PESQUISA</Badge></div> : <EmptyState title="Nenhum programa em andamento" icon="research">Não existe fila de pesquisa no domínio atual.</EmptyState>}</section>;
+  return <section className="active-research-console" aria-label="Pesquisa ativa"><SectionHeader title="Pesquisa ativa" eyebrow="CONSOLE CIENTÍFICO" count={technology ? 1 : 0} />{technology ? <div className="active-research-content"><Icon name="research" className="ui-icon" /><div><strong>{technology.name}</strong><span>Programa científico global · taxa efetiva {fmt(state.capacities.effective_research_rate, 2)}/s</span><Progress value={progress(technology, state.research.remaining_work)} text={`${remaining(state.research.complete_at, state.observed_at)} · ${fmt(state.research.remaining_work, 2)} unidades restantes`} tone="research" /></div><Badge tone="research">EM PESQUISA</Badge></div> : <EmptyState title="Nenhum programa em andamento" icon="research">Não existe fila de pesquisa no domínio atual.</EmptyState>}</section>;
 }

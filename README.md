@@ -1,4 +1,32 @@
-# StarZ
+## Universo persistente (experimento atual)
+
+Research 2.0: [catálogo, infraestrutura e migração](docs/research-2.md).
+
+O desenvolvimento atual usa apenas `compose.persistent.yaml`, na porta **8030**, reutilizando o banco e o volume existentes. Não inicie os Composes históricos de pesquisa, defesa ou warfare em paralelo; eles não são necessários para desenvolver ou jogar esta branch.
+
+Contas independentes, mundo compartilhado, progresso offline e pesquisa por níveis:
+
+```bash
+git switch experiment/persistent-universe
+docker compose -f compose.persistent.yaml up -d --build --wait
+```
+
+Abra **http://localhost:8030/#/universe**. Para dois jogadores, use perfis de navegador
+separados. Banco/volume próprios; não substitui os saves originais ou de Concordat.
+[Regras, fórmulas, segurança, comandos e limitações](docs/persistent-universe.md).
+
+# StarZ — Concordat experiment
+
+Esta branch contém uma campanha single-player completa em ambiente **isolado**.
+Para jogar sem tocar nos saves/containers originais:
+
+```bash
+docker compose -f compose.experiment.yaml up -d --build --wait
+```
+
+Abra **http://localhost:8020/#/campaign**. [Regras, tutorial, saves e validação](docs/complete-game.md).
+As instruções abaixo descrevem o sandbox original; não misture os dois arquivos Compose.
+
 
 StarZ é uma fundação jogável de estratégia espacial persistente: um sistema inicial, economia curta, pesquisa, estaleiro e viagem com regimes de propulsão. A interface organiza esse slice como um command center com HUD global, navegação por áreas e mapa estelar interativo.
 
@@ -139,3 +167,7 @@ entidades imperiais. Viagens usam o planeta explicitamente selecionado no sistem
 frota ou, sem fonte local, apenas a `fuel_reserve` já embarcada; não escolhem outro
 planeta automaticamente. Ainda não existem transporte, migração, terraformação, Colony Ship
 dedicado ou reembolso/cancelamento colonial.
+
+Pesquisa com planejamento e defesa planetária: [mecânicas e ambiente isolado](docs/planetary-defense.md).
+
+Operações e inteligência: [Fleet Combat 2.0](docs/fleet-intelligence-2.md). Regra de layout permanente: [fullscreen workspaces](docs/ux/fullscreen-workspaces.md).

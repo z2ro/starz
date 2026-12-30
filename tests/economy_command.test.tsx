@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EconomyView } from '../frontend/src/views/EconomyView';
+import { EconomyView, economyLayers } from '../frontend/src/views/EconomyView';
 import type { ShellContext } from '../frontend/src/components/shell/AppShell';
 import type { Catalog, State } from '../frontend/src/types/game';
 
@@ -26,7 +26,7 @@ afterEach(cleanup);
 describe('Industrial Command Network', () => {
   it('renders only local stock with nominal production and local capacities', () => {
     renderEconomy();
-    expect(screen.getByText('Economia local')).toBeInTheDocument();
+    expect(screen.getByText('Produção')).toBeInTheDocument();
     expect(screen.getAllByText('Ferrita bruta').length).toBeGreaterThan(0);
     expect(screen.getAllByText('+4/min nom.').length).toBeGreaterThan(0);
     expect(screen.getByText('Geração')).toBeInTheDocument();
@@ -62,6 +62,13 @@ describe('Industrial Command Network', () => {
   it('keeps the flow stable when no economic district is active', () => {
     renderEconomy({ ...state, districts: { ore_extractor: 0, processor: 0 } });
     expect(screen.getByText('Nenhuma cadeia industrial ativa')).toBeInTheDocument();
-    expect(screen.getByText('Sem infraestrutura econômica')).toBeInTheDocument();
+  });
+
+  it('shows the net balance of a resource and lays the chain out from extraction to products', () => {
+    renderEconomy();
+    // 2 extractors × 2 minus 1 processor × 1.5.
+    expect(screen.getByLabelText('Saldo de Ferrita bruta')).toHaveTextContent(/\+2[.,]5\/min/);
+    const layers = economyLayers(catalog.districts, catalog.resources);
+    expect(layers.map(layer => layer.map(node => node.item.id))).toEqual([['ore_extractor'], ['raw_ore', 'volatiles'], ['processor'], ['refined_alloy', 'components']]);
   });
 });

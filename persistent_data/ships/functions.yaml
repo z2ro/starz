@@ -1,0 +1,292 @@
+- id: scout_hull
+  name: Horizon
+  classification: corvette
+  role: exploration
+  description: Corveta leve projetada para reconhecimento e levantamento de sistemas.
+    Atributos de gameplay declarados nos atributos.
+  category: hull
+  mass: 10
+  crew: 3
+  cost:
+    refined_alloy: 560
+    components: 280
+  duration: 1050
+  compatible_propulsion:
+  - chemical_drive
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  combat_power: 2
+  cargo_capacity: 0
+  science_bonus: 0
+  carrier_capacity: 0
+  hull_points: 90
+  weapon_damage: 5
+  shield_points: 10
+  combat_class: light
+  weapon_modifiers: {}
+- id: wayfarer_hull
+  name: Wayfarer
+  classification: freighter
+  role: logistics
+  description: Plataforma naval freighter. Atributos de gameplay declarados nos atributos.
+  category: hull
+  mass: 24
+  crew: 8
+  cost:
+    refined_alloy: 1260
+    components: 630
+  duration: 2100
+  compatible_propulsion:
+  - chemical_drive
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  - orbital_engineering
+  combat_power: 1
+  cargo_capacity: 180
+  science_bonus: 0
+  carrier_capacity: 0
+  hull_points: 150
+  weapon_damage: 3
+  shield_points: 10
+  combat_class: medium
+  weapon_modifiers: {}
+- id: vanguard_hull
+  name: Vanguard
+  classification: frigate
+  role: escort
+  description: Plataforma naval frigate. Atributos de gameplay declarados nos atributos.
+  category: hull
+  mass: 32
+  crew: 10
+  cost:
+    refined_alloy: 1890
+    components: 980
+  duration: 3150
+  compatible_propulsion:
+  - chemical_drive
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  - orbital_engineering
+  - military_tier_2
+  combat_power: 18
+  cargo_capacity: 0
+  science_bonus: 0
+  carrier_capacity: 0
+  hull_points: 180
+  weapon_damage: 24
+  shield_points: 25
+  combat_class: light
+  weapon_modifiers:
+    light: 1.5
+    medium: 1
+    capital: 0.7
+- id: sentinel_hull
+  name: Sentinel
+  classification: destroyer
+  role: defense
+  description: Plataforma naval destroyer. Atributos de gameplay declarados nos atributos.
+  category: hull
+  mass: 52
+  crew: 16
+  cost:
+    refined_alloy: 3150
+    components: 1680
+  duration: 5250
+  compatible_propulsion:
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  - nuclear_propulsion
+  - military_tier_2
+  combat_power: 28
+  cargo_capacity: 0
+  science_bonus: 0
+  carrier_capacity: 0
+  hull_points: 280
+  weapon_damage: 38
+  shield_points: 45
+  combat_class: medium
+  weapon_modifiers:
+    light: 1.5
+    medium: 1
+    capital: 0.7
+- id: odyssey_hull
+  name: Odyssey
+  classification: science_cruiser
+  role: science
+  description: Plataforma naval science cruiser. Capacidades de campanha declaradas
+    nos atributos.
+  category: hull
+  mass: 65
+  crew: 12
+  cost:
+    refined_alloy: 3850
+    components: 2450
+  duration: 6300
+  compatible_propulsion:
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  - nuclear_propulsion
+  - fundamental_tier_3
+  combat_power: 4
+  cargo_capacity: 30
+  science_bonus: 2
+  carrier_capacity: 0
+  hull_points: 210
+  weapon_damage: 9
+  shield_points: 60
+  combat_class: medium
+  weapon_modifiers: {}
+- id: aegis_hull
+  name: Aegis
+  classification: cruiser
+  role: line_combat
+  description: Plataforma naval cruiser. Atributos de gameplay declarados nos atributos.
+  category: hull
+  mass: 85
+  crew: 24
+  cost:
+    refined_alloy: 5600
+    components: 3150
+  duration: 8400
+  compatible_propulsion:
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  - nuclear_propulsion
+  - military_tier_3
+  combat_power: 42
+  cargo_capacity: 0
+  science_bonus: 0
+  carrier_capacity: 0
+  hull_points: 420
+  weapon_damage: 70
+  shield_points: 90
+  combat_class: medium
+  weapon_modifiers: {}
+- id: spearhead_hull
+  name: Spearhead
+  classification: battlecruiser
+  role: power_projection
+  description: Plataforma naval battlecruiser. Capacidades de campanha declaradas
+    nos atributos.
+  category: hull
+  mass: 120
+  crew: 32
+  cost:
+    refined_alloy: 8050
+    components: 4550
+  duration: 11550
+  compatible_propulsion:
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  - nuclear_propulsion
+  - military_tier_4
+  combat_power: 64
+  cargo_capacity: 0
+  science_bonus: 0
+  carrier_capacity: 0
+  hull_points: 580
+  weapon_damage: 90
+  shield_points: 110
+  combat_class: capital
+  weapon_modifiers:
+    light: 0.6
+    medium: 1
+    capital: 1.5
+- id: leviathan_hull
+  name: Leviathan
+  classification: battleship
+  role: capital
+  description: Plataforma naval battleship. Atributos de gameplay declarados nos atributos.
+  category: hull
+  mass: 190
+  crew: 48
+  cost:
+    refined_alloy: 12600
+    components: 7350
+  duration: 16800
+  compatible_propulsion:
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  - nuclear_propulsion
+  - military_tier_4
+  combat_power: 100
+  cargo_capacity: 0
+  science_bonus: 0
+  carrier_capacity: 0
+  hull_points: 1000
+  weapon_damage: 140
+  shield_points: 180
+  combat_class: capital
+  weapon_modifiers:
+    light: 0.6
+    medium: 1
+    capital: 1.5
+- id: atlas_hull
+  name: Atlas
+  classification: carrier
+  role: carrier_operations
+  description: Plataforma naval carrier. Atributos de gameplay declarados nos atributos.
+  category: hull
+  mass: 210
+  crew: 60
+  cost:
+    refined_alloy: 14000
+    components: 9100
+  duration: 18900
+  compatible_propulsion:
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  - nuclear_propulsion
+  - military_tier_5
+  combat_power: 45
+  cargo_capacity: 100
+  science_bonus: 0
+  carrier_capacity: 10
+  hull_points: 1000
+  weapon_damage: 95
+  shield_points: 150
+  combat_class: capital
+  weapon_modifiers:
+    light: 1.8
+    medium: 1.0
+    capital: 0.5
+- id: dominion_hull
+  name: Dominion
+  classification: dreadnought
+  role: command
+  description: Plataforma naval dreadnought. Atributos de gameplay declarados nos
+    atributos.
+  category: hull
+  mass: 320
+  crew: 90
+  cost:
+    refined_alloy: 21700
+    components: 14000
+  duration: 25200
+  compatible_propulsion:
+  - nuclear_drive
+  requires:
+  - orbital_shipyard
+  - nuclear_propulsion
+  - military_tier_5
+  combat_power: 150
+  cargo_capacity: 0
+  science_bonus: 0
+  carrier_capacity: 0
+  hull_points: 2000
+  weapon_damage: 260
+  shield_points: 350
+  combat_class: capital
+  weapon_modifiers:
+    light: 0.6
+    medium: 1
+    capital: 1.5
