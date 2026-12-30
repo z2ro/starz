@@ -17,7 +17,6 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://warfare:warfare_local_only@universe-db:5432/warfare
-      STARZ_PERSISTENT: "1"
       STARZ_UNIVERSE_SEED: STARZ-WARFARE-2
     ports: ["127.0.0.1:8033:8000"]
     depends_on:

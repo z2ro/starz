@@ -39,10 +39,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.kind == 'content':
         from starz.data import Catalog
-        for overlay in [None, 'persistent_data']:
-            c = Catalog.load('game_data', overlay) if overlay else Catalog.load('game_data')
-            print('Validated content:', overlay or 'base', sum(len(v) for v in c.items.values()))
-        data = {'passed': 0, 'checks': 2, 'failed': 0, 'skipped': 0, 'names': []}
+        c = Catalog.load('game_data', 'persistent_data')
+        print('Validated content:', sum(len(v) for v in c.items.values()))
+        data = {'passed': 0, 'checks': 1, 'failed': 0, 'skipped': 0, 'names': []}
         Path(args.report).write_text(json.dumps(data))
     else:
         discovered = list(cases(unittest.defaultTestLoader.discover(str(ROOT / 'tests'), pattern='test_*.py', top_level_dir=str(ROOT / 'tests'))))

@@ -17,7 +17,6 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://defense:defense_local_only@universe-db:5432/defense
-      STARZ_PERSISTENT: "1"
       STARZ_UNIVERSE_SEED: STARZ-DEFENSE-1
     ports: ["127.0.0.1:8032:8000"]
     depends_on:

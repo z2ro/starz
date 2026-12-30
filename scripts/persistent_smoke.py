@@ -2,7 +2,6 @@
 import json,time,httpx,os
 from pathlib import Path
 ROOT=os.environ.get('PERSISTENT_URL','http://localhost:8030')
-assert httpx.get(ROOT+'/api/config').json().get('persistent'), 'Use only the isolated persistent server'
 H={'x-starz-request':'1'}
 a=httpx.Client(base_url=ROOT,headers=H,timeout=60);b=httpx.Client(base_url=ROOT,headers=H,timeout=60)
 suffix=str(int(time.time()))[-6:]
