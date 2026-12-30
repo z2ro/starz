@@ -9,15 +9,17 @@ from ..db import models as m
 from ..db.store import utc, epoch
 from ..data import DataValidationError
 from ..progression import level
+from .. import pace
 from ..universe import generate_system
 from .combat_rules import STELLAR_RULES
 
 # Experimental construction profile; not approved production balance.
 PROFILE = 'experimental-stellar-v1'
 MODULE_CARGO = 50
-MODULE_COST = {'refined_alloy': 200, 'components': 100}
-MODULE_WORK = 600
-PHASE_SECONDS = 600
+# Five modules cost about forty dreadnoughts in total; each takes about a day of industry and three days to integrate.
+MODULE_COST = {'refined_alloy': 175000, 'components': 110000}
+MODULE_WORK = 6_000_000
+PHASE_SECONDS = 259200
 PHASES = (
     ('containment', ('stellar_extraction', 'megastructure_engineering')),
     ('shielding', ('stellar_containment', 'extreme_materials')),
@@ -178,7 +180,7 @@ def manufacture(session, empire, engine, kind, idempotency_key):
                                                        capacities['workforce_coverage'])
     require(isfinite(industry) and industry >= 1, 'Capacidade industrial efetiva insuficiente.')
     engine._pay(MODULE_COST)
-    duration = max(1, ceil(MODULE_WORK / industry))
+    duration = pace.seconds(MODULE_WORK / industry)
     now = engine.state.last_updated
     module_id = uuid5(order_id, 'module')
     result = {'module_id': str(module_id), 'kind': kind, 'status': 'manufacturing',
@@ -215,8 +217,8 @@ def start_phase(session, empire, engine, project_id, idempotency_key):
     require(module is not None, 'Fase exige módulo físico entregue: ' + kind)
     now = engine.state.last_updated
     result = {'project_id': str(project.id), 'phase': phase, 'module_id': str(module.id),
-              'order_id': str(order_id), 'complete_at': now + PHASE_SECONDS, 'profile': PROFILE}
-    _order(session, empire, order_id, request, result, 'stellar_phase', utc(now + PHASE_SECONDS),
+              'order_id': str(order_id), 'complete_at': now + pace.seconds(PHASE_SECONDS), 'profile': PROFILE}
+    _order(session, empire, order_id, request, result, 'stellar_phase', utc(now + pace.seconds(PHASE_SECONDS)),
            project_id=str(project.id), module_id=str(module.id), phase=phase, profile=PROFILE)
     session.flush()
     module.status = 'committed'
@@ -225,7 +227,7 @@ def start_phase(session, empire, engine, project_id, idempotency_key):
     project.status = 'building'
     project.updated_at = utc(now)
     project.phase_records = [*project.phase_records, {'phase': phase, 'order_id': str(order_id),
-        'module_id': str(module.id), 'started_at': now, 'complete_at': now + PHASE_SECONDS, 'completed': False}]
+        'module_id': str(module.id), 'started_at': now, 'complete_at': now + pace.seconds(PHASE_SECONDS), 'completed': False}]
     return result
 
 

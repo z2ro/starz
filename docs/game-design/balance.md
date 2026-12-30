@@ -56,6 +56,58 @@ Não há dados de eficácia ou regressão executados. [C3.0-D07](combat-technica
 
 `APPROVED` como critérios de QA não executados: [C3.0-D09](combat-stellar-custody.md) adiciona contratos T17–T32 para claims, reconstrução, repatriação, relíquia selada e idempotência. `APPROVED` como critérios documentais (não executados): [C3.0-D10](combat-custody-adjudication.md) adiciona T33–T48 para controle militar concorrente, unicidade e retries. `APPROVED` como plano de QA: [C3.0-D11](combat-custody-transfer.md) adiciona T49–T64 para transferências, cessões, extinção e espaço profundo, **não executados**. Na nova política de desenvolvimento não é necessário testar retrocompatibilidade com saves descartáveis; persistência e idempotência sob o novo schema continuam obrigatórias. Ver [D12](combat-implementation-plan.md). Custos, limiares de equilíbrio, penalidades, percentuais e duração final permanecem `OPEN`.
 
+## 4.4. Passe de ritmo de 16/11/2026 (`IMPLEMENTED`, sujeito a ajuste)
+
+Medido com [scripts/balance/simulate.py](../../scripts/balance/simulate.py): um planeta, sempre online, sem frotas, combate ou colônias, escolhas gulosas, usando as regras reais do motor. É régua de ritmo, não estratégia ótima; um jogador comum fica acima destes tempos.
+
+| Marco | Antes | Depois | Hipótese do GDD |
+|---|---|---|---|
+| Tier II nos três domínios | 0,8 h | 1,1 d | 1–3 d |
+| Tier III | 4 h | 5,2 d | 4–10 d |
+| Tier IV | 6,4 h | 16,3 d | 2–4 semanas |
+| Tier V | 22,6 h | 29,8 d | 4–8 semanas |
+| Ciência da Stargrave | 23,4 h | 34,9 d | — |
+| Stargrave montada (estimado, não simulado) | ~1 d | ~8 semanas | 8–12 semanas |
+
+O que mudou:
+
+- Custos e durações de instalações, tecnologias, naves e defesas do catálogo persistente × 35 ([rescale.py](../../scripts/balance/rescale.py)). Produção por minuto inalterada.
+- Projetos únicos (avanços de tier e descobertas) com multiplicador extra por tier: III × 2, IV × 16, V × 14.
+- Geração de energia cresce 15% por nível do gerador (`ENERGY_GROWTH`), só no universo persistente. Antes o Campo solar era ~3/4 de toda a Liga gasta.
+- Distrito civil não exige trabalhadores (evita o travamento de habitação cheia).
+- Stargrave: módulo custa 175.000 Liga + 110.000 Componentes, 6.000.000 de trabalho industrial; fase dura 3 dias.
+- Tetos de estoque × 35; estoque inicial × 10.
+- Velocidade do universo: `STARZ_SPEED` ([pace.py](../../starz/pace.py)). 1 é o ritmo projetado. Escala produção, pesquisa, construção, estaleiro, defesas, viagem e montagem estelar. Não escala janelas de custódia estelar nem preparação de bombardeio. Ordens já emitidas mantêm o prazo recebido.
+
+`OPEN` depois deste passe: custo de recrutamento e de combustível de viagem não foram escalados (Voláteis e combustíveis seguem sobrando); dano, casco e custo relativo de naves e defesas não foram analisados; colônias e saque não entram na medição.
+
+## 4.5. Passe de combate de 16/11/2026 (`IMPLEMENTED`, sujeito a ajuste)
+
+Medido com [scripts/balance/combat.py](../../scripts/balance/combat.py): duelos de orçamento igual (Liga + Componentes) resolvidos pelo código real de batalha, sem tecnologias.
+
+Achados antes do ajuste:
+
+- Defesas causavam cerca de o dobro de dano por custo das naves (13–15 contra 5–8 por 1.000). O Canhão de defesa pontual, a defesa mais barata, exigia 4× o orçamento do defensor para ser eliminado.
+- Dominion (tier V) perdia para Leviathan e Spearhead (tier IV) no mesmo orçamento.
+- Atlas causava 3,7 de dano por 1.000 e perdia para tudo.
+- Nenhuma nave vencia enxames de naves leves; capitais causam 0,6× nelas.
+- Em seis rodadas, forças de orçamento igual quase nunca se eliminam: o atacante precisa de 1,5–2× para vencer naves.
+
+Ajustes aplicados no catálogo persistente:
+
+| Unidade | Antes | Depois |
+|---|---|---|
+| Dominion | casco 1.400, escudo 240, dano 175 | casco 2.000, escudo 350, dano 260 |
+| Atlas | casco 700, dano 35 (+50 de hangar), sem multiplicadores | casco 1.000, dano 95 (+50), leves × 1,8, médias × 1,0, capitais × 0,5 |
+| Aegis | dano 55 | dano 70 |
+| Canhão de defesa pontual | dano 12 | dano 8 |
+| Bateria orbital de mísseis | dano 32 | dano 26 |
+| Canhão eletromagnético pesado | dano 70 | dano 58 |
+
+Resultado: Dominion empata com Leviathan por custo; capitais de linha eliminam Atlas; Atlas fica levemente à frente de Vanguard; leves seguem vencendo capitais de linha. Defesas ficam com 9,5–12 de dano por 1.000 contra 6–8 das naves.
+
+`OPEN`: a Stargrave custa cerca de 40 Dominion, mas em batalha tem 5.000 de estrutura, 2.000 de escudo e 300 de dano por salva — menos que dois Dominion de dano. Os parâmetros (`STELLAR_RULES`) não foram alterados: aguardam decisão do responsável. Tecnologias de combate, doutrinas, escoltas, mísseis estratégicos e saque não foram medidos.
+
 ## 5. Dependências
 
 Todas as especificações: [pesquisa](research.md), [economia](economy.md), [naves](ships.md), [defesas](defenses.md), [combate](combat.md), [Stargrave](stargrave.md) e [progressão](progression.md). Valores visuais não são dados de balanceamento militar.

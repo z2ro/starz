@@ -13,9 +13,9 @@
   level_requires:
     logistics: 3
   cost:
-    refined_alloy: 120
-    components: 60
-  duration: 360
+    refined_alloy: 8400
+    components: 4200
+  duration: 25200
   effects: {}
   unlocks: []
 - id: megastructure_engineering
@@ -34,9 +34,9 @@
     advanced_manufacturing: 2
     orbital_engineering: 3
   cost:
-    refined_alloy: 360
-    components: 180
-  duration: 1080
+    refined_alloy: 201600
+    components: 100800
+  duration: 604800
   effects: {}
   unlocks: []
 - id: precision_manufacturing
@@ -54,9 +54,9 @@
   level_requires:
     advanced_manufacturing: 3
   cost:
-    refined_alloy: 1080
-    components: 540
-  duration: 3240
+    refined_alloy: 529200
+    components: 264600
+  duration: 1587600
   effects: {}
   unlocks: []
 - id: stellar_logistics
@@ -75,9 +75,9 @@
   level_requires:
     logistics: 3
   cost:
-    refined_alloy: 1080
-    components: 540
-  duration: 3240
+    refined_alloy: 529200
+    components: 264600
+  duration: 1587600
   effects: {}
   unlocks: []
 - id: fire_control_doctrine
@@ -96,9 +96,9 @@
     weapons: 2
     naval_doctrine: 2
   cost:
-    refined_alloy: 40
-    components: 20
-  duration: 120
+    refined_alloy: 1400
+    components: 700
+  duration: 4200
   effects: {}
   unlocks: []
 - id: fleet_coordination
@@ -117,9 +117,9 @@
     naval_doctrine: 3
     computing: 2
   cost:
-    refined_alloy: 120
-    components: 60
-  duration: 360
+    refined_alloy: 8400
+    components: 4200
+  duration: 25200
   effects: {}
   unlocks: []
 - id: electronic_warfare
@@ -138,9 +138,9 @@
     sensor_array: 2
     computing: 2
   cost:
-    refined_alloy: 120
-    components: 60
-  duration: 360
+    refined_alloy: 8400
+    components: 4200
+  duration: 25200
   effects: {}
   unlocks: []
 - id: spatial_interdiction
@@ -157,9 +157,9 @@
   - gravitational_physics
   level_requires: {}
   cost:
-    refined_alloy: 360
-    components: 180
-  duration: 1080
+    refined_alloy: 201600
+    components: 100800
+  duration: 604800
   effects: {}
   unlocks: []
 - id: shield_disruption
@@ -178,9 +178,9 @@
     weapons: 3
     shields: 2
   cost:
-    refined_alloy: 360
-    components: 180
-  duration: 1080
+    refined_alloy: 201600
+    components: 100800
+  duration: 604800
   effects: {}
   unlocks: []
 - id: containment_warfare
@@ -199,9 +199,9 @@
   level_requires:
     sensor_array: 3
   cost:
-    refined_alloy: 360
-    components: 180
-  duration: 1080
+    refined_alloy: 201600
+    components: 100800
+  duration: 604800
   effects: {}
   unlocks: []
 - id: stellar_armaments
@@ -221,9 +221,9 @@
     capital_architecture: 2
     weapons: 4
   cost:
-    refined_alloy: 1080
-    components: 540
-  duration: 3240
+    refined_alloy: 529200
+    components: 264600
+  duration: 1587600
   effects: {}
   unlocks: []
 - id: gravitational_physics
@@ -242,9 +242,9 @@
     navigation: 2
     sensor_array: 2
   cost:
-    refined_alloy: 360
-    components: 180
-  duration: 1080
+    refined_alloy: 201600
+    components: 100800
+  duration: 604800
   effects: {}
   unlocks: []
 - id: extreme_materials
@@ -263,9 +263,9 @@
     metallurgy: 3
     energy_engineering: 3
   cost:
-    refined_alloy: 360
-    components: 180
-  duration: 1080
+    refined_alloy: 201600
+    components: 100800
+  duration: 604800
   effects: {}
   unlocks: []
 - id: stellar_extraction
@@ -284,9 +284,9 @@
   level_requires:
     science_infrastructure: 2
   cost:
-    refined_alloy: 1080
-    components: 540
-  duration: 3240
+    refined_alloy: 529200
+    components: 264600
+  duration: 1587600
   effects: {}
   unlocks: []
 - id: mobile_stellar_confinement
@@ -305,9 +305,9 @@
   level_requires:
     stellar_containment: 3
   cost:
-    refined_alloy: 1080
-    components: 540
-  duration: 3240
+    refined_alloy: 529200
+    components: 264600
+  duration: 1587600
   effects: {}
   unlocks: []
 - id: gravitational_propulsion
@@ -326,8 +326,8 @@
   level_requires:
     nuclear_propulsion: 3
   cost:
-    refined_alloy: 1080
-    components: 540
-  duration: 3240
+    refined_alloy: 529200
+    components: 264600
+  duration: 1587600
   effects: {}
   unlocks: []

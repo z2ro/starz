@@ -27,7 +27,7 @@ class StellarDelivery(unittest.TestCase):
         store.run(a,lambda e:e.state.districts.update(orbital_shipyard=2))
         ships=[store.run(a,lambda e:e.build_ship('wayfarer_hull',now=e.state.last_updated)) for _ in range(2)]
         modules=[store.transaction(a,lambda session,emp,e,kind=kind:stellar.manufacture(session,emp,e,kind,uuid4().hex)) for kind in stellar.MODULE_KINDS]
-        now[0]+=1000;store.tick()
+        now[0]=max([s['ready_at'] for s in ships]+[mod['complete_at'] for mod in modules]);store.tick()
         request={'ship_ids':[s['id'] for s in ships],'mission':'STELLAR_DELIVERY','stellar_project_id':project['project_id'],'module_ids':[mod['module_id'] for mod in modules],'cargo':{'fusion_fuel':100},'x':x,'y':y}
         store.run(a,lambda e:e.state.stocks.update(fusion_fuel=1000))
         return store,now,a,b,project,request

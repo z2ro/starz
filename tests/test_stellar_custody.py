@@ -386,8 +386,8 @@ class CustodyRules(unittest.TestCase):
             self.finish(result)
         self.assertEqual(self.row.state, 'sealed_relic')
         self.assertEqual(self.row.payload['energy'], 0)
-        self.assertEqual(self.e.state.stocks['refined_alloy'] - before['refined_alloy'], 250)
-        self.assertEqual(self.e.state.stocks['components'] - before['components'], 125)
+        self.assertEqual(self.e.state.stocks['refined_alloy'] - before['refined_alloy'], stellar.MODULE_COST['refined_alloy'] * 5 * .25)
+        self.assertEqual(self.e.state.stocks['components'] - before['components'], stellar.MODULE_COST['components'] * 5 * .25)
         self.assertNotIn('fusion_fuel', self.e.state.stocks.keys() - before.keys())
         op = self.rows[m.StellarOperation, UUID(result['operation_id'])]
         after = dict(self.e.state.stocks)
@@ -552,12 +552,12 @@ class CustodyPersistence(unittest.TestCase):
         def conventional_fleet(e):
             e.state.population_total = 5000
             e.state.districts.update(civil_district=50, solar_field=100, orbital_shipyard=48)
-            e.state.stocks.update(refined_alloy=100000, components=100000, fusion_fuel=100000)
+            e.state.stocks.update(refined_alloy=10000000, components=10000000, fusion_fuel=100000)
             e.state.universe['levels']['containment_warfare'] = 0
             return [e.build_ship('leviathan_hull', 'nuclear_drive', 'fusion_fuel',
                                  now=e.state.last_updated)['id'] for _ in range(48)]
         ships = store.run(b, conventional_fleet)
-        now[0] += 10000; store.tick()
+        now[0]+=350000; store.tick()
         store.transaction(b, lambda session, actor, e: store.diplomacy(session, actor, e, str(a), 'war'))
         attack = store.transaction(b, lambda session, actor, e: store.dispatch(session, actor, e,
             {'mission': 'ATTACK', 'ship_ids': ships, 'target_planet_id': home, 'cargo': {}, 'x': 0, 'y': 0}))
@@ -591,7 +591,7 @@ class CustodyPersistence(unittest.TestCase):
             recovery = list(session.scalars(select(m.StellarLedger).where(
                 m.StellarLedger.unit_id == final.id, m.StellarLedger.event_key == 'salvage')))
             self.assertEqual(len(recovery), 1)
-            self.assertEqual(recovery[0].payload['resources'], {'refined_alloy': 250, 'components': 125})
+            self.assertEqual(recovery[0].payload['resources'], {key: value * 5 * .25 for key, value in stellar.MODULE_COST.items()})
         with self.assertRaises(DataValidationError):
             self.act(store, a, unit_id, 'decommission')
 
@@ -1054,11 +1054,11 @@ class CustodyPersistence(unittest.TestCase):
                 def fleet(e):
                     e.state.population_total = 5000
                     e.state.districts.update(civil_district=50, solar_field=100, orbital_shipyard=48)
-                    e.state.stocks.update(refined_alloy=100000, components=100000, fusion_fuel=100000)
+                    e.state.stocks.update(refined_alloy=10000000, components=10000000, fusion_fuel=100000)
                     return [e.build_ship('leviathan_hull', 'nuclear_drive', 'fusion_fuel',
                                          now=e.state.last_updated)['id'] for _ in range(48)]
                 ships = store.run(b, fleet)
-                now[0] += 10000; store.tick()
+                now[0]+=350000; store.tick()
                 store.transaction(b, lambda session, actor, e: store.diplomacy(session, actor, e, str(a), 'war'))
                 claim = self.act(store, a, unit, 'claim')
                 request = {'mission': 'ATTACK', 'ship_ids': ships, 'target_planet_id': home,
@@ -1111,7 +1111,7 @@ class CustodyPersistence(unittest.TestCase):
         def infrastructure(e):
             e.state.districts.update(solar_field=100, processor=3, orbital_shipyard=2)
             e.state.population_total = 500
-            e.state.stocks.update(refined_alloy=10000, components=10000, ion_fuel=10000)
+            e.state.stocks.update(refined_alloy=1000000, components=1000000, ion_fuel=10000)
         store.run(a, infrastructure, planet_id=colony)
         guard = store.run(a, lambda e: e.build_ship('vanguard_hull', now=e.state.last_updated), planet_id=colony)
         now[0] = guard['ready_at']; store.tick()

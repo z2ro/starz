@@ -3,9 +3,9 @@
   description: 'Amplia geração energética e reduz a demanda: consumo ÷ (1 + eficiência).'
   category: energy
   cost:
-    refined_alloy: 20
-    components: 8
-  duration: 60
+    refined_alloy: 700
+    components: 280
+  duration: 2100
   requires: []
   level_requires: {}
   infrastructure: {}
@@ -31,9 +31,9 @@
     e trabalhadores. Bônus por nível: 0.08.'
   category: industry
   cost:
-    refined_alloy: 25
-    components: 11
-  duration: 80
+    refined_alloy: 875
+    components: 385
+  duration: 2800
   requires: []
   level_requires: {}
   infrastructure: {}
@@ -56,10 +56,10 @@
   description: 'Aumenta os outputs do processamento; os inputs continuam sendo consumidos.
     Bônus por nível: 0.06.'
   category: industry
-  duration: 100
+  duration: 3500
   cost:
-    refined_alloy: 30
-    components: 14
+    refined_alloy: 1050
+    components: 490
   requires:
   - extraction
   unlocks:
@@ -81,9 +81,9 @@
     nível: 0.06.'
   category: industry
   cost:
-    refined_alloy: 35
-    components: 17
-  duration: 120
+    refined_alloy: 1225
+    components: 595
+  duration: 4200
   requires:
   - industrial_automation
   level_requires:
@@ -105,9 +105,9 @@
     por nível: 1.'
   category: expansion
   cost:
-    refined_alloy: 40
-    components: 8
-  duration: 140
+    refined_alloy: 1400
+    components: 280
+  duration: 4900
   requires: []
   level_requires: {}
   infrastructure: {}
@@ -127,9 +127,9 @@
     Bônus por nível: 0.1.'
   category: expansion
   cost:
-    refined_alloy: 20
-    components: 11
-  duration: 60
+    refined_alloy: 700
+    components: 385
+  duration: 2100
   requires:
   - computing
   level_requires:
@@ -152,9 +152,9 @@
     Bônus por nível: 0.15.'
   category: expansion
   cost:
-    refined_alloy: 25
-    components: 14
-  duration: 80
+    refined_alloy: 875
+    components: 490
+  duration: 2800
   requires:
   - sensor_array
   level_requires:
@@ -175,9 +175,9 @@
     Bônus por nível: 0.15.'
   category: expansion
   cost:
-    refined_alloy: 30
-    components: 17
-  duration: 100
+    refined_alloy: 1050
+    components: 595
+  duration: 3500
   requires:
   - computing
   level_requires:
@@ -197,10 +197,10 @@
   description: 'Reduz a duração real das viagens: tempo base / (1 + soma dos bônus
     de velocidade). Bônus por nível: 0.08.'
   category: expansion
-  duration: 120
+  duration: 4200
   cost:
-    refined_alloy: 35
-    components: 8
+    refined_alloy: 1225
+    components: 280
   requires:
   - orbital_engineering
   unlocks:
@@ -230,9 +230,9 @@
     de velocidade). Bônus por nível: 0.04.'
   category: expansion
   cost:
-    refined_alloy: 40
-    components: 11
-  duration: 140
+    refined_alloy: 1400
+    components: 385
+  duration: 4900
   requires:
   - computing
   level_requires:
@@ -253,9 +253,9 @@
     Bônus por nível: 0.08.'
   category: military
   cost:
-    refined_alloy: 20
-    components: 14
-  duration: 60
+    refined_alloy: 700
+    components: 490
+  duration: 2100
   requires:
   - naval_doctrine
   level_requires:
@@ -283,9 +283,9 @@
     defensivas. Bônus por nível: 0.07.'
   category: military
   cost:
-    refined_alloy: 25
-    components: 17
-  duration: 80
+    refined_alloy: 875
+    components: 595
+  duration: 2800
   requires:
   - energy_engineering
   level_requires:
@@ -309,9 +309,9 @@
     combate. Bônus por nível: 0.08.'
   category: military
   cost:
-    refined_alloy: 30
-    components: 8
-  duration: 100
+    refined_alloy: 1050
+    components: 280
+  duration: 3500
   requires:
   - metallurgy
   level_requires:
@@ -332,9 +332,9 @@
     por nível: 0.1.'
   category: expansion
   cost:
-    refined_alloy: 35
-    components: 11
-  duration: 120
+    refined_alloy: 1225
+    components: 385
+  duration: 4200
   requires: []
   level_requires: {}
   infrastructure: {}
@@ -358,9 +358,9 @@
     Bônus por nível: 0.06.'
   category: expansion
   cost:
-    refined_alloy: 40
-    components: 14
-  duration: 140
+    refined_alloy: 1400
+    components: 490
+  duration: 4900
   requires:
   - logistics
   level_requires:
@@ -381,9 +381,9 @@
     Bônus por nível: 1.'
   category: expansion
   cost:
-    refined_alloy: 20
-    components: 17
-  duration: 60
+    refined_alloy: 700
+    components: 595
+  duration: 2100
   requires:
   - orbital_engineering
   level_requires:
@@ -404,9 +404,9 @@
     limitada por workforce. Bônus por nível: 0.05.'
   category: industry
   cost:
-    refined_alloy: 25
-    components: 8
-  duration: 80
+    refined_alloy: 875
+    components: 280
+  duration: 2800
   requires:
   - industrial_automation
   level_requires:
@@ -426,10 +426,10 @@
   description: 'Aumenta throughput real dos laboratórios do império, mantendo limites
     de energia e workforce. Bônus por nível: 0.08.'
   category: science
-  duration: 100
+  duration: 3500
   cost:
-    refined_alloy: 30
-    components: 11
+    refined_alloy: 1050
+    components: 385
   requires:
   - sensor_array
   unlocks:
@@ -451,9 +451,9 @@
     de energia e workforce. Bônus por nível: 0.08.'
   category: science
   cost:
-    refined_alloy: 35
-    components: 14
-  duration: 120
+    refined_alloy: 1225
+    components: 490
+  duration: 4200
   requires:
   - survey_network
   level_requires:
@@ -474,10 +474,10 @@
   description: 'Reduz o timestamp de conclusão de montagem: duração / (1 + bônus orbital).
     Bônus por nível: 0.05.'
   category: expansion
-  duration: 140
+  duration: 4900
   cost:
-    refined_alloy: 40
-    components: 17
+    refined_alloy: 1400
+    components: 595
   unlocks:
   - orbital_shipyard
   - wayfarer_hull
@@ -498,10 +498,10 @@
   description: 'Multiplica a contribuição das baterias do planeta ao combate defensivo.
     Bônus por nível: 0.06.'
   category: military
-  duration: 60
+  duration: 2100
   cost:
-    refined_alloy: 20
-    components: 8
+    refined_alloy: 700
+    components: 280
   requires:
   - naval_doctrine
   - nuclear_propulsion
@@ -527,10 +527,10 @@
   description: 'Amplia o poder das alas abstratas dos carriers em combate estratégico.
     Bônus por nível: 0.08.'
   category: military
-  duration: 80
+  duration: 2800
   cost:
-    refined_alloy: 25
-    components: 11
+    refined_alloy: 875
+    components: 385
   requires:
   - capital_architecture
   unlocks:
@@ -553,10 +553,10 @@
   description: 'Geração energética × (1 + soma dos bônus energéticos). Bônus por nível:
     0.06.'
   category: energy
-  duration: 100
+  duration: 3500
   cost:
-    refined_alloy: 30
-    components: 14
+    refined_alloy: 1050
+    components: 490
   requires:
   - science_infrastructure
   unlocks:
@@ -579,10 +579,10 @@
   description: 'Reduz o combustível consumido por missões de transporte. Bônus por
     nível: 0.04.'
   category: expansion
-  duration: 120
+  duration: 4200
   cost:
-    refined_alloy: 35
-    components: 17
+    refined_alloy: 1225
+    components: 595
   requires:
   - computing
   unlocks: []
@@ -603,9 +603,9 @@
     nível. Bônus por nível: 0.06.'
   category: industry
   cost:
-    refined_alloy: 40
-    components: 8
-  duration: 140
+    refined_alloy: 1400
+    components: 280
+  duration: 4900
   requires: []
   level_requires: {}
   infrastructure: {}
@@ -624,9 +624,9 @@
     0.06.'
   category: industry
   cost:
-    refined_alloy: 20
-    components: 11
-  duration: 60
+    refined_alloy: 700
+    components: 385
+  duration: 2100
   requires:
   - extraction
   level_requires:
@@ -648,9 +648,9 @@
     recursos. Bônus por nível: 0.1.'
   category: expansion
   cost:
-    refined_alloy: 25
-    components: 14
-  duration: 80
+    refined_alloy: 875
+    components: 490
+  duration: 2800
   requires: []
   level_requires: {}
   infrastructure: {}
@@ -668,10 +668,10 @@
   description: 'Aumenta poder estratégico dos hulls em combates contra frotas reais.
     Bônus por nível: 0.05.'
   category: military
-  duration: 100
+  duration: 3500
   cost:
-    refined_alloy: 30
-    components: 17
+    refined_alloy: 1050
+    components: 595
   requires:
   - orbital_engineering
   unlocks:
@@ -695,9 +695,9 @@
     científicas. Bônus por nível: 0.1.'
   category: expansion
   cost:
-    refined_alloy: 35
-    components: 8
-  duration: 120
+    refined_alloy: 1225
+    components: 280
+  duration: 4200
   requires:
   - survey_network
   level_requires:
@@ -714,13 +714,13 @@
   future_unlocks: []
 - id: storage
   name: Armazenamento modular
-  description: 'Capacidade por recurso = 100.000 × 1,7^nível de Armazenamento. Bônus
-    por nível: 0.25.'
+  description: 'Multiplica por 1,7 a cada nível o limite de estoque definido pelos
+    armazéns do planeta. Bônus por nível: 0.25.'
   category: expansion
   cost:
-    refined_alloy: 40
-    components: 11
-  duration: 140
+    refined_alloy: 1400
+    components: 385
+  duration: 4900
   requires:
   - logistics
   level_requires:
@@ -741,9 +741,9 @@
     Bônus por nível: 0.08.'
   category: expansion
   cost:
-    refined_alloy: 20
-    components: 14
-  duration: 60
+    refined_alloy: 700
+    components: 490
+  duration: 2100
   requires:
   - industrial_automation
   level_requires:
@@ -764,9 +764,9 @@
     componentes. Bônus por nível: 0.08.'
   category: expansion
   cost:
-    refined_alloy: 25
-    components: 17
-  duration: 80
+    refined_alloy: 875
+    components: 595
+  duration: 2800
   requires:
   - habitation
   level_requires:
@@ -794,9 +794,9 @@
   level_requires:
     construction_engineering: 1
   cost:
-    refined_alloy: 40
-    components: 20
-  duration: 120
+    refined_alloy: 1400
+    components: 700
+  duration: 4200
   effects: {}
   unlocks: []
   future_unlocks: []
@@ -814,9 +814,9 @@
   level_requires:
     construction_engineering: 2
   cost:
-    refined_alloy: 120
-    components: 60
-  duration: 360
+    refined_alloy: 8400
+    components: 4200
+  duration: 25200
   effects: {}
   unlocks: []
   future_unlocks: []
@@ -835,9 +835,9 @@
   level_requires:
     construction_engineering: 3
   cost:
-    refined_alloy: 360
-    components: 180
-  duration: 1080
+    refined_alloy: 201600
+    components: 100800
+  duration: 604800
   effects: {}
   unlocks: []
   future_unlocks: []
@@ -856,9 +856,9 @@
   level_requires:
     construction_engineering: 4
   cost:
-    refined_alloy: 1080
-    components: 540
-  duration: 3240
+    refined_alloy: 529200
+    components: 264600
+  duration: 1587600
   effects: {}
   unlocks: []
   future_unlocks: []
@@ -875,9 +875,9 @@
   level_requires:
     naval_doctrine: 1
   cost:
-    refined_alloy: 40
-    components: 20
-  duration: 120
+    refined_alloy: 1400
+    components: 700
+  duration: 4200
   effects: {}
   unlocks:
   - vanguard_hull
@@ -900,9 +900,9 @@
   level_requires:
     naval_doctrine: 2
   cost:
-    refined_alloy: 120
-    components: 60
-  duration: 360
+    refined_alloy: 8400
+    components: 4200
+  duration: 25200
   effects: {}
   unlocks:
   - aegis_hull
@@ -926,9 +926,9 @@
   level_requires:
     naval_doctrine: 3
   cost:
-    refined_alloy: 360
-    components: 180
-  duration: 1080
+    refined_alloy: 201600
+    components: 100800
+  duration: 604800
   effects: {}
   unlocks:
   - spearhead_hull
@@ -950,9 +950,9 @@
   level_requires:
     naval_doctrine: 4
   cost:
-    refined_alloy: 1080
-    components: 540
-  duration: 3240
+    refined_alloy: 529200
+    components: 264600
+  duration: 1587600
   effects: {}
   unlocks:
   - atlas_hull
@@ -971,9 +971,9 @@
   level_requires:
     energy_engineering: 1
   cost:
-    refined_alloy: 40
-    components: 20
-  duration: 120
+    refined_alloy: 1400
+    components: 700
+  duration: 4200
   effects: {}
   unlocks: []
   future_unlocks: []
@@ -991,9 +991,9 @@
   level_requires:
     energy_engineering: 2
   cost:
-    refined_alloy: 120
-    components: 60
-  duration: 360
+    refined_alloy: 8400
+    components: 4200
+  duration: 25200
   effects: {}
   unlocks:
   - odyssey_hull
@@ -1013,9 +1013,9 @@
   level_requires:
     energy_engineering: 3
   cost:
-    refined_alloy: 360
-    components: 180
-  duration: 1080
+    refined_alloy: 201600
+    components: 100800
+  duration: 604800
   effects: {}
   unlocks: []
   future_unlocks: []
@@ -1034,9 +1034,9 @@
     energy_engineering: 4
     science_infrastructure: 2
   cost:
-    refined_alloy: 1080
-    components: 540
-  duration: 3240
+    refined_alloy: 529200
+    components: 264600
+  duration: 1587600
   effects: {}
   unlocks: []
   future_unlocks: []

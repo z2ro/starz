@@ -1,11 +1,14 @@
 import * as THREE from 'three';
+import {createVoxelBuilding} from './VoxelBuilding';
 
 // Body colour by role: warm for extraction and industry, cream for civil, cool for energy and orbit, violet for science, red for military.
-const PAINT:Record<string,number>={civil_district:0xf7e6a8,ore_extractor:0xd9632b,fuel_refinery:0x3aa3a8,solar_field:0x1b4060,processor:0xa8683c,research_lab:0xc9b6f2,orbital_shipyard:0xb3c4c9,volatile_well:0xe8c170,manufacturing:0xf29a38,civil_lab:0xa9c466,military_lab:0x9c3a2e,fundamental_lab:0x8a6fd1,
+const PAINT:Record<string,number>={civil_district:0xf7e6a8,ore_extractor:0xd9632b,fuel_refinery:0x3aa3a8,solar_field:0x1b4060,processor:0xa8683c,research_lab:0xc9b6f2,orbital_shipyard:0xb3c4c9,volatile_well:0xe8c170,manufacturing:0xf29a38,civil_lab:0xa9c466,military_lab:0x9c3a2e,fundamental_lab:0x8a6fd1,storage_depot:0xb59a5e,
   point_defense:0x6f8fae,heavy_em_cannon:0x3d5a78,orbital_missile_battery:0x9c3a2e,missile_interceptor:0x6f8fae,planetary_shield:0x3aa3a8,orbital_platform:0xb3c4c9};
 
 /** Presentation only: the planet snapshot determines which installations exist. */
 export function createColonyBuilding(id:string,selected:boolean,count=1) {
+  const voxel=createVoxelBuilding(id,selected);
+  if(voxel)return voxel;
   const group=new THREE.Group();
   const materials:THREE.Material[]=[];
   const matte=(color:number)=>{const m=new THREE.MeshLambertMaterial({color,flatShading:true});materials.push(m);return m;};
@@ -170,6 +173,14 @@ export function createColonyBuilding(id:string,selected:boolean,count=1) {
     for(const a of [.8,2.9,5])beam(new THREE.Vector3(Math.cos(a)*.3,.85,Math.sin(a)*.3),new THREE.Vector3(Math.cos(a)*.12,1.2,Math.sin(a)*.12),.04,dark);
     box(-1,.45,.78,.5,.46,.36,ivory);box(-1,.7,.78,.56,.05,.42,metal);
     animate=time=>{core.position.y=1.25+Math.sin(time*1.2)*.06;core.rotation.y=time;};
+  }else if(id==='storage_depot'){
+    // Warehouse: a long shed, stacked containers and a gantry whose hook keeps working.
+    box(-.35,.55,-.15,1.7,.66,1.1);box(-.35,.94,-.15,1.8,.12,1.2,dark);box(-.35,1.05,-.15,1.2,.1,.6,metal);
+    for(const x of [-.95,-.35,.25])box(x,.48,.41,.36,.42,.03,dark);
+    box(.95,.36,.5,.5,.28,.36,amber);box(.95,.64,.5,.5,.26,.36,cyan);box(.95,.36,-.3,.5,.28,.36,alert);
+    box(1.1,.9,-.75,.06,1.3,.06,metal);box(.8,1.52,-.75,.7,.06,.06,metal);
+    const hook=box(.55,1.2,-.75,.1,.1,.1,amber);
+    animate=time=>{hook.position.y=1.15+Math.sin(time*.8)*.22;};
   }else if(id==='point_defense'){
     // One turret per installed unit, up to four, around an ammunition bunker.
     box(0,.4,0,.7,.36,.7,dark);box(0,.6,0,.78,.06,.78,metal);

@@ -39,7 +39,7 @@ class IntelligencePersistence(unittest.TestCase):
     def tearDownClass(cls):defense_tests.DefensePersistence.tearDownClass.__func__(cls)
     def test_real_recon_is_private_expires_and_duplicate_dispatch_cannot_spend(self):
         store,now,aid,bid=defense_tests.DefensePersistence.prepare(self);ap=store.run(aid,lambda e:e.state.planet_id);bp=store.run(bid,lambda e:e.state.planet_id)
-        ship=store.run(aid,lambda e:e.build_ship('scout_hull','chemical_drive','ion_fuel',now=e.state.last_updated));now[0]+=100;store.tick()
+        ship=store.run(aid,lambda e:e.build_ship('scout_hull','chemical_drive','ion_fuel',now=e.state.last_updated));now[0]+=3500;store.tick()
         request={'ship_ids':[ship['id']],'mission':'RECON','target_planet_id':bp,'x':0,'y':0,'cargo':{}}
         def dispatch_once():
             try:return store.transaction(aid,lambda session,emp,e:store.dispatch(session,emp,e,request))
@@ -57,7 +57,7 @@ class IntelligencePersistence(unittest.TestCase):
         self.assertEqual(store.run(aid,lambda e:e.state.universe['intelligence'][0]['mission']),'ESPIONAGE')
     def test_recall_preserves_cargo_and_cancels_the_original_order_once(self):
         store,now,aid,bid=defense_tests.DefensePersistence.prepare(self);bp=store.run(bid,lambda e:e.state.planet_id);ap=store.run(aid,lambda e:e.state.planet_id)
-        ship=store.run(aid,lambda e:e.build_ship('wayfarer_hull','chemical_drive','ion_fuel',now=e.state.last_updated));now[0]+=100;store.tick()
+        ship=store.run(aid,lambda e:e.build_ship('wayfarer_hull','chemical_drive','ion_fuel',now=e.state.last_updated));now[0]+=3500;store.tick()
         store.run(aid,lambda e:e.state.districts.update(manufacturing=0,processor=0));store.run(bid,lambda e:e.state.districts.update(manufacturing=0,processor=0))
         before=store.run(aid,lambda e:e.state.stocks['components']);targetbefore=store.run(bid,lambda e:e.state.stocks['components'])
         request={'ship_ids':[ship['id']],'mission':'TRANSPORT','target_planet_id':bp,'x':0,'y':0,'cargo':{'components':20}}
@@ -75,7 +75,7 @@ class IntelligencePersistence(unittest.TestCase):
         store,now,aid,bid=defense_tests.DefensePersistence.prepare(self);ap=store.run(aid,lambda e:e.state.planet_id);bp=store.run(bid,lambda e:e.state.planet_id)
         with Session(self.db) as session,session.begin():
             home=session.get(m.Planet,__import__('uuid').UUID(ap));colony=m.Planet(system_id=home.system_id,planet_index=1,empire_id=aid,population_total=0,created_at=utc(now[0]),last_updated=utc(now[0]));session.add(colony);session.flush();cp=str(colony.id)
-        ship=store.run(aid,lambda e:e.build_ship('scout_hull','chemical_drive','ion_fuel',now=e.state.last_updated));now[0]+=100;store.tick()
+        ship=store.run(aid,lambda e:e.build_ship('scout_hull','chemical_drive','ion_fuel',now=e.state.last_updated));now[0]+=3500;store.tick()
         request={'ship_ids':[ship['id']],'mission':'REINFORCE','target_planet_id':bp,'x':0,'y':0,'cargo':{}}
         with self.assertRaises(DataValidationError):store.transaction(aid,lambda session,emp,e:store.dispatch(session,emp,e,request))
         request['target_planet_id']=cp;fleet=store.transaction(aid,lambda session,emp,e:store.dispatch(session,emp,e,request));now[0]=fleet['arrival_at'];store.tick()

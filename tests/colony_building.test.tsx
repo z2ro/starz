@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {createColonyBuilding} from '../frontend/src/universe/ColonyBuilding';
 import * as THREE from 'three';
 describe('colony geometry',()=>{
- for(const id of ['civil_district','ore_extractor','fuel_refinery'])it(id+' has valid selectable geometry and deterministic animation',()=>{
+ for(const id of ['civil_district','ore_extractor','fuel_refinery','solar_field','processor','volatile_well','manufacturing','orbital_shipyard','research_lab','civil_lab','fundamental_lab','military_lab','storage_depot'])it(id+' has valid selectable geometry and deterministic animation',()=>{
   const a=createColonyBuilding(id,false),b=createColonyBuilding(id,false);
   const transforms=(model:ReturnType<typeof createColonyBuilding>)=>model.group.children.map(c=>[...c.position.toArray(),...c.rotation.toArray(),...c.scale.toArray(),c.visible]);
   a.animate(1);const first=transforms(a);a.animate(4);b.animate(4);expect(transforms(a)).toEqual(transforms(b));expect(transforms(a)).not.toEqual(first);

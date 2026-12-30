@@ -13,7 +13,7 @@ class DefenseRules(unittest.TestCase):
     def engine(self):
         e=Engine.new(self.catalog,now=1000);e.state.planet_id=str(uuid4());e.state.universe={'levels':{t.id:1 if t.kind=='breakthrough' else 5 for t in self.catalog.items['technologies'].values()}}
         e.state.research['completed']=list(e.state.universe['levels']);e.state.research['completed_at']={id:1000 for id in e.state.research['completed']}
-        e.state.districts.update(processor=3,manufacturing=3,solar_field=100);e.state.population_total=500;e.state.stocks.update(refined_alloy=100000,components=100000,volatiles=100000);e.advance(1000);return e
+        e.state.districts.update(processor=3,manufacturing=3,solar_field=100);e.state.population_total=500;e.state.stocks.update(refined_alloy=10000000,components=10000000,volatiles=100000);e.advance(1000);return e
     def unit(self,e,type,hp=None,charge=0):
         d=self.catalog.get('defenses',type);u={'id':str(uuid4()),'type':type,'hp':hp or d.hull_points,'charge':charge};e.state.defenses['units'].append(u);return u
     def ship(self,e,type,id='attacker'):
@@ -85,27 +85,27 @@ class DefensePersistence(unittest.TestCase):
             e.state.universe['levels']={t.id:1 if t.kind=='breakthrough' else 5 for t in self.catalog.items['technologies'].values()}
             e.state.research['completed']=list(e.state.universe['levels']);e.state.research['completed_at']={id:now[0] for id in e.state.research['completed']}
             e.state.population_total=500;e.state.districts.update(solar_field=100,processor=3,manufacturing=3)
-            e.state.stocks.update(refined_alloy=10000,components=10000,volatiles=10000,ion_fuel=100000)
+            e.state.stocks.update(refined_alloy=1000000,components=1000000,volatiles=10000,ion_fuel=100000)
         store.run(aid,ready);store.run(bid,ready);return store,now,aid,bid
     def test_concurrent_spending_owned_queues_offline_completion_and_legacy_migration(self):
         store,now,aid,bid=self.prepare();bp=store.run(bid,lambda e:e.state.planet_id)
         with self.assertRaises(DataValidationError):store.run(aid,lambda e:build_defense(e,'point_defense'),planet_id=bp)
-        store.run(aid,lambda e:e.state.stocks.update(components=6))
+        store.run(aid,lambda e:e.state.stocks.update(components=e.catalog.get('defenses','point_defense').cost['components']))
         def spend():
             try:store.run(aid,lambda e:build_defense(e,'point_defense'));return True
             except DataValidationError:return False
         with ThreadPoolExecutor(2) as pool:self.assertEqual(sum(pool.map(lambda _:spend(),range(2))),1)
-        now[0]+=100;store.tick();inventory=store.run(aid,lambda e:copy.deepcopy(e.state.defenses));self.assertEqual(len(inventory['units']),1);store.tick();self.assertEqual(store.run(aid,lambda e:e.state.defenses),inventory)
+        now[0]+=3500;store.tick();inventory=store.run(aid,lambda e:copy.deepcopy(e.state.defenses));self.assertEqual(len(inventory['units']),1);store.tick();self.assertEqual(store.run(aid,lambda e:e.state.defenses),inventory)
         store.run(bid,lambda e:e.state.districts.update(orbital_battery=3));store.tick();self.assertEqual(store.run(bid,lambda e:len(e.state.defenses['units'])),3);store.tick();self.assertEqual(store.run(bid,lambda e:len(e.state.defenses['units'])),3)
     def test_actual_war_fleet_and_missile_resolution_are_planet_specific_and_idempotent(self):
         store,now,aid,bid=self.prepare();b=store.run(bid,lambda e:e.state.to_dict());ap=store.run(aid,lambda e:e.state.planet_id);bp=b['planet_id']
         with Session(self.db) as session,session.begin():
             home=session.get(m.Planet, __import__('uuid').UUID(bp));colony=m.Planet(system_id=home.system_id,planet_index=1,empire_id=bid,population_total=100,created_at=utc(now[0]),last_updated=utc(now[0]));session.add(colony);session.flush();cp=str(colony.id)
             session.add(m.District(planet_id=colony.id,district_id='solar_field',level=10));session.add(m.District(planet_id=colony.id,district_id='civil_district',level=2));session.add(m.District(planet_id=colony.id,district_id='processor',level=2))
-            for resource in ['raw_ore','volatiles','refined_alloy','components','ion_fuel','fusion_fuel']:session.add(m.PlanetStock(planet_id=colony.id,resource_id=resource,amount=10000))
+            for resource in ['raw_ore','volatiles','refined_alloy','components','ion_fuel','fusion_fuel']:session.add(m.PlanetStock(planet_id=colony.id,resource_id=resource,amount=1000000))
         job=store.run(bid,lambda e:build_defense(e,'point_defense',2),planet_id=cp);store.run(bid,lambda e:build_defense(e,'orbital_platform'),planet_id=bp)
         ship=store.run(aid,lambda e:e.build_ship('leviathan_hull','nuclear_drive','fusion_fuel',now=e.state.last_updated))
-        now[0]+=1000;store.tick();home_before=store.run(bid,lambda e:copy.deepcopy(e.state.defenses),planet_id=bp)
+        now[0]+=35000;store.tick();home_before=store.run(bid,lambda e:copy.deepcopy(e.state.defenses),planet_id=bp)
         store.transaction(aid,lambda session,emp,e:store.diplomacy(session,emp,e,str(bid),'war'))
         target={'ship_ids':[ship['id']],'mission':'ATTACK','target_planet_id':cp,'x':b['system_x'],'y':b['system_y'],'planet_index':None,'cargo':{}}
         f=store.transaction(aid,lambda session,emp,e:store.dispatch(session,emp,e,target));now[0]=f['arrival_at'];store.tick()
@@ -115,7 +115,7 @@ class DefensePersistence(unittest.TestCase):
         # Real ammunition manufacture, launch and delayed authoritative interception.
         launcher=store.run(aid,lambda e:build_defense(e,'orbital_missile_battery'));store.run(aid,lambda e:build_defense(e,'strategic_missile',4))
         store.run(bid,lambda e:build_defense(e,'missile_interceptor'),planet_id=cp);store.run(bid,lambda e:build_defense(e,'interceptor_missile',2),planet_id=cp)
-        now[0]+=1000;store.tick();source_before=store.run(aid,lambda e:e.state.defenses['ammunition']['strategic_missile'])
+        now[0]+=35000;store.tick();source_before=store.run(aid,lambda e:e.state.defenses['ammunition']['strategic_missile'])
         strike=store.transaction(aid,lambda session,emp,e:store.launch_missiles(session,emp,e,cp,4));self.assertEqual(store.run(aid,lambda e:e.state.defenses['ammunition']['strategic_missile']),source_before-4)
         now[0]=strike['arrival_at'];store.tick();report=store.run(bid,lambda e:e.state.universe['battles'][0]);self.assertEqual(report['kind'],'missile');self.assertEqual(report['intercepted'],2);store.tick();self.assertEqual(store.run(bid,lambda e:e.state.universe['battles'][0]),report)
 
@@ -125,7 +125,7 @@ class DefensePersistence(unittest.TestCase):
             owner=session.get(m.Empire,aid);home=session.get(m.Planet,owner.home_planet_id)
             colony=m.Planet(system_id=home.system_id,planet_index=1,empire_id=aid,population_total=200,created_at=utc(now[0]),last_updated=utc(now[0]));session.add(colony);session.flush();cp=str(colony.id)
             for id,n in [('civil_district',2),('solar_field',10),('processor',2),('research_lab',2)]:session.add(m.District(planet_id=colony.id,district_id=id,level=n))
-            for r in ['raw_ore','volatiles','refined_alloy','components','ion_fuel','fusion_fuel']:session.add(m.PlanetStock(planet_id=colony.id,resource_id=r,amount=10000))
+            for r in ['raw_ore','volatiles','refined_alloy','components','ion_fuel','fusion_fuel']:session.add(m.PlanetStock(planet_id=colony.id,resource_id=r,amount=1000000))
         job=store.run(aid,lambda e:build_defense(e,'point_defense',20),planet_id=cp)
         store.run(aid,lambda e:e.state.districts.update(solar_field=1),planet_id=cp)
         store.run(aid,lambda e:e.state.universe['levels'].update(computing=10))

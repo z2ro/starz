@@ -75,23 +75,23 @@ class SharedUniverse(unittest.TestCase):
         ore=sa['stocks']['raw_ore'];now[0]+=60
         self.assertGreater(snapshot(aid)['stocks']['raw_ore'],ore)
         store.run(aid,lambda e:e.research('computing',now=e.state.last_updated))
-        now[0]+=1000
+        now[0]+=35000
         self.assertEqual(snapshot(aid)['universe']['levels']['computing'],1)
         q1=store.run(aid,lambda e:research_quote(e.catalog,e.state,'computing'))
-        store.run(aid,lambda e:e.research('computing',now=e.state.last_updated));now[0]+=1000
+        store.run(aid,lambda e:e.research('computing',now=e.state.last_updated));now[0]+=35000
         self.assertEqual(snapshot(aid)['universe']['levels']['computing'],2)
         self.assertEqual(store.run(aid,lambda e:effect(e.catalog,e.state,'fleet_slots')),2)
         self.assertGreater(store.run(aid,lambda e:research_quote(e.catalog,e.state,'computing'))['cost']['components'],q1['cost']['components'])
         # Explicit test preconditions for combat/late science; no HTTP cheat endpoints exist.
         def fixture(e):
-            e.state.stocks.update(raw_ore=5000,refined_alloy=5000,components=3000,ion_fuel=10000)
+            e.state.stocks.update(raw_ore=5000,refined_alloy=500000,components=300000,ion_fuel=10000)
             e.state.universe['levels'].update(naval_doctrine=1,intelligence=1,logistics=1,expedition_science=1)
             e.state.research['completed']+=['naval_doctrine','intelligence','logistics','expedition_science']
             e.state.research.setdefault('completed_at',{}).update({k:e.state.last_updated for k in e.state.research['completed']})
             e.state.districts['orbital_shipyard']=4
         store.run(aid,fixture);store.run(bid,fixture)
         ships=[store.run(aid,lambda e:e.build_ship('scout_hull','chemical_drive','ion_fuel',now=e.state.last_updated)) for _ in range(2)]
-        now[0]+=200
+        now[0]+=7000
         destination={'x':sb['system_x'],'y':sb['system_y'],'target_planet_id':bp,'planet_index':None,'cargo':{},'ship_ids':[s['id'] for s in ships]}
         prior=snapshot(aid)['stocks']['ion_fuel']
         quote=store.transaction(aid,lambda session,emp,e:store.dispatch(session,emp,e,{**destination,'mission':'ESPIONAGE','preview':True}))
@@ -102,10 +102,10 @@ class SharedUniverse(unittest.TestCase):
         now[0]=fleet['arrival_at']+.1;store.tick()
         self.assertTrue(any('Inteligência' in r['message'] for r in snapshot(aid)['universe']['reports']))
         self.assertFalse(any('Inteligência' in r['message'] for r in snapshot(bid)['universe']['reports']))
-        now[0]+=1000;store.tick()
+        now[0]+=35000;store.tick()
         self.assertEqual(snapshot(aid)['fleets'][0]['status'],'ARRIVED')
         # Resource transfer uses actual cargo hulls and does not duplicate on repeated settlement.
-        cargo_ship=store.run(aid,lambda e:e.build_ship('wayfarer_hull','chemical_drive','ion_fuel',now=e.state.last_updated));now[0]+=500
+        cargo_ship=store.run(aid,lambda e:e.build_ship('wayfarer_hull','chemical_drive','ion_fuel',now=e.state.last_updated));now[0]+=17500
         before=snapshot(bid)['stocks']['raw_ore']
         f=store.transaction(aid,lambda session,emp,e:store.dispatch(session,emp,e,{**destination,'ship_ids':[cargo_ship['id']],'mission':'TRANSPORT','cargo':{'raw_ore':100}}))
         now[0]=f['arrival_at'];store.tick();after=snapshot(bid)['stocks']['raw_ore']
@@ -115,7 +115,7 @@ class SharedUniverse(unittest.TestCase):
         store.transaction(aid,lambda session,emp,e:store.diplomacy(session,emp,e,str(bid),'war'))
         def battery(e):e.state.districts['orbital_battery']=5
         store.run(bid,battery)
-        now[0]+=1000
+        now[0]+=35000
         f=store.transaction(aid,lambda session,emp,e:store.dispatch(session,emp,e,{**destination,'ship_ids':[ships[0]['id']],'mission':'ATTACK'}))
         now[0]=f['arrival_at'];store.tick()
         self.assertNotIn(ships[0]['id'],[s['id'] for s in snapshot(aid)['ships']])
@@ -127,7 +127,7 @@ class SharedUniverse(unittest.TestCase):
             except DataValidationError:return None
         with ThreadPoolExecutor(2) as pool:results=list(pool.map(lambda _:accept(),range(2)))
         self.assertEqual(sum(r is not None for r in results),1)
-        now[0]+=2000;store.tick()
+        now[0]+=70000;store.tick()
         # Two ordinary actions with only enough stock for one cannot double-spend.
         store.run(aid,lambda e:e.state.stocks.update(components=10))
         def spend():
@@ -138,7 +138,7 @@ class SharedUniverse(unittest.TestCase):
         def colony_fixture(e):
             from starz.universe import generate_system,colonization_viability
             e.state.universe['levels']['astrophysics']=1
-            e.state.stocks.update(components=100,refined_alloy=500,volatiles=500,ion_fuel=10000)
+            e.state.stocks.update(components=10000,refined_alloy=50000,volatiles=500,ion_fuel=10000)
             for x in range(e.state.system_x-2,e.state.system_x+3):
                 for y in range(e.state.system_y-2,e.state.system_y+3):
                     for i,planet in enumerate(generate_system(e.state.seed,x,y,e.catalog).planets):
@@ -184,7 +184,7 @@ class SharedUniverse(unittest.TestCase):
         a=store.run(aid,lambda e:e.state.to_dict());self.assertEqual(sum(bool(j['active']) for j in a['universe']['research_domains'].values()),3)
         self.assertEqual(store.run(bid,lambda e:e.state.universe['levels']),{'orbital_engineering':1})
         with self.assertRaises(DataValidationError):store.run(aid,lambda e:e.research('logistics',now=e.state.last_updated),planet_id=bp)
-        now[0]+=2000;store.tick();done=store.run(aid,lambda e:e.state.to_dict());levels=done['universe']['levels'];self.assertEqual(levels['extraction'],1);self.assertEqual(levels['naval_doctrine'],1)
+        now[0]+=70000;store.tick();done=store.run(aid,lambda e:e.state.to_dict());levels=done['universe']['levels'];self.assertEqual(levels['extraction'],1);self.assertEqual(levels['naval_doctrine'],1)
         store.tick();self.assertEqual(store.run(aid,lambda e:e.state.universe['levels']),levels)
 
     def test_legacy_relational_research_is_promoted_without_losing_paid_work(self):

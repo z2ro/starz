@@ -46,11 +46,28 @@ Descrever estoques, produção e logística atuais e separar a proposta Economy 
 
 Energia gerada recebe `1 + energy`; demanda divide por `1 + energy_efficiency`. Demanda de trabalhadores divide por `1 + workforce`; tripulações comprometidas reduzem população disponível. Cobertura combina oferta/demanda de energia e trabalhadores. Indústria é capacidade/requisito: não é um multiplicador universal de velocidade.
 
-`building_quote` usa nível atual mais obras pendentes; custo cresce por 1,6 e duração por 1,4, com `build_speed`. Há limite de segurança de 50 níveis. Armazenamento por recurso usa teto `100000 × 1.7^(4 × storage_bonus)`, não um medidor fictício de capacidade fixa.
+`building_quote` usa nível atual mais obras pendentes; custo cresce por 1,6 e duração por 1,4, com `build_speed`. Há limite de segurança de 50 níveis. Armazenamento: ver "Limites de estoque" abaixo.
 
 População tem recrutamento pago e limite influenciado por `civil_district` e `population`; não pressupor crescimento demográfico automático. Reparo em estaleiro distribui **orçamento compartilhado** de `2 HP/s × níveis locais de orbital_shipyard × cobertura` entre naves locais danificadas, em ordem de ID; não é essa taxa para cada nave.
 
 `TRANSPORT` leva estoques reais a planeta colonizado. Mercado reserva a oferta e a contraparte; entregas recebem fator 0,9 e prazo logístico próprio. Esse courier não equivale a uma frota física interceptável. Não existe cobrança contínua geral de manutenção naval; combustível, tripulação, perdas e reparo já têm efeitos reais.
+
+### Limites de estoque
+
+`IMPLEMENTED` (16/11/2026, [storage.py](../../starz/storage.py)): cada planeta tem um teto por recurso, por grupo.
+
+| Grupo | Recursos | Teto sem armazém |
+|---|---|---|
+| Matéria bruta | `raw_ore`, `volatiles` | 140.000 |
+| Processados | `refined_alloy`, `components` | 87.500 |
+| Combustíveis | `ion_fuel`, `fusion_fuel` | 70.000 |
+
+- `storage_depot` (Armazém planetário) multiplica todos os tetos por 1,6 a cada nível.
+- A tecnologia `storage` multiplica por 1,7 a cada nível, sobre o resultado.
+- A produção local para no teto. Carga entregue por frota, saque ou comércio pode ficar acima; o excedente é mantido e só impede a produção até ser gasto.
+- Um processador com todas as saídas cheias para e não consome insumos, exceto quando outra instalação ativa consome uma de suas saídas.
+- Antes, o teto era 100.000 por recurso e cortava também as entregas.
+- Energia continua sendo capacidade instantânea, sem estoque. Baterias foram avaliadas e descartadas em 16/11/2026: geração e demanda são constantes, então um estoque encheria ou esvaziaria uma vez e não teria função. Reabrir só se surgir consumo ou geração variável no tempo.
 
 ## 7. Considerações de balanceamento
 

@@ -18,6 +18,7 @@ from ..db.store import Store, load, persist, utc, epoch, _planet_summary, valida
 from ..simulation import Engine
 from ..universe import generate_system, colonization_viability
 from ..progression import effect, level, research_quote, building_quote
+from .. import pace
 from ..defenses import defense_quote
 from .combat import resolve_battle, resolve_missiles, local_defenders
 from .intelligence import gather_intelligence, intel_view, known_threat
@@ -93,7 +94,7 @@ class PersistentStore(Store):
         s.planet_id = s.home_planet_id = str(planet.id)
         s.home_system_x, s.home_system_y = chosen
         s.planets = [_planet_summary(planet, star, True)]
-        s.stocks = {'raw_ore': 500, 'volatiles': 300, 'refined_alloy': 400, 'components': 180, 'ion_fuel': 400, 'fusion_fuel': 100}
+        s.stocks = {'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 4000, 'fusion_fuel': 1000}
         s.districts = {'civil_district':2, 'solar_field':5, 'ore_extractor':1, 'research_lab':1, 'processor':1, 'volatile_well':1, 'fuel_refinery':1, 'orbital_shipyard':1}
         s.system_knowledge = {f'{chosen[0]}:{chosen[1]}':now}
         s.universe = {'levels': {'orbital_engineering':1}, 'reports': [], 'mode':'persistent'}
@@ -288,7 +289,7 @@ class PersistentStore(Store):
             require(status['eligible'],status['reason'])
         quotes=[preview_travel(e.catalog,origin,(tx,ty),x,x['propulsion_id'],'NORMAL',intra_system=True) for x in ships]
         speed=1+effect(e.catalog,s,'speed')
-        duration=max(1,ceil(max(q['eta_seconds'] for q in quotes)/speed)) + (120 if mission=='EXPEDITION' else 0)
+        duration=max(1,ceil(max(q['eta_seconds'] for q in quotes)/speed)) + (pace.seconds(120) if mission=='EXPEDITION' else 0)
         fuel=ceil(sum(q['fuel_cost'] for q in quotes)/(1+effect(e.catalog,s,'fuel')+(effect(e.catalog,s,'transport') if mission=='TRANSPORT' else 0)))
         if core_plan:
             duration,fuel=core_plan['leg1']['duration'],core_plan['leg1']['fuel']
@@ -547,7 +548,7 @@ class PersistentStore(Store):
             # Contract courier: explicit 10% resource fee, not a fictional player ship.
             source=session.get(m.Planet,UUID(p['planet_id']));star=session.get(m.StarSystem,source.system_id)
             distance=((star.x-e.state.system_x)**2+(star.y-e.state.system_y)**2)**.5
-            due=e.state.last_updated+max(30,ceil(distance*180))
+            due=e.state.last_updated+pace.seconds(max(30,distance*180))
             deliveries=[[e.state.planet_id,{p['give']:p['give_amount']*.9}],[p['planet_id'],{p['want']:p['want_amount']*.9}]]
             session.add(m.UniverseOrder(universe_id=empire.universe_id,empire_id=empire.id,kind='trade_delivery',payload={'deliveries':deliveries},due_at=utc(due),resolved=False));p['status']='matched'
         row.payload=p;row.resolved=True
@@ -593,6 +594,6 @@ class PersistentStore(Store):
         require(distance<=max(self.catalog.get('defenses',u['type']).missile_range for u in e.state.defenses['units'] if u['type']=='orbital_missile_battery')*(1+effect(self.catalog,e.state,'sensors')),'Destino fora do alcance dos sensores e mísseis.')
         require(1<=count<=50 and e.state.defenses['ammunition'].get('strategic_missile',0)>=count,'Mísseis estratégicos insuficientes (salva de 1 a 50).')
         e.state.defenses['ammunition']['strategic_missile']-=count
-        arrival=e.state.last_updated+max(30,ceil(distance*45/(1+effect(self.catalog,e.state,'speed'))))
+        arrival=e.state.last_updated+pace.seconds(max(30,distance*45/(1+effect(self.catalog,e.state,'speed'))))
         row=m.UniverseOrder(universe_id=empire.universe_id,empire_id=empire.id,kind='strategic_missile',payload={'target':str(target.id),'origin_planet':e.state.planet_id,'count':count,'target_type':target_type},due_at=utc(arrival),resolved=False)
         session.add(row);session.flush();return {'id':str(row.id),'arrival_at':arrival,'count':count}

@@ -8,9 +8,9 @@
   mass: 10
   crew: 3
   cost:
-    refined_alloy: 16
-    components: 8
-  duration: 30
+    refined_alloy: 560
+    components: 280
+  duration: 1050
   compatible_propulsion:
   - chemical_drive
   - nuclear_drive
@@ -34,9 +34,9 @@
   mass: 24
   crew: 8
   cost:
-    refined_alloy: 36
-    components: 18
-  duration: 60
+    refined_alloy: 1260
+    components: 630
+  duration: 2100
   compatible_propulsion:
   - chemical_drive
   - nuclear_drive
@@ -61,9 +61,9 @@
   mass: 32
   crew: 10
   cost:
-    refined_alloy: 54
-    components: 28
-  duration: 90
+    refined_alloy: 1890
+    components: 980
+  duration: 3150
   compatible_propulsion:
   - chemical_drive
   - nuclear_drive
@@ -92,9 +92,9 @@
   mass: 52
   crew: 16
   cost:
-    refined_alloy: 90
-    components: 48
-  duration: 150
+    refined_alloy: 3150
+    components: 1680
+  duration: 5250
   compatible_propulsion:
   - nuclear_drive
   requires:
@@ -123,9 +123,9 @@
   mass: 65
   crew: 12
   cost:
-    refined_alloy: 110
-    components: 70
-  duration: 180
+    refined_alloy: 3850
+    components: 2450
+  duration: 6300
   compatible_propulsion:
   - nuclear_drive
   requires:
@@ -150,9 +150,9 @@
   mass: 85
   crew: 24
   cost:
-    refined_alloy: 160
-    components: 90
-  duration: 240
+    refined_alloy: 5600
+    components: 3150
+  duration: 8400
   compatible_propulsion:
   - nuclear_drive
   requires:
@@ -164,7 +164,7 @@
   science_bonus: 0
   carrier_capacity: 0
   hull_points: 420
-  weapon_damage: 55
+  weapon_damage: 70
   shield_points: 90
   combat_class: medium
   weapon_modifiers: {}
@@ -178,9 +178,9 @@
   mass: 120
   crew: 32
   cost:
-    refined_alloy: 230
-    components: 130
-  duration: 330
+    refined_alloy: 8050
+    components: 4550
+  duration: 11550
   compatible_propulsion:
   - nuclear_drive
   requires:
@@ -208,9 +208,9 @@
   mass: 190
   crew: 48
   cost:
-    refined_alloy: 360
-    components: 210
-  duration: 480
+    refined_alloy: 12600
+    components: 7350
+  duration: 16800
   compatible_propulsion:
   - nuclear_drive
   requires:
@@ -238,9 +238,9 @@
   mass: 210
   crew: 60
   cost:
-    refined_alloy: 400
-    components: 260
-  duration: 540
+    refined_alloy: 14000
+    components: 9100
+  duration: 18900
   compatible_propulsion:
   - nuclear_drive
   requires:
@@ -251,11 +251,14 @@
   cargo_capacity: 100
   science_bonus: 0
   carrier_capacity: 10
-  hull_points: 700
-  weapon_damage: 35
+  hull_points: 1000
+  weapon_damage: 95
   shield_points: 150
   combat_class: capital
-  weapon_modifiers: {}
+  weapon_modifiers:
+    light: 1.8
+    medium: 1.0
+    capital: 0.5
 - id: dominion_hull
   name: Dominion
   classification: dreadnought
@@ -266,9 +269,9 @@
   mass: 320
   crew: 90
   cost:
-    refined_alloy: 620
-    components: 400
-  duration: 720
+    refined_alloy: 21700
+    components: 14000
+  duration: 25200
   compatible_propulsion:
   - nuclear_drive
   requires:
@@ -279,9 +282,9 @@
   cargo_capacity: 0
   science_bonus: 0
   carrier_capacity: 0
-  hull_points: 1400
-  weapon_damage: 175
-  shield_points: 240
+  hull_points: 2000
+  weapon_damage: 260
+  shield_points: 350
   combat_class: capital
   weapon_modifiers:
     light: 0.6

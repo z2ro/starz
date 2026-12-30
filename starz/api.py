@@ -28,12 +28,14 @@ from pydantic import BaseModel, Field
 from .data import Catalog, DataValidationError
 from .db.store import Store, database_engine
 from .settings import Settings
+from . import pace, devtools
 from .effects import unlocked_content
 from .progression import building_quote, research_quote, effect
 from .universe import generate_system
 
 ROOT = Path(__file__).resolve().parent.parent
 settings_at_import = Settings.from_env()
+pace.configure(settings_at_import.speed)
 catalog = Catalog.load(ROOT / 'game_data', ROOT / 'persistent_data' if settings_at_import.persistent else ROOT / 'campaign_data' if settings_at_import.campaign else None)
 
 
@@ -117,6 +119,10 @@ app.mount("/static", StaticFiles(directory=ROOT / "frontend" / "dist", check_dir
 
 class BuildRequest(BaseModel):
     id: str
+    planet_id: str | None = None
+
+
+class PlanetRequest(BaseModel):
     planet_id: str | None = None
 
 
@@ -238,7 +244,7 @@ def galaxy(
 def state_snapshot(engine):
     system = engine.system()
     capacities = engine.capacities()
-    return {"ship_health": (engine.state.universe or {}).get("ship_health",{}), "defenses": engine.state.defenses if engine.state.universe is not None else None, "science": engine.science() if engine.state.universe is not None else None, "research_domains": (engine.state.universe or {}).get("research_domains"), "economic_districts": [d.model_dump() for d in engine.economic_catalog().items['districts'].values()] if engine.state.universe is not None else None, "building_quotes": {k: building_quote(engine.catalog, engine.state, k) for k in engine.catalog.items['districts'] if engine.state.districts.get(k, 0) < 50} if engine.state.universe is not None else {}, "research_work": research_quote(engine.catalog, engine.state, engine.state.research['active'])['work'] if engine.state.universe is not None and engine.state.research['active'] else None, "persistent": engine.state.universe is not None, "empire_levels": (engine.state.universe or {}).get("levels", {}), "campaign": campaign.snapshot(engine), "observed_at": engine.state.last_updated, "system": system.to_dict(), "active_planet": {"id": engine.state.planet_id, "planet_index": engine.state.planet_index, "home": engine.state.planet_id == engine.state.home_planet_id}, "planets": planet_list(engine), "stocks": {key: round(value, 2) for key, value in engine.state.stocks.items()}, "capacities": capacities, "population": {"total": engine.state.population_total, "available": capacities["available_population"], "capacity": (100 + sum(engine.catalog.get("districts", key).population_capacity * level for key, level in engine.state.districts.items())) * (1 + effect(engine.catalog, engine.state, "population"))}, "districts": dict(engine.state.districts), "construction": list(engine.state.construction), "research": dict(engine.state.research), "ships": [dict(ship) for ship in engine.state.ships], "fleets": [{**fleet, "eta": max(0, round(fleet["arrival_at"] - engine.state.last_updated)) if fleet["status"] == "TRANSIT" else 0} for fleet in engine.state.fleets], "notices": engine.state.notices[:5], "travel_modes": [item.model_dump() for _, item in sorted(catalog.items['travel_modes'].items())], "unlocked_content": sorted(unlocked_content(catalog, engine.state.research['completed']))}
+    return {"ship_health": (engine.state.universe or {}).get("ship_health",{}), "defenses": engine.state.defenses if engine.state.universe is not None else None, "storage": engine.storage_limits() if engine.state.universe is not None else None, "speed": pace.SPEED, "dev_unlock": settings_at_import.dev_unlock, "science": engine.science() if engine.state.universe is not None else None, "research_domains": (engine.state.universe or {}).get("research_domains"), "economic_districts": [d.model_dump() for d in engine.economic_catalog().items['districts'].values()] if engine.state.universe is not None else None, "building_quotes": {k: building_quote(engine.catalog, engine.state, k) for k in engine.catalog.items['districts'] if engine.state.districts.get(k, 0) < 50} if engine.state.universe is not None else {}, "research_work": research_quote(engine.catalog, engine.state, engine.state.research['active'])['work'] if engine.state.universe is not None and engine.state.research['active'] else None, "persistent": engine.state.universe is not None, "empire_levels": (engine.state.universe or {}).get("levels", {}), "campaign": campaign.snapshot(engine), "observed_at": engine.state.last_updated, "system": system.to_dict(), "active_planet": {"id": engine.state.planet_id, "planet_index": engine.state.planet_index, "home": engine.state.planet_id == engine.state.home_planet_id}, "planets": planet_list(engine), "stocks": {key: round(value, 2) for key, value in engine.state.stocks.items()}, "capacities": capacities, "population": {"total": engine.state.population_total, "available": capacities["available_population"], "capacity": (100 + sum(engine.catalog.get("districts", key).population_capacity * level for key, level in engine.state.districts.items())) * (1 + effect(engine.catalog, engine.state, "population"))}, "districts": dict(engine.state.districts), "construction": list(engine.state.construction), "research": dict(engine.state.research), "ships": [dict(ship) for ship in engine.state.ships], "fleets": [{**fleet, "eta": max(0, round(fleet["arrival_at"] - engine.state.last_updated)) if fleet["status"] == "TRANSIT" else 0} for fleet in engine.state.fleets], "notices": engine.state.notices[:5], "travel_modes": [item.model_dump() for _, item in sorted(catalog.items['travel_modes'].items())], "unlocked_content": sorted(unlocked_content(catalog, engine.state.research['completed']))}
 
 
 def planet_list(engine):
@@ -252,6 +258,14 @@ def planet_list(engine):
 @app.post("/api/build")
 def build(request: BuildRequest):
     return action(lambda engine: engine.build(request.id, now=engine.state.last_updated), planet_id=request.planet_id, mutating=True)
+
+
+@app.post("/api/dev/unlock")
+def dev_unlock(request: PlanetRequest | None = None):
+    """Local development only: everything built, researched and stocked for the caller's active planet."""
+    if not settings_at_import.dev_unlock or not getattr(app.state, 'persistent', False):
+        raise HTTPException(status_code=404, detail='Not Found')
+    return action(devtools.unlock, planet_id=request.planet_id if request else None, mutating=True)
 
 
 @app.post("/api/demolish")

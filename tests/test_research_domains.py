@@ -10,7 +10,7 @@ class ResearchDomains(unittest.TestCase):
     def setUpClass(cls):cls.catalog=Catalog.load('game_data','persistent_data')
     def engine(self):
         e=Engine.new(self.catalog,now=1000);e.state.universe={'levels':{'orbital_engineering':1}};e.state.research['completed']=['orbital_engineering'];e.state.research['completed_at']={'orbital_engineering':1000}
-        e.state.stocks.update(refined_alloy=1000000,components=1000000,ion_fuel=1000000,fusion_fuel=1000000);return e
+        e.state.stocks.update(refined_alloy=10**9,components=10**9,ion_fuel=1000000,fusion_fuel=1000000);return e
     def finish(self,e,id):
         e.research(id,now=e.state.last_updated);end=e.state.universe['research_domains'][self.catalog.get('technologies',id).domain]['complete_at'];e.advance(end+0.01)
     def test_parallel_domains_spend_once_and_complete_idempotently(self):
@@ -18,7 +18,7 @@ class ResearchDomains(unittest.TestCase):
         self.assertEqual(sum(bool(j['active']) for j in e.research_jobs()),3)
         spent=e.state.stocks['components'];self.assertLess(spent,before)
         with self.assertRaises(DataValidationError):e.research('computing',now=1000)
-        self.assertEqual(e.state.stocks['components'],spent);e.advance(5000);levels=copy.deepcopy(e.state.universe['levels']);e.advance(5000);self.assertEqual(e.state.universe['levels'],levels)
+        self.assertEqual(e.state.stocks['components'],spent);e.advance(10**6);levels=copy.deepcopy(e.state.universe['levels']);e.advance(10**6);self.assertEqual(e.state.universe['levels'],levels)
         for key in ['energy_engineering','extraction','naval_doctrine']:self.assertEqual(levels[key],1)
     def test_tier_capacity_project_and_building_unlocks(self):
         e=self.engine();self.assertTrue(research_quote(self.catalog,e.state,'industrial_automation')['requirements'])

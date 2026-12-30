@@ -24,6 +24,12 @@ export type State = {
   science?: Record<ResearchDomain,{capacity:number;specialized:number;rate:number}>;
   ship_health?:Record<string,number>;
   defenses?:import('../universe/defenseTypes').DefenseInventory;
+  /** Storage ceiling per resource on the active planet; production stops there, deliveries may exceed it. */
+  storage?:Record<string,number>|null;
+  /** Universe speed multiplier; 1 is the designed pace. */
+  speed?:number;
+  /** True only on a local development server started with STARZ_DEV_UNLOCK=1. */
+  dev_unlock?:boolean;
   research_domains?: Record<ResearchDomain,ResearchJob>;
   research: { active: string | null; complete_at: number | null; completed: string[]; remaining_work: number };
   active_planet?: { id: string | null; planet_index: number; home: boolean };

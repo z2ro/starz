@@ -1,7 +1,7 @@
 # STARZ — Handoff atualizado
 
-Atualizado em **16/11/2026**. Branch: `experiment/persistent-universe`.
-Checkpoint de implementação mais recente: **`17ee6ce`** (paleta única, Defesas, Pesquisa e Produção; ver seção 5). Este documento resume o trabalho acumulado e o ponto de retomada; não substitui contratos, código ou evidências de execução.
+Atualizado em **21/12/2026**. Branch: `experiment/persistent-universe`.
+Checkpoint de implementação mais recente: limites de estoque, balanceamento, voxels e ferramentas de desenvolvimento (ver o fim da seção 5). Este documento resume o trabalho acumulado e o ponto de retomada; não substitui contratos, código ou evidências de execução.
 
 ## 1. Orientação para a próxima sessão
 
@@ -180,7 +180,24 @@ Recomendações da análise ainda não feitas: levar o padrão de painel de deta
 - A conta de teste não tem defesas, pesquisa concluída nem saldo negativo: esses estados foram vistos só por prévia temporária (já removida) ou não foram vistos.
 - Celular, domínios Civil e Militar da Pesquisa, planetas desérticos e congelados.
 
+### Estoque, balanceamento, voxels e desenvolvimento (16/11 a 24/11/2026)
+
+- **Limites de estoque** em [storage.py](../starz/storage.py): teto por grupo e por planeta, ampliado pelo Armazém planetário (`storage_depot`) e pela tecnologia `storage`. A produção para no teto; entregas podem passar dele. Estoque de energia avaliado e descartado pelo responsável.
+- **Ritmo e combate**: ver seções 4.4 e 4.5 de [balance.md](game-design/balance.md). Medidores em `scripts/balance/` (`simulate.py`, `combat.py`). `rescale.py` já foi aplicado; não rodar de novo.
+- **Velocidade do universo**: `STARZ_SPEED` ([pace.py](../starz/pace.py)); 1 é o ritmo projetado.
+- **Instalações em voxels**: 13 modelos animados em [VoxelBuilding](../frontend/src/universe/VoxelBuilding.ts), borda do lote na cor da categoria. As seis defesas continuam nos modelos primitivos de `ColonyBuilding.ts`.
+- **"Liberar tudo"**: `STARZ_DEV_UNLOCK=1` mostra o botão e habilita `POST /api/dev/unlock` ([devtools.py](../starz/devtools.py)). Desligado por padrão, a rota responde 404. Nunca ligar em servidor público.
+
 ## 6. Validação recente e evidências locais
+
+### Sessão de 21/12/2026
+
+O ambiente em nuvem do agente roda PostgreSQL 16, Vitest e Chromium; notas anteriores dizendo o contrário estão superadas. A produção usa PostgreSQL 17.
+
+- Python com banco (`TEST_DATABASE_URL` e `PERSISTENT_TEST_DATABASE_URL`): todos passam. Antes havia 32 falhas causadas pelos custos e prazos novos; o mesmo código com os números antigos passava. Foram ajustados estoques e esperas das preparações, e duas conferências de recuperação da Stargrave agora usam `MODULE_COST`. Os testes de campanha (`CAMPAIGN_TEST_DATABASE_URL`) não rodaram.
+- Vitest: 377 de 378 na suíte; `space_scene` excedeu 5 s na máquina de teste e passou com limite de 30 s. `colony_building` agora cobre as 13 instalações.
+- `npm run build` aprovado. "Liberar tudo", demolir e construir exercitados pela API com banco; botão e cena conferidos no Chromium em 1456×900.
+- Não revisados: celular, planetas desérticos e congelados, animação de cada instalação individualmente.
 
 ### Sessão de 15/11/2026, noite (`ce9f547`, `432ebc8`)
 
@@ -284,13 +301,13 @@ A pasta `referencias/` está **não rastreada** e pertence ao responsável. Não
 
 ## 9. Próximo passo recomendado, sem autorização implícita
 
-1. Rodar os testes de frontend: `economy_command`, `defense_view`, `research_domains`, `research_connections`, `planet_diorama`, `colony_building`, `galaxy_visual`, `development_compact`. Corrigir o que aparecer.
-2. Reconstruir a imagem do app e testar a demolição de ponta a ponta na conta de teste.
-3. Conferir Defesas, Pesquisa e Produção com dados reais (defesa construída, pesquisa em andamento, saldo negativo) e no celular.
-4. Continuar a análise visual, uma tela por vez e com avaliação do responsável: Estaleiro, Frotas, Diplomacia, Colônias, Mercado.
-5. Pendências pequenas: painel de detalhe da Produção ainda no visual antigo; sprites mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação); os dois canhões de defesa têm silhueta parecida.
-6. Na Superfície 2.5D: versões por faixa de nível (confirmar faixas), estágios da colônia, obra em andamento visível no lote, zoom em degraus.
+1. Jogar com `STARZ_SPEED` alto e ajustar o ritmo pela experiência real.
+2. Decidir a força da Stargrave em batalha: custa cerca de 40 Dominion e causa menos dano por salva que dois (`STELLAR_RULES`).
+3. Defesas em voxels, na mesma linguagem das instalações.
+4. Escalar recrutamento e combustível de viagem, que ficaram fora do passe de ritmo.
+5. Continuar a análise visual, uma tela por vez: Estaleiro, Frotas, Diplomacia, Colônias, Mercado.
+6. Pendências pequenas: painel de detalhe da Produção no visual antigo; arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
 
-Decisões ainda sem resposta explícita do responsável: edifícios em geometria 3D; estaleiro como terminal em solo; visual vulcânico; defesas num ponto diferente do planeta (hoje usam o mesmo terreno da colônia).
+Decisões ainda sem resposta explícita do responsável: estaleiro como terminal em solo; visual vulcânico; defesas num ponto diferente do planeta (hoje usam o mesmo terreno da colônia); aparência por faixa de nível.
 
-Os commits `ce9f547`, `432ebc8`, `be8f979`, `2c80688`, `17ee6ce` e esta atualização do handoff são locais: **não houve push** (sem rede para o GitHub neste ambiente). O responsável publica com `git push origin experiment/persistent-universe`.
+Publicado até `4a1f9e0`. Os commits seguintes são locais até o responsável rodar `git push origin experiment/persistent-universe`.
