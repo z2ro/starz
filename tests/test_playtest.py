@@ -1,6 +1,12 @@
 """The parts of the playtest bot that decide its record: what it needs, what it waits for, what does not add up."""
+import os
 import random
+import shutil
+import signal
+import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -61,6 +67,110 @@ class PlaytestTest(unittest.TestCase):
         # Appears and vanishes.
         self.assertEqual(unexplained(reading(0, 100), reading(10, 170), {}, {})[0], {'ore': 50})
         self.assertEqual(unexplained(reading(0, 100), reading(10, 40), {}, {})[0], {'ore': -50})
+
+
+# Keeps each container, network and image as a file with its labels, and answers what run.sh asks about them.
+FAKE_DOCKER = r"""#!/bin/sh
+cd "$FAKE_STATE"
+command=$1; shift
+case $command in network|image) kind=$command; command=$1; shift;; build) kind=image;; *) kind=container;; esac
+labels='' name='' filter='' last=''
+for word; do
+    case $last in --label) labels=$word;; --name|-t) name=$word;; --filter) filter=$word;; esac
+    last=$word
+done
+case $command in
+    run|create|build) echo "$labels" >"$kind.${name:-$last}";;
+    ps|ls) case $filter in
+        label=*) grep -lxF "${filter#label=}" "$kind".*;;
+        name=*) ls | sed "s/^$kind[.]//" | grep "${filter#name=}";;
+        esac | sed "s/^$kind[.]//";;
+    rm) for word; do case $word in -*) ;; *) rm "$kind.$word";; esac; done;;
+    exec) [ "$FAKE_SERVER" = healthy ];;
+    inspect) [ "$FAKE_SERVER" = dead ] && echo false || echo true;;
+    logs) echo "last words of $last";;
+    start) /bin/sleep "$FAKE_MATCH"; exit "$FAKE_EXIT";;
+esac
+"""
+OTHERS = {'container.starz-play1-match', 'container.starz-other-db', 'network.starz-play1-net', 'image.starz-play1-app'}
+
+
+class RunTest(unittest.TestCase):
+    """run.sh with a false docker beside the objects of other runs."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        for name in ('bin', 'state', 'out'):
+            (self.folder / name).mkdir()
+        (self.folder / 'bin/docker').write_text(FAKE_DOCKER)
+        (self.folder / 'bin/docker').chmod(0o755)
+        (self.folder / 'bin/sleep').write_text('#!/bin/sh\nexec /bin/sleep .1\n')  # The pauses of run.sh, shorter.
+        (self.folder / 'bin/sleep').chmod(0o755)
+        for name in OTHERS:
+            (self.folder / 'state' / name).write_text('starz-playtest=another\n')
+
+    def start(self, prefix='starz-play1', server='healthy', match=0, code=0):
+        env = {**os.environ, 'PATH': f'{self.folder / "bin"}:{os.environ["PATH"]}', 'PREFIX': prefix, 'OUT': str(self.folder / 'out'), 'WAIT': '1',
+               'FAKE_STATE': str(self.folder / 'state'), 'FAKE_SERVER': server, 'FAKE_MATCH': str(match), 'FAKE_EXIT': str(code)}
+        process = subprocess.Popen(['sh', str(ROOT / 'scripts/playtest/run.sh')], env=env, text=True, start_new_session=True,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.addCleanup(self.stop, process)
+        return process
+
+    @staticmethod
+    def stop(process):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.communicate()
+
+    def finish(self, process):
+        """Its output, when it ends in time; what it made is gone and what others made is there."""
+        output = process.communicate(timeout=8)[0]
+        self.assertEqual({p.name for p in (self.folder / 'state').iterdir()}, OTHERS, output)
+        return output
+
+    def test_removes_only_what_the_run_made(self):
+        for prefix in ('starz-play1', 'starz'):
+            with self.subTest(prefix=prefix):
+                process = self.start(prefix)
+                output = self.finish(process)
+                self.assertEqual(process.returncode, 0, output)
+
+    def test_two_runs_with_one_prefix_do_not_touch_each_other(self):
+        first, second = self.start(match=1), self.start(match=1)
+        outputs = [first.communicate(timeout=8)[0], self.finish(second)]
+        self.assertEqual((first.returncode, second.returncode), (0, 0), outputs)
+        self.assertEqual(len(list((self.folder / 'out').glob('*-match-server.log'))), 2)
+
+    def test_stops_when_a_container_died(self):
+        process = self.start(server='dead')
+        output = self.finish(process)
+        self.assertEqual(process.returncode, 1, output)
+        self.assertIn('parou', output)
+        self.assertIn('last words of starz-play1-', output)
+
+    def test_stops_when_a_container_does_not_answer(self):
+        process = self.start(server='silent')
+        output = self.finish(process)
+        self.assertEqual(process.returncode, 1, output)
+        self.assertIn('não respondeu em 1 s', output)
+        self.assertIn('last words of starz-play1-', output)
+
+    def test_keeps_the_exit_code_of_the_bot_and_the_log_of_the_server(self):
+        process = self.start(code=3)
+        output = self.finish(process)
+        self.assertEqual(process.returncode, 3, output)
+        self.assertEqual(len(list((self.folder / 'out').glob('*-match-server.log'))), 1)
+
+    def test_a_signal_to_the_script_alone_ends_it(self):
+        process = self.start(match=30)
+        time.sleep(1.5)
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(process.wait(4), 143)
+        self.assertEqual({p.name for p in (self.folder / 'state').iterdir()}, OTHERS)
 
 
 if __name__ == '__main__':
