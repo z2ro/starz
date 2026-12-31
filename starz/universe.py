@@ -46,6 +46,8 @@ class StarSystem:
     star: Star
     planets: tuple[Planet, ...]
     selected_planet_index: int = 0
+    # The other stars of a system with several, brightest first. None is brighter than ``star``.
+    companions: tuple[Star, ...] = ()
 
     @property
     def planet(self) -> Planet:
@@ -70,6 +72,17 @@ def _choose(items, value: float):
     return ordered[-1]  # Floating-point rounding at the upper endpoint.
 
 
+def star_count(seed: str, x: int, y: int, catalog: Catalog) -> int:
+    """How many stars the system has, without generating it."""
+    value = _unit(seed, x, y, 'star_count')
+    for rules in catalog.items['star_systems'].values():
+        for count, share in sorted(rules.shares.items()):
+            value -= share
+            if value < 0:
+                return count
+    return 1
+
+
 def generate_system(seed: str, x: int, y: int, catalog: Catalog) -> StarSystem:
     def u(key):
         return _unit(seed, x, y, key)
@@ -81,11 +94,29 @@ def generate_system(seed: str, x: int, y: int, catalog: Catalog) -> StarSystem:
     luminosity = stellar.luminosity_offset + mass**3 * sample(stellar.luminosity_scale_range, 'luminosity')
     activity = sample(stellar.activity_range, 'activity')
     star = Star(stellar.stellar_class, mass, luminosity, sample(stellar.age_range, 'age'), activity)
+    companions = []
+    for index in range(1, star_count(seed, x, y, catalog)):
+        other = _choose(catalog.items['stars'].values(), u(f'class:star:{index}'))
+
+        def lesser(limits, key):
+            # A fraction of the draw of the main star, so the companion stays lighter and dimmer.
+            return limits[0] + u(key) * u(f'{key}:star:{index}') * (limits[1] - limits[0])
+        other_mass = lesser(other.mass_range, 'mass')
+        companions.append(Star(
+            other.stellar_class, other_mass,
+            min(luminosity, other.luminosity_offset + other_mass**3 * lesser(other.luminosity_scale_range, 'luminosity')),
+            sample(other.age_range, f'age:star:{index}'), sample(other.activity_range, f'activity:star:{index}'),
+        ))
+    companions.sort(key=lambda item: -item.luminosity)
+    # The planets circle all the stars together, further out in proportion to the light of the companions. At the
+    # orbits of a single star about 35 (two stars) and 60 per cent (three) fewer of them would be VIABLE.
+    total_luminosity = sum((item.luminosity for item in companions), luminosity)
+    highest_activity = max([activity, *(item.activity for item in companions)])
     planets = []
     for index in range(2 + int(u('planet_count') * 2)):
         suffix = '' if index == 0 else f':{index}'
         archetype = _choose([p for p in catalog.items['planets'].values() if stellar.id in p.star_archetypes], u(f'planet_class{suffix}'))
-        orbital_distance = sample(archetype.orbital_distance_range, f'orbit{suffix}')
+        orbital_distance = sample(archetype.orbital_distance_range, f'orbit{suffix}') * (total_luminosity / luminosity)
         atmospheres = sorted(archetype.atmosphere_profiles)
         planets.append(Planet(
             id=f'planet-{x}-{y}-{index}',
@@ -94,16 +125,16 @@ def generate_system(seed: str, x: int, y: int, catalog: Catalog) -> StarSystem:
             radius=sample(archetype.radius_range, f'radius{suffix}'),
             gravity=sample(archetype.gravity_range, f'gravity{suffix}'),
             orbital_distance=orbital_distance,
-            temperature=archetype.temperature_base + archetype.temperature_scale * luminosity / orbital_distance,
+            temperature=archetype.temperature_base + archetype.temperature_scale * total_luminosity / orbital_distance,
             atmosphere=atmospheres[int(u(f'atmosphere{suffix}') * len(atmospheres))],
-            radiation=activity * sample(archetype.radiation_range, f'shield{suffix}'),
+            radiation=highest_activity * sample(archetype.radiation_range, f'shield{suffix}'),
             magnetic_field=sample(archetype.magnetic_field_range, f'magnetic{suffix}'),
             water=sample(archetype.water_range, f'water{suffix}'),
             geological_activity=sample(archetype.geological_activity_range, f'geo{suffix}'),
             mineral_profile={key: sample(limits, f'mineral:{key}{suffix}') for key, limits in sorted(archetype.mineral_profile.items())},
             usable_surface=sample(archetype.usable_surface_range, f'surface{suffix}'),
         ))
-    return StarSystem(f"system-{x}-{y}", f"Asterion {x:+d}:{y:+d}", x, y, star, tuple(planets))
+    return StarSystem(f"system-{x}-{y}", f"Asterion {x:+d}:{y:+d}", x, y, star, tuple(planets), companions=tuple(companions))
 
 
 def colonization_viability(planet: Planet, rules) -> str:
