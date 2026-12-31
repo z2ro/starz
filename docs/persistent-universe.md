@@ -191,7 +191,7 @@ escolha de correção para a escala local, não arquitetura de MMO de alta conco
 
 Um heartbeat a cada 2 segundos resolve as ordens vencidas de todo o universo mesmo sem
 navegador aberto. Indústria e pesquisa avançam no império que faz a requisição, no
-alvo de um bombardeio pedido, no outro lado de um ato diplomático que muda algo e nos que
+alvo de um bombardeio pedido ou cancelado, no outro lado de um ato diplomático que muda algo e nos que
 uma ordem vencida toca ou que têm transporte, ataque, espionagem, reconhecimento, míssil ou
 Stargrave a caminho de um império extinto, até o instante da ordem ou da extinção. Para os outros, o heartbeat avança um império por vez, o
 mais atrasado.

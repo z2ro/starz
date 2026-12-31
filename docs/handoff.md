@@ -134,7 +134,7 @@ Ainda **não** implementado da proposta aprovada: versões artísticas por faixa
 
 Mecânica nova, pedida e parametrizada pelo responsável: **um nível por vez, imediata, sem reembolso**, com confirmação na tela. `Engine.demolish` e `POST /api/demolish`; contrato em [economy.md](game-design/economy.md).
 
-Recusas no servidor (travas escolhidas na implementação, comunicadas ao responsável): instalação não construída; obra em andamento nela; último nível do Distrito civil; equipes de construção ou vagas de estaleiro fornecidas por ela em uso; habitação restante menor que a população. Energia e trabalhadores não bloqueiam. `orbital_battery` é recusada no modo persistente. Não há migration: o nível zero já era aceito pelo schema.
+Recusas no servidor (travas escolhidas na implementação, comunicadas ao responsável): instalação não construída; obra em andamento nela; último nível do Distrito civil ou do Poço de voláteis; equipes de construção ou vagas de estaleiro fornecidas por ela em uso; habitação restante menor que a população. Energia e trabalhadores não bloqueiam. `orbital_battery` é recusada no modo persistente. Não há migration: o nível zero já era aceito pelo schema.
 
 ### Tela de loading (`ce9f547`)
 
