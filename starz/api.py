@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from .persistent.security import current_empire, COOKIE, token_hash
 from .persistent.lifecycle import record_access
-from .persistent.service import PersistentStore
+from .persistent.service import PersistentStore, can_colonize, colonization_status
 from .persistent.routes import router as persistent_router
 from .db.models import PlayerSession, PlayerAccount
 import asyncio
@@ -159,7 +159,7 @@ def galaxy_snapshot(engine, center: tuple[int, int], radius: int):
     valid_centers = {home, *((fleet['x'], fleet['y']) for fleet in engine.state.fleets if fleet['status'] == 'ARRIVED')}
     if center not in valid_centers:
         raise DataValidationError('centro do mapa deve ser o homeworld ou uma frota em sistema')
-    systems = []
+    systems, ready = [], can_colonize(engine)
     for x in range(center[0] - radius, center[0] + radius + 1):
         for y in range(center[1] - radius, center[1] + radius + 1):
             level = engine.knowledge_level(x, y)
@@ -169,7 +169,7 @@ def galaxy_snapshot(engine, center: tuple[int, int], radius: int):
                 planets = []
                 owned = {(item['x'], item['y'], item['planet_index']): item for item in engine.state.planets}
                 for index, planet in enumerate(system.planets):
-                    status = engine.colonization_status(x, y, index)
+                    status = colonization_status(engine, x, y, index, ready)
                     owner = 'OWNED' if (x, y, index) in owned else ('OCCUPIED' if engine.planet_key(x, y, index) in engine.state.occupied_planets else 'UNCLAIMED')
                     planets.append({
                         'planet_index': index, 'name': planet.name, 'gravity': planet.gravity,

@@ -28,6 +28,8 @@ from ..travel import preview_travel
 
 # What the courier of a contract hands over; the rest is its fee.
 COURIER_SHARE = .9
+# Roles of the hulls that may found a colony.
+COLONIZERS = {'exploration', 'logistics'}
 
 
 def require(condition, message):
@@ -51,6 +53,39 @@ def power(engine, ships, defensive=False):
     if defensive:
         result += s.districts.get('orbital_battery', 0) * 12 * (1 + effect(c, s, 'defense') + effect(c, s, 'shields'))
     return result
+
+
+def can_colonize(engine):
+    """Does a ship that may found a colony stand ready on some planet of the player?"""
+    return any(engine.catalog.get('ships', ship['hull_id']).role in COLONIZERS
+               for planet in engine.state.planets for ship in local_defenders(engine, planet['id'])
+               if locate(engine, ship) == (planet['x'], planet['y']))
+
+
+def colonization_status(engine, x, y, planet_index, ready):
+    """The answer of the engine, with ready ships in place of the arrived fleet that it asks for."""
+    fleets = engine.state.fleets
+    engine.state.fleets = [*fleets, {'status': 'ARRIVED'}]
+    try:
+        status = engine.colonization_status(x, y, planet_index)
+    finally:
+        engine.state.fleets = fleets
+    if status['eligible'] and not ready:
+        return {**status, 'eligible': False, 'reason': 'Nenhuma nave de exploração ou logística pronta em um planeta seu.'}
+    return status
+
+
+def elsewhere(engine, ships):
+    """Why these ships take no order from the selected planet of the same system, and what to do."""
+    s, ids = engine.state, {ship['id'] for ship in ships}
+    hosts = [(planet, ids & {ship['id'] for ship in local_defenders(engine, planet['id'])}) for planet in s.planets
+             if (planet['x'], planet['y']) == (s.system_x, s.system_y)]
+    if ids - {id for _, here in hosts for id in here}:
+        return 'Há naves neste sistema fora dos seus planetas. Mande a frota delas retornar à origem.'
+    names = [generate_system(s.seed, p['x'], p['y'], engine.catalog).planets[p['planet_index']].name for p, here in hosts if here]
+    if len(names) == 1:
+        return f'Estas naves estão em {names[0]}. Selecione esse planeta para dar a ordem.'
+    return f'Estas naves estão em planetas diferentes: {", ".join(names)}. Dê uma ordem em cada planeta.'
 
 
 class PersistentStore:
@@ -285,17 +320,16 @@ class PersistentStore:
         if mission=='EXPEDITION': require(level(s,'expedition_science')>=1,'Requer Ciência de expedições 1.')
         source=next((p for p in s.planets if (p['x'],p['y'])==origin and p['id']==s.planet_id),None)
         if source:
-            require(all(ship['id'] in {v['id'] for v in local_defenders(e,source['id'])} for ship in ships),'Selecione o planeta onde estas naves estão destacadas.')
+            local={ship['id'] for ship in local_defenders(e,source['id'])}
+            if not local.issuperset(ids):raise DataValidationError(elsewhere(e,ships))
         if core_plan:require(source is not None,'Rebocador deve partir da colônia própria selecionada.')
         if mission=='STELLAR_DELIVERY':require(source is not None,'Carregue módulos em colônia própria selecionada.')
         if mission=='COLONIZE':
             require(source is not None,'Colonização deve partir do mundo próprio selecionado.')
-            require(any(r in {'exploration','logistics'} for r in roles),'Colonização exige exploração ou logística.')
+            require(any(r in COLONIZERS for r in roles),'Colonização exige exploração ou logística.')
             require(data.get('planet_index') is not None,'Informe o índice planetário.')
             require(not target,'Colonização usa coordenadas e índice de planeta livre.')
-            # The existing status helper requires one arrived fleet; selected vessels supply it.
-            dummy={'status':'ARRIVED'};s.fleets.append(dummy)
-            status=e.colonization_status(tx,ty,data['planet_index']);s.fleets.pop()
+            status=colonization_status(e,tx,ty,data['planet_index'],ready=True)
             require(status['eligible'],status['reason'])
         quotes=[preview_travel(e.catalog,origin,(tx,ty),x,x['propulsion_id'],'NORMAL',intra_system=True) for x in ships]
         speed=1+effect(e.catalog,s,'speed')
@@ -537,7 +571,8 @@ class PersistentStore:
     def send_home(self,session,universe_id,empire_id,e,fleet,p,duration=None):
         if duration is None:duration=max(1,ceil(e.state.last_updated-fleet['departure_at']))
         p.update(mission='RETURN',target=None,duration=duration)
-        fleet.update(status='TRANSIT',mission='MOVE',destination_x=p['origin'][0],destination_y=p['origin'][1],departure_at=e.state.last_updated,arrival_at=e.state.last_updated+duration,fuel_reserve=max(0,fleet.get('fuel_reserve',0)-p['fuel']))
+        # A fleet that founded a colony still carries its target, and only COLONIZE may have one.
+        fleet.update(status='TRANSIT',mission='MOVE',target_planet_index=None,colonization_population=None,colonization_origin_planet_id=None,destination_x=p['origin'][0],destination_y=p['origin'][1],departure_at=e.state.last_updated,arrival_at=e.state.last_updated+duration,fuel_reserve=max(0,fleet.get('fuel_reserve',0)-p['fuel']))
         e.state.universe.setdefault('fleet_planets',{})[fleet['id']]=None
         session.add(m.UniverseOrder(universe_id=universe_id,empire_id=empire_id,kind='mission',payload=p,due_at=utc(fleet['arrival_at']),resolved=False))
 

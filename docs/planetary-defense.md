@@ -41,7 +41,7 @@ Each recipe needs effective industry 2. Batteries fire one anti-ship missile per
 
 ## Fleet combat
 
-Attacks require war and a real target planet. War is rechecked at arrival. Actual ready local ships and surviving defenses participate, not every ship in the system. Fleet-to-planet assignment is explicit after a move to an owned world; legacy ships at their known creation location defend their origin planet only. Ships in transit do not defend. Returns deliver cargo to the exact origin planet, including multi-planet systems.
+Attacks require war and a real target planet. War is rechecked at arrival. Actual ready local ships and surviving defenses participate, not every ship in the system. Fleet-to-planet assignment is explicit after a move to an owned world; what is left of a colonizing fleet stands on the planet that it founded; legacy ships at their known creation location defend their origin planet only. Ships in transit do not defend. Returns deliver cargo to the exact origin planet, including multi-planet systems.
 
 Combat resolves up to six simultaneous salvos. Every surviving unit selects targets according to its real class modifiers and projected remaining durability. Light/medium/capital profiles distinguish ship classes; point defense favors light ships (2×, 1×, 0.3×), EM cannons favor capitals (0.3×, 1×, 2×), batteries favor medium/capital targets (0.7×, 1.4×, 1.2×), and platforms cover all classes (1×, 1.3×, 1.3×).
 
