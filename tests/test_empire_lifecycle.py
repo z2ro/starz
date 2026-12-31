@@ -604,7 +604,7 @@ class Access(Universe):
         with Session(self.db) as session:
             self.assertEqual(session.scalar(select(func.count()).select_from(m.Empire)), 2)
 
-    def test_the_name_of_an_extinct_empire_is_free_for_another_account(self):
+    def test_the_name_of_an_extinct_empire_can_be_used_again(self):
         self.enter('someone', 'register')
         self.now[0] += 366 * DAY
         self.store.tick()

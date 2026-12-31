@@ -130,7 +130,7 @@ Complementam [T01–T16](combat-technical-contracts.md) e [B01–B18](combat-bal
 | ID | Caso | Invariante esperado |
 |---|---|---|
 | **T17** | Derrota de Stargrave produz destroço selado | Núcleo seguro, sem arma/movimento/energia e vínculo estelar idêntico |
-| **T18** | O proprietário original fica offline durante período prolongado | Não ocorre autodestruição, perda automática da estrela nem duplicação |
+| **T18** | O proprietário original fica offline por menos de 365 dias | Não ocorre autodestruição, perda automática da estrela nem duplicação |
 | **T19** | Vencedor tenta ativar armas após vitória sem reconstrução | Rejeitar operação, sem Stargrave funcional recebida |
 | **T20** | Dois impérios reivindicam mesmo núcleo no mesmo tick | Uma custódia comprometida por vez; contestação sem transferência arbitrária |
 | **T21** | Controle militar é perdido durante claim | Revalidar/pausar/invalidar claim; núcleo preservado |

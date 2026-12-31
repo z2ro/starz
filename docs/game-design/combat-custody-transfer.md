@@ -47,7 +47,7 @@
 A decisão de 30/12/2026 substitui a de 08/11/2026, que separava inatividade de extinção e proibia deduzir a extinção pelo tempo sem login.
 
 - Um império fica **extinto** quando a conta passa 365 dias sem acesso. Antes disso, estar offline ou sem naves **não** remove a custódia nem libera a estrela.
-- Na extinção, o núcleo selado fica onde está, **sem custodiante**. Um novo controlador cumpre o fluxo de claim que já existe: estabilização, presença, prazo e contestação. Não há transferência instantânea.
+- Na extinção, o núcleo selado em órbita fica onde está, **sem custodiante**; um núcleo em reboque volta à órbita onde foi coletado. Um novo controlador cumpre o fluxo de claim que já existe: estabilização, presença, prazo e contestação. Não há transferência instantânea.
 - Uma Stargrave operacional ou em viagem do império extinto vira um destroço selado, para que a estrela não se perca. Um projeto não concluído é cancelado e a estrela dele fica livre. Uma relíquia continua relíquia.
 - A regra completa está em [Proteção, extinção e planeta natal](../persistent-universe.md#proteção-extinção-e-planeta-natal).
 - `OPEN`: uma Stargrave que nunca saiu do sistema onde foi montada não tem órbita planetária. O destroço dela cai na regra de espaço profundo de D11-D e ninguém consegue reivindicá-lo.

@@ -46,7 +46,7 @@ Frotas têm limite operacional derivado de `computing`/`fleet_slots`; propulsão
 
 ## 8. Questões abertas
 
-`OPEN`: como tornar rotas pacíficas competitivas em PvP? Quais proteções e avisos para iniciantes/offline? Quais metas intermediárias comunicam progresso sem roteiro obrigatório? Como recuperar um império após perdas e impedir domínio estelar irreversível? Essas decisões exigem aprovação e simulação.
+`OPEN`: como tornar rotas pacíficas competitivas em PvP? Quais avisos e janelas de reação para jogadores offline? Quais metas intermediárias comunicam progresso sem roteiro obrigatório? Como recuperar um império após perdas e impedir domínio estelar irreversível? Essas decisões exigem aprovação e simulação.
 
 ## 9. Fontes
 
