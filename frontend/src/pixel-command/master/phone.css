@@ -1,0 +1,249 @@
+/* The shell between a tablet and a small laptop: short names, and two rows of stocks where one is too narrow. */
+@media(min-width:701px) and (max-width:1180px) and (min-height:501px){
+ .master-ui .resource-hud .px-resources{grid-template-columns:repeat(7,minmax(0,1fr))}
+ .master-ui .resource-indicator{padding:0 4px;gap:5px}
+ .master-ui .resource-indicator>.px-icon{width:20px;height:20px}
+ .master-ui .resource-indicator span{font-size:12px}
+ .master-ui .resource-indicator strong{font-size:14px}
+ .master-ui :is(.resource-fusion_fuel,.resource-ion_fuel) .resource-full{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .master-ui .resource-indicator .resource-short{display:block}
+}
+@media(min-width:701px) and (max-width:960px) and (min-height:501px){
+ .master-ui .resource-hud{padding:4px 0 2px;row-gap:4px}
+ .master-ui .resource-hud .px-resources{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 0;flex-basis:100%}
+ .master-ui .resource-indicator,.master-ui .resource-energy{height:40px}
+ /* The free cell of the second row; elsewhere it lies unseen over the planet. */
+ .master-ui .resource-hud .hud-details{inset:48px 0 auto auto;width:25%;height:40px;padding:2px 4px;border:0;opacity:1;font-size:11px;line-height:1.2;white-space:normal}
+ /* The second row takes its height from the gaps above the screen, and the news stand on the line of the operations. */
+ .master-ui .px-page{padding-top:0!important}
+ .master-ui .viewport-return{position:absolute;z-index:9;top:0;right:22px}
+ .master-ui .viewport-return>.return-open{min-height:32px;margin:0;padding:2px 10px}
+}
+
+/* Low rows with a touch area of 44 px: the text stays as it is, the area around it answers too. */
+@media(max-width:700px),(max-height:500px){
+ .master-ui .resource-hud .hud-details::before{content:'';position:absolute;inset:-20px 0 0}
+ .master-ui .resource-hud .px-resources{pointer-events:none}
+ .master-ui .viewport-operations{margin:-6px 0 -4px}
+ .master-ui .viewport-operations>button{min-height:44px}
+ .master-ui .action-link{display:inline-flex;align-items:center;min-height:44px}
+ .master-ui .ship-requirements li{align-items:center;padding:0!important}
+ .master-ui .workspace-zoom button{min-width:44px;min-height:44px;white-space:nowrap}
+ .master-ui .workspace-dialog .button,.master-ui .system-workspace .page-item>button{min-height:44px!important}
+ .master-ui .build-review input[type=number]{min-height:44px!important}
+ .master-ui .queue-item-content :is(small,time){overflow-wrap:normal;word-break:normal}
+ .master-ui .queue-item-content time{white-space:nowrap}
+ /* In the last step the notice about the first ship leaves its place to the review; its link stays. */
+ .master-ui .px-mission-planner:has(>.px-mission-confirm:not([hidden]))>.ux-empty{display:block;margin:0 0 4px;padding:0;border:0;background:none}
+ .master-ui .px-mission-planner:has(>.px-mission-confirm:not([hidden]))>.ux-empty>:is(h3,p){display:none}
+ .master-ui .px-mission-planner:has(>.px-mission-confirm:not([hidden]))>.ux-empty>.button{display:flex;align-items:center;justify-content:center;min-height:44px}
+ .master-ui .page-item>[data-content-block]>:is(h2,h3,p){margin-block:0}
+ .master-ui .viewport-panel-tabs .tabs>button{white-space:normal;line-height:1.2}
+ .master-ui .installation-stats dt{font-size:10px;letter-spacing:0;overflow-wrap:normal;word-break:normal}
+ .master-ui .content-pages>nav{padding-top:0!important}
+ .master-ui .galaxy-command[data-level=system]>.galaxy-navigation>label{display:none}
+ .master-ui .system-workspace .orbital-system .spatial-toolbar select{position:absolute;z-index:3;bottom:calc(100% + 12px);right:0;width:calc(100% - 110px);max-width:none;font-size:13px}
+ .master-ui .stellar-command .stellar-primary-nav>.tabs>button{padding:4px 0!important;font-size:12px;letter-spacing:0}
+ .master-ui .stellar-command .stellar-primary-nav>.tabs{flex:1 1 0;width:auto;max-width:none}
+ .pixel-game .toast button{min-width:44px;min-height:44px}
+ .master-ui .colony-count a,.master-ui .master-footer-actions a{min-width:44px}
+ .master-ui .master-footer-actions .strategy-transmission summary{width:44px;min-width:44px;max-width:44px}
+ .master-ui .master-footer-actions .strategy-transmission details[open]{position:fixed;inset:auto 8px 64px;width:auto}
+ .master-ui .strategy-transmission details[open] button{min-height:44px}
+}
+/* The numbers of a cost keep clear of the name: a long one takes the line below. */
+.master-ui .build-review:where(:not(.economy-next)) .ux-costs li{display:flex;flex-wrap:wrap;align-items:center}
+.master-ui .build-review:where(:not(.economy-next)) .ux-costs li>span:not(.ui-icon){flex:1 1 auto}
+.master-ui .build-review:where(:not(.economy-next)) .ux-costs li>strong{margin-left:auto}
+.master-ui .ux-development .build-review .ux-costs li>.ui-icon{margin-right:2px}
+.master-ui .ux-development .build-review .ux-costs li>small{padding-left:24px}
+.master-ui .build-review:where(:not(.economy-next)) .ux-costs li>small{flex-basis:100%;padding-left:20px}
+@media(max-width:700px){
+ .master-ui .ux-inspector .installation-stats:not([aria-label="Situação do planeta"]){grid-template-columns:repeat(3,minmax(min-content,1fr))}
+ .master-ui .build-review .installation-stats{grid-template-columns:repeat(3,minmax(min-content,1fr))}
+}
+@media(max-width:375px){
+ .master-ui .resource-indicator{padding:2px;gap:4px}
+ .master-ui .resource-indicator>.px-icon{width:18px;height:18px}
+ .master-ui .resource-energy>div{gap:6px}
+ .master-ui .resource-indicator .resource-name span{font-size:11px;letter-spacing:-.2px}
+ .master-ui .resource-hud .hud-details{padding:2px 0;font-size:11px}
+ .master-ui .system-workspace select{padding-inline:2px!important;font-size:12px!important}
+ .master-ui .naval-inspector select{font-size:11.5px!important}
+ .master-ui .tabs>button{font-size:12px!important;letter-spacing:0;padding-inline:2px!important}
+ .master-ui .system-workspace .page-item>button{padding-inline:4px;font-size:13px}
+ .master-ui .workspace-dialog .build-review .ux-benefits li{padding:4px 10px}
+ .master-ui .command-board .colony-inspector.colony-inspector{gap:4px;padding:4px 8px!important}
+ .master-ui .command-board .colony-inspector>.fleet-actions{margin:0;padding:0}
+ .master-ui .galaxy-spatial-detail.galaxy-spatial-detail{padding:4px 8px;gap:2px 8px}
+ .master-ui .workspace-dialog>header h2{font-size:12px;letter-spacing:0}
+ .master-ui .workspace-dialog .build-review.build-review>button{min-height:44px;margin:0}
+ .master-ui .colony-inspector>.px-building-heading>div{display:flex;flex:1;align-items:center;justify-content:space-between;gap:4px}
+ .master-ui .command-board .colony-inspector>.fleet-actions>.button,.master-ui .command-board .colony-inspector>.fleet-actions>button{padding:4px 2px;font-size:12px;letter-spacing:0}
+}
+
+/* A low phone, upright or on its side: the pager and the action share the last row, and headings that repeat the tab give their place to the pages. */
+@media(max-width:700px) and (max-height:760px),(max-height:500px){
+ .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm))):not([hidden]):has(>.content-pages){display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-rows:auto;grid-template-rows:none;align-content:stretch;gap:4px 8px}
+ .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm)))>*{grid-column:1/-1}
+ .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm)))>.content-pages:not(.inactive-pages){display:contents!important}
+ .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm)))>.content-pages>.page-items{grid-column:1/-1;grid-row:5;min-height:0}
+ .master-ui .system-workspace :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm)))>.content-pages>nav{grid-column:1;grid-row:6;padding:0;border:0}
+ .master-ui .mission-step>button,.master-ui .galaxy-spatial-detail>.travel-planner,.master-ui .stellar-detail>.stellar-confirm{grid-column:2;grid-row:6;margin:0;padding:0;border:0}
+ .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm))):has(>.content-pages:not(.inactive-pages)>nav[hidden])>:is(button,.travel-planner,.stellar-confirm){grid-column:1/-1}
+ .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm))):has(>.content-pages){grid-template-rows:repeat(4,auto) minmax(0,1fr) auto}
+ .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm)))>.content-pages>nav small{display:none}
+ .master-ui .galaxy-spatial-detail>.travel-planner>:is(p,small){display:none}
+ .master-ui .galaxy-spatial-detail>.travel-planner>.planet-order-buttons{display:flex;gap:4px;margin:0}
+ .master-ui .galaxy-spatial-detail .travel-planner>.planet-order-buttons>*{flex:1 1 auto;min-width:min-content;overflow-wrap:normal;word-break:normal;letter-spacing:0;font-size:12px!important;min-height:44px;margin:0}
+ .master-ui .galaxy-spatial-detail>.selected-planet-heading{display:flex;align-items:center;gap:8px;min-height:0;margin:0;padding:0;border:0}
+ .master-ui .galaxy-spatial-detail>.selected-planet-heading>:is(canvas,img,.planet-thumb){display:none}
+ .master-ui .galaxy-spatial-detail>.selected-planet-heading>h3{margin:0;font-size:14px}
+ .master-ui .galaxy-spatial-detail>header{padding-bottom:2px;margin:0}
+ .master-ui .system-workspace .galaxy-spatial-detail>.travel-planner :is(.button,.pixel-button){padding:4px;font-size:13px;line-height:1.2;text-align:center}
+ .master-ui .relations-layout .ship-card>strong{white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:14px}
+ .master-ui .px-mission-planner .ux-empty{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;margin:0;padding:6px 8px}
+ .master-ui .px-mission-planner .ux-empty h3{margin:0;font-size:13px}
+ .master-ui .px-mission-planner .ux-empty p{display:none}
+ .master-ui .px-mission-planner .ux-empty .button{display:flex;align-items:center;min-height:44px;font-size:12px}
+ .master-ui .px-view[data-panel=detail] .workspace-dialog .planetary-status{display:flex}
+ .master-ui .workspace-dialog{height:calc(100dvh - 8px)}
+ .master-ui .workspace-dialog .build-review.build-review{gap:6px}
+ .master-ui .workspace-dialog .build-review .ux-costs li{gap:0 6px;padding:2px 8px}
+ .master-ui .research-directorate>header{display:none}
+ .master-ui .research-directorate .ux-inspector .px-building-heading.px-building-heading{margin:0;padding:0;border:0}
+ .master-ui .research-directorate .ux-inspector .px-building-heading :is(.installation-art,.eyebrow){display:none}
+ .master-ui .research-directorate .ux-inspector .px-building-heading.px-building-heading h2{margin:0;font-size:13px!important;letter-spacing:0}
+ .master-ui .research-directorate .research-inspector.ux-inspector{padding:6px 10px!important;gap:4px}
+}
+
+/* A low upright phone: the operations stand beside the sectors, and their line goes to the screen. */
+@media(max-width:559px) and (max-height:760px),(max-width:700px) and (min-height:501px) and (max-height:760px){
+ .master-ui .px-nav-toggle{width:46%}
+ .master-ui .viewport-operations{position:absolute;top:-48px;right:0;width:52%;height:44px;margin:0}
+ .master-ui .viewport-operations>span{flex:1;min-width:0}
+}
+/* The news take no row of their own: their button shares the one of the sectors, on a low phone also with the operations. */
+@media(max-width:700px),(max-height:500px){
+ .master-ui .viewport-return{position:absolute;top:-48px;right:0;width:52%;height:44px}
+ .master-ui .viewport-return>.return-open{width:100%;height:44px;min-height:44px;margin:0;padding:2px 4px;font-size:12px;line-height:1.2;letter-spacing:0}
+ .master-ui .px-layout:has(.return-open) .px-nav-toggle{width:46%}
+}
+@media(max-width:559px) and (max-height:760px),(max-width:700px) and (min-height:501px) and (max-height:760px){
+ .master-ui .px-layout:has(.return-open) .px-nav-toggle{width:38%;padding-inline:4px;gap:4px;font-size:12px}
+ .master-ui .viewport-return{right:calc(26% + 4px);width:34%}
+ .master-ui .viewport-return:has(>.return-open)+.viewport-operations{width:26%}
+ .master-ui .viewport-return:has(>.return-open)+.viewport-operations>span{display:none}
+}
+/* Every line of a card about an empire stands beside the picture. */
+.master-ui .relations-layout .ship-card>small{grid-column:2}
+
+/* A phone on its side: a rail with the sectors at the left, one band for planet, operations and stocks, and one area of the screen at a time as on an upright phone. */
+@media(min-width:560px) and (max-height:500px){
+ .pixel-game .master-ui.game-shell{--band:84px;display:grid;grid-template-columns:72px minmax(0,1fr);grid-template-rows:var(--band) minmax(0,1fr);gap:0 8px;padding:4px 8px 4px 4px}
+ .master-ui .sidebar-navigation{grid-column:1;grid-row:1;padding:0}
+ .master-ui .px-nav-toggle{flex-direction:column;justify-content:center;gap:4px;height:calc(var(--band) - 6px);padding:2px;font-size:12px;line-height:1.15;text-align:center}
+ .master-ui .px-mobile-dock{grid-column:1;grid-row:2;flex-direction:column;width:auto;height:auto;min-height:0;margin:0;padding:0;border:1px solid var(--master-line)}
+ .master-ui .px-mobile-dock>a{flex:1;min-height:44px;font-size:11px;padding:2px 0}
+ .master-ui .resource-hud{grid-column:2;grid-row:1;gap:0;padding:0;border-bottom:2px solid var(--master-line)}
+ .master-ui .resource-hud-controls{display:flex;justify-content:space-between;gap:8px;height:44px}
+ .master-ui .master-mobile-brand{display:none}
+ .master-ui .strategy-planet-picker{order:-1;width:30%;min-width:150px;height:44px}
+ .master-ui .strategy-planet-picker>span{display:none}
+ .master-ui .px-header-actions{gap:6px}
+ .master-ui .resource-hud .px-resources{grid-template-columns:repeat(7,minmax(0,1fr));gap:0;height:36px;align-items:center}
+ .master-ui .resource-indicator,.master-ui .resource-energy{grid-column:auto;height:34px;padding:0 4px;gap:4px}
+ .master-ui .resource-indicator>.px-icon,.master-ui .resource-energy>.px-icon{width:18px;height:18px}
+ .master-ui .resource-energy>div{display:block}
+ .master-ui .resource-indicator .resource-name span,.master-ui .resource-indicator .resource-short{font-size:11px}
+ .master-ui .resource-indicator strong,.master-ui .resource-energy strong{font-size:13px;line-height:1.2}
+ .master-ui .resource-indicator .resource-fill{margin-top:1px}
+ /* The whole row of stocks opens their details. */
+ .master-ui .resource-hud .hud-details{inset:auto 0 0;width:100%;max-width:none;height:38px;min-height:0;padding:0;font-size:0;text-align:right}
+ .master-ui .resource-hud .hud-details::before{inset:0 0 -7px}
+ .master-ui .px-page{grid-column:2;grid-row:2;height:auto;padding:4px 0 0!important}
+ .master-ui .viewport-operations{position:absolute;top:calc(-1*var(--band));left:calc(max(30%,150px) + 8px);margin:0;height:44px}
+ .master-ui .viewport-operations>button{min-height:44px}
+ .master-ui .px-layout:has(.return-open) .px-nav-toggle{width:100%}
+ .master-ui .viewport-return{top:calc(-1*var(--band));right:auto;left:calc(max(30%,150px) + 116px);width:112px}
+ .master-ui .viewport-return:has(>.return-open)+.viewport-operations>span{display:none}
+ .master-ui .px-view .workspace-header:not(.hero-header *){display:none}
+ .master-ui .master-overview{grid-template-rows:minmax(0,1fr);padding:0}
+ .master-ui .viewport-panel-tabs .tabs,.master-ui .tabs[role=tablist]{margin:0 0 4px;padding:0;border:0}
+ .master-ui .viewport-panel-tabs>.pixel-tabs{flex:1}
+ .master-ui .workspace-dialog .planetary-status dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;min-height:0}
+ .master-ui .workspace-dialog .planetary-status nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+ /* The texts and the action of a part opened in the full screen lie side by side. */
+ .master-ui .workspace-dialog{height:calc(100dvh - 8px);width:calc(100vw - 16px);padding:4px 10px}
+ .master-ui .workspace-dialog .build-review.build-review{display:block;columns:2;column-gap:16px;margin:0}
+ .master-ui .workspace-dialog .build-review>*{break-inside:avoid;margin-block:0 6px}
+ .master-ui .workspace-dialog .px-help{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1.8fr);gap:4px 12px;padding:4px;margin:0}
+ .master-ui .workspace-dialog .px-help>.ux-guide{grid-column:2;grid-row:1/3;margin:0;padding:4px 8px}
+ .master-ui .galaxy-spatial-detail.galaxy-spatial-detail:has(>.content-pages){grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);padding:4px 8px}
+ .master-ui .galaxy-spatial-detail.galaxy-spatial-detail>header{grid-column:1;border:0}
+ .master-ui .galaxy-spatial-detail.galaxy-spatial-detail>.pixel-tabs{grid-column:2}
+ .master-ui .naval-catalog>.ship-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .master-ui .naval-fleets:not(.relations-layout){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);grid-template-rows:minmax(0,1fr)}
+ .master-ui .naval-fleets:not(.relations-layout)>.fleet-list{flex-direction:column;align-items:stretch;grid-row:1;grid-column:1}
+ .master-ui .naval-fleets:not(.relations-layout)>.fleet-list>.ship-strip{flex:none}
+ .master-ui .naval-fleets:not(.relations-layout)>:is(.fleet-inspector,.ship-stage){grid-row:1;grid-column:2}
+ .px-page-fleets .px-view[data-panel=detail] .ship-stage{grid-column:1/-1!important}
+ .master-ui .px-mission-planner{display:grid!important;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr) auto;gap:4px 12px;padding:4px 8px}
+ .master-ui .px-mission-planner>p{grid-column:2;grid-row:1;align-self:center;margin:0}
+ .master-ui .px-mission-planner>.ux-empty{grid-column:1/-1;grid-row:2}
+ .master-ui .px-mission-planner>.mission-step{grid-column:1/-1;grid-row:3;padding:4px 8px}
+ /* Map, orbits and tree take the whole area; their buttons lie over a corner of it. */
+ .master-ui .spatial-galaxy,.master-ui .orbital-system{grid-template-rows:minmax(0,1fr) auto}
+ .master-ui :is(.spatial-galaxy,.orbital-system)>.spatial-toolbar{position:absolute;z-index:3;top:4px;left:4px;right:4px;pointer-events:none;padding:0;border:0;background:none}
+ .master-ui .orbital-system>.orbital-system-identity{position:absolute;z-index:2;top:4px;right:4px;left:236px;border:0;background:var(--master-space)}
+ .master-ui :is(.spatial-galaxy,.orbital-system)>.spatial-toolbar>*{pointer-events:auto}
+ .master-ui .system-workspace .orbital-system .spatial-toolbar select{bottom:calc(100% + 16px);right:-4px}
+ .master-ui .research-workspace .map-viewport{position:relative}
+ .master-ui .research-workspace .workspace-zoom{position:absolute;z-index:3;right:4px;bottom:4px}
+ .master-ui .research-workspace .workspace-zoom>small{display:none}
+ .master-ui .economy-board{position:relative}
+ .master-ui .economy-board[data-area=flow]>.economy-command-header{position:absolute;z-index:1;top:0;right:0;margin:0;padding:0;border:0;pointer-events:none}
+ .master-ui .economy-board[data-area=flow]>.economy-command-header>*{pointer-events:auto}
+ .master-ui .economy-board[data-area=flow]>.tabs{margin-right:180px}
+ .master-ui .mobile-sector-links .strategy-nav-group{display:grid;grid-template-columns:150px repeat(3,minmax(0,1fr));align-items:center;margin:0;padding:0}
+ .master-ui .mobile-sector-links .strategy-nav-group>h2{margin:0}
+ .master-ui .mobile-sector-links .strategy-nav-group>a{margin:0;min-height:44px}
+ .master-ui .defense-command>.defense-overview{display:none}
+}
+@media(min-width:560px) and (max-width:760px) and (max-height:500px){
+ .master-ui .resource-indicator .resource-name{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .master-ui .viewport-operations>span{display:none}
+ .master-ui .mobile-sector-links .strategy-nav-group{grid-template-columns:110px repeat(3,minmax(0,1fr))}
+ .master-ui .mobile-sector-links .strategy-nav-group>h2{font-size:11px!important;letter-spacing:0}
+ .master-ui .mobile-sector-links .strategy-nav-group>a{padding:4px;gap:6px;font-size:13px}
+ .master-ui .workspace-dialog .px-help>.px-panel-title{display:none}
+ .master-ui .galaxy-spatial-detail>header>:not(.system-identity){display:none}
+ .universe-login form>small{display:none}
+ .master-ui .resource-indicator,.master-ui .resource-energy{padding:0 2px;gap:3px}
+ .master-ui .resource-indicator>.px-icon,.master-ui .resource-energy>.px-icon{width:14px;height:14px}
+ .master-ui .resource-indicator strong,.master-ui .resource-energy strong{font-size:12px}
+ .master-ui .px-header-actions button{min-width:44px;padding:6px 8px;font-size:0}
+ .master-ui .px-header-actions button>b{font-size:12px}
+}
+
+/* The account: two columns where the form is higher than a phone on its side. */
+@media(max-width:700px),(max-height:500px){
+ .universe-login :is(input,button){min-height:44px}
+}
+@media(max-width:700px) and (max-height:760px){
+ .universe-login{padding:8px 16px}
+ .universe-login form{padding:8px 16px}
+ .universe-login form>h1{margin:0;font-size:32px}
+ .universe-login form>p:not([role=alert]){margin:4px 0;font-size:13px;line-height:1.4}
+ .universe-login form>h2{margin:6px 0}
+ .universe-login form>button{margin:4px 8px 4px 0}
+}
+@media(max-height:500px){
+ .universe-login{padding:4px 16px}
+ .universe-login form{display:block;columns:2;column-gap:24px;width:min(100%,820px);max-height:100%;padding:12px 20px}
+ .universe-login form>h1{margin:0;font-size:36px}
+ .universe-login form>h2{break-before:column;margin:0 0 4px}
+ .universe-login form>:is(p,small){margin:6px 0;font-size:13px;line-height:1.4}
+ .universe-login form>label{margin:4px 0;break-inside:avoid}
+ .universe-login form>button{margin:4px 8px 0 0}
+}
