@@ -1,4 +1,4 @@
-.defense-workspace{display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,1.2fr);gap:16px}.defense-catalog{min-width:0}.pixel-game .defense-catalog button{display:block;width:100%;min-height:72px;text-align:left;margin:8px 0}.defense-catalog strong,.defense-catalog small{display:block}.defense-catalog .px-icon{float:left;width:32px;height:32px;margin-right:12px}.defense-stat{display:inline-block;border:1px solid #405766;padding:6px;margin:6px}.defense-section{border-top:2px solid #405766;padding:16px 0;margin-top:16px}.defense-row{padding:12px 0;border-bottom:1px solid #304554;display:flex;gap:12px;flex-wrap:wrap;align-items:center}.defense-row .progress{width:100%}.defense-battle{border:1px solid #405766;margin:8px 0;padding:12px;background:#142735;font:14px/1.6 system-ui;overflow-wrap:anywhere}.defense-command label{display:block;margin:12px 0}.defense-command label input,.defense-command label select{display:block;max-width:100%;width:100%;margin-top:6px}.defense-command .ux-inspector{min-width:0}.defense-command .ux-costs{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:700px){.defense-workspace{display:block}.defense-catalog>section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.defense-catalog h2{grid-column:1/-1}.pixel-game .defense-catalog button{min-width:0;max-width:100%;margin:0;padding:10px}.defense-catalog .px-icon{float:none;display:block;width:24px;height:24px;margin:0 0 8px}.defense-row{display:block}.defense-row>span{display:block;margin:8px 0}}
+.defense-workspace{display:grid;grid-template-columns:minmax(240px,.8fr) minmax(0,1.2fr);gap:16px}.defense-catalog{min-width:0}.pixel-game .defense-catalog button{display:block;width:100%;min-height:72px;text-align:left;margin:8px 0}.defense-catalog strong,.defense-catalog small{display:block}.defense-catalog .px-icon{float:left;width:32px;height:32px;margin-right:12px}.defense-stat{display:inline-block;border:1px solid #405766;padding:6px;margin:6px}.defense-section{border-top:2px solid #405766;padding:16px 0;margin-top:16px}.defense-row{padding:12px 0;border-bottom:1px solid #304554;display:flex;gap:12px;flex-wrap:wrap;align-items:center}.defense-row .progress{width:100%}.defense-battle{border:1px solid #405766;margin:8px 0;padding:12px;background:#142735;font:14px/1.6 system-ui;overflow-wrap:anywhere}.defense-command label{display:block;margin:12px 0}.defense-command label input,.defense-command label select{display:block;max-width:100%;width:100%;margin-top:6px}.defense-command .ux-inspector{min-width:0}.defense-command .ux-costs{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:700px),(max-height:500px){.defense-workspace{display:block}.defense-catalog>section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.defense-catalog h2{grid-column:1/-1}.pixel-game .defense-catalog button{min-width:0;max-width:100%;margin:0;padding:10px}.defense-catalog .px-icon{float:none;display:block;width:24px;height:24px;margin:0 0 8px}.defense-row{display:block}.defense-row>span{display:block;margin:8px 0}}
 
 /* The scene takes the height that the two rows of the catalogue leave, so that all structures and ammunition stay in view. */
 .pixel-game .defense-command .defense-workspace>.defense-tiles{height:100%;min-height:0;gap:8px}
@@ -13,10 +13,12 @@
 .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-art{height:50px}
 .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-art .defense-sprite{width:48px;height:48px}
 .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-label>em{top:32px}
-@media(max-width:700px){
+@media(max-width:700px),(max-height:500px){
  .pixel-game .defense-command .defense-workspace>.defense-tiles h3{display:none}
  .pixel-game .defense-command .defense-workspace>.defense-tiles{gap:4px}
- .pixel-game .defense-command .defense-workspace .planet-diorama>.planet-diorama-controls{padding:2px}
+ /* The name and the text about an empty scene stand under each other, both beside the button. */
+ .pixel-game .defense-command .defense-workspace .planet-diorama>.planet-diorama-controls{flex-direction:column;gap:2px;padding:2px}
+ .pixel-game .defense-command .defense-workspace .planet-diorama>.planet-diorama-controls strong{max-width:calc(100% - 145px)}
  .pixel-game .defense-command .defense-workspace .planet-diorama>.planet-diorama-controls strong{padding:1px 6px}
  .pixel-game .defense-command .defense-workspace .installation-strip{gap:4px;padding:2px}
  .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-art{height:42px}
@@ -28,7 +30,7 @@
  .pixel-game .universe-command.defense-command .tabs>button{white-space:normal;line-height:1.15;font-size:12px}
 }
 /* A phone with its browser bars has no room for the scene and the catalogue together: each has its own tab. */
-@media(max-width:700px) and (max-height:800px){
+@media(max-width:700px) and (max-height:800px),(max-height:500px){
  .pixel-game .defense-command [data-mobile-panel=scene] .defense-tiles>div,.pixel-game .defense-command [data-mobile-panel=models] .defense-tiles>.planet-diorama{display:none}
  .pixel-game .defense-command>.defense-overview{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:4px;padding:0}
  .pixel-game .defense-command>.defense-overview b{display:block}
@@ -37,32 +39,23 @@
  .pixel-game .defense-command .defense-workspace>.defense-tiles{padding:0;border:0}
 }
 /* Wider but low: structures and ammunition share one row, and the scene keeps the other. */
-@media(min-width:701px) and (max-height:800px){
+@media(min-width:701px) and (max-height:800px) and (min-height:501px){
  .pixel-game .defense-command>header>.eyebrow{display:none}
  .pixel-game .defense-command .defense-workspace>.defense-tiles{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,2fr) minmax(0,1fr);gap:8px 4px}
  .pixel-game .defense-command .defense-workspace>.defense-tiles>.planet-diorama{grid-column:1/-1}
  .pixel-game .defense-command .defense-workspace .installation-strip{gap:4px;padding:4px}
  .pixel-game .defense-command .defense-workspace .defense-tiles>div:last-child .installation-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
-@media(min-width:701px) and (max-height:740px),(min-width:701px) and (max-width:1100px) and (max-height:800px){
+@media(min-width:701px) and (max-height:740px) and (min-height:501px),(min-width:701px) and (max-width:1100px) and (max-height:800px) and (min-height:501px){
  .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-label{min-height:0;padding:0;border:0}
  .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-label>b{display:none}
  .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-label>em{top:auto;bottom:0;right:0}
 }
 /* On a low phone, upright or on its side, the detail keeps only the name of the item above its pages, so that the order stays in reach. */
-@media(max-width:700px) and (max-height:800px),(min-width:701px) and (max-height:500px){
+@media(max-width:700px) and (max-height:800px),(max-height:500px){
  .pixel-game .defense-command .defense-workspace>.ux-inspector{padding:6px 10px!important;gap:4px}
  .pixel-game .defense-command .ux-inspector .px-building-heading.px-building-heading{margin:0;padding:0;border:0}
  .pixel-game .defense-command .ux-inspector .px-building-heading :is(.installation-art,.eyebrow){display:none}
  .pixel-game .defense-command .ux-inspector .px-building-heading.px-building-heading h2{margin:0;font-size:13px!important;letter-spacing:0}
  .pixel-game .defense-command .ux-inspector .page-item>button{min-height:36px;padding:2px 4px;font-size:12px;white-space:nowrap}
-}
-/* A phone on its side has room for one of them: the catalogue. */
-@media(min-width:701px) and (max-height:500px){
- .pixel-game .universe-command.defense-command>header,.pixel-game .defense-command .defense-workspace>.defense-tiles>.planet-diorama{display:none}
- .pixel-game .defense-command>.tabs{padding:0;margin:0}
- .pixel-game .defense-command .defense-workspace>.defense-tiles{display:flex;gap:4px}
- .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-art{height:42px}
- .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-art .defense-sprite{width:40px;height:40px}
- .pixel-game .defense-command .defense-workspace>.defense-tiles h3{display:none}
 }

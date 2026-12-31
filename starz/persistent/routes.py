@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 import secrets
 
 from fastapi import APIRouter, Request, Response, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 from typing import Literal
 from sqlalchemy import select, delete, update
@@ -16,9 +18,22 @@ from ..db.store import utc, epoch
 from ..data import DataValidationError
 from ..progression import effect
 from ..economy import recruit_cost
-from .security import COOKIE, SESSION_SECONDS, current_empire, password_hash, verify_password, token_hash
+from .security import COOKIE, SESSION_SECONDS, current_empire, password_hash, verify_password, token_hash, random_code, code_hash, verify_code
+
+
+class AccountRoute(APIRoute):
+    """FastAPI repeats the refused input in its answer. Here that is a password or a code."""
+    def get_route_handler(self):
+        handler=super().get_route_handler()
+        async def discreet(request):
+            try:return await handler(request)
+            except RequestValidationError as exc:
+                raise RequestValidationError([{k:v for k,v in error.items() if k!='input'} for error in exc.errors()]) from None
+        return discreet
+
 
 router=APIRouter()
+accounts=APIRouter(route_class=AccountRoute)
 attempts=defaultdict(deque)
 rate_lock=Lock()
 
@@ -26,6 +41,14 @@ rate_lock=Lock()
 class Credentials(BaseModel):
     username: str = Field(pattern=r'^[a-zA-Z][a-zA-Z0-9_]{2,23}$')
     password: str = Field(min_length=12,max_length=128)
+
+
+class Recovery(Credentials):
+    code: str = Field(min_length=1,max_length=128)
+
+
+class CurrentPassword(BaseModel):
+    password: str = Field(min_length=1,max_length=128)
 
 
 def throttle(request):
@@ -42,7 +65,7 @@ def throttle(request):
 
 
 def account_view(account):
-    return {'username':account.username,'empire_id':str(account.empire_id),'extinction_notice_at':epoch(account.extinction_notice_at)}
+    return {'username':account.username,'empire_id':str(account.empire_id),'extinction_notice_at':epoch(account.extinction_notice_at),'has_recovery_code':account.recovery_code_hash is not None}
 
 
 def issue(session,account,response,request):
@@ -52,20 +75,31 @@ def issue(session,account,response,request):
     return account_view(account)
 
 
-@router.post('/api/auth/register')
+def enter(store,session,account,now,response,request):
+    """Open a session. An account whose empire is extinct founds a new one. The caller holds the universe lock."""
+    extinct_at=session.get(m.Empire,account.empire_id).extinct_at
+    if extinct_at is not None:
+        try:account.empire_id=store.create_player(session,account.username).id
+        except DataValidationError as exc:raise HTTPException(409,str(exc)) from exc
+        account.extinction_notice_at=extinct_at
+    account.last_access_at=max(account.last_access_at,utc(now))
+    return issue(session,account,response,request)
+
+
+@accounts.post('/api/auth/register')
 def register(body:Credentials,request:Request,response:Response):
     store=request.app.state.store;throttle(request)
-    hashed=password_hash(body.password)
+    hashed=password_hash(body.password);code=random_code()
     with Session(store.database) as session,session.begin():
         store.lock(session)
         if session.scalar(select(m.PlayerAccount).where(m.PlayerAccount.username==body.username.lower())):raise HTTPException(409,'Nome indisponível.')
         empire=store.create_player(session,body.username.lower())
-        account=m.PlayerAccount(username=body.username.lower(),password_hash=hashed,empire_id=empire.id,created_at=utc(time()),last_access_at=utc(store.clock()))
+        account=m.PlayerAccount(username=body.username.lower(),password_hash=hashed,empire_id=empire.id,created_at=utc(time()),last_access_at=utc(store.clock()),recovery_code_hash=code_hash(code))
         session.add(account);session.flush()
-        return issue(session,account,response,request)
+        return {**issue(session,account,response,request),'recovery_code':code}
 
 
-@router.post('/api/auth/login')
+@accounts.post('/api/auth/login')
 def login(body:Credentials,request:Request,response:Response):
     store=request.app.state.store;throttle(request)
     with Session(store.database) as session,session.begin():
@@ -75,17 +109,49 @@ def login(body:Credentials,request:Request,response:Response):
         store.lock(session)
         now=store.clock()
         store.settle(session,store.universe(session),now)
-        session.refresh(account)
-        extinct_at=session.get(m.Empire,account.empire_id).extinct_at
-        if extinct_at is not None:
-            try:account.empire_id=store.create_player(session,account.username).id
-            except DataValidationError as exc:raise HTTPException(409,str(exc)) from exc
-            account.extinction_notice_at=extinct_at
-        account.last_access_at=max(account.last_access_at,utc(now))
-        return issue(session,account,response,request)
+        session.refresh(account,with_for_update=True)
+        # A recovery or a reset may have ended this password, and the sessions, while this request waited.
+        if account.password_hash!=encoded:raise HTTPException(401,'Credenciais inválidas.')
+        return enter(store,session,account,now,response,request)
 
 
-@router.post('/api/auth/logout')
+@accounts.post('/api/auth/recover')
+def recover(body:Recovery,request:Request,response:Response):
+    store=request.app.state.store;throttle(request)
+    named=m.PlayerAccount.username==body.username.lower()
+    with Session(store.database) as session:
+        stored=session.scalar(select(m.PlayerAccount.recovery_code_hash).where(named))
+    if not verify_code(body.code,stored):raise HTTPException(401,'Nome ou código de recuperação inválido.')
+    # The slow hash runs without a connection and without a lock, and only for who has the code.
+    hashed=password_hash(body.password);code=random_code()
+    with Session(store.database) as session,session.begin():
+        store.lock(session)
+        now=store.clock()
+        store.settle(session,store.universe(session),now)
+        account=session.scalar(select(m.PlayerAccount).where(named).with_for_update().execution_options(populate_existing=True))
+        # Another request may have used or replaced the code since it was read.
+        if account.recovery_code_hash!=stored:raise HTTPException(401,'Nome ou código de recuperação inválido.')
+        account.password_hash,account.recovery_code_hash=hashed,code_hash(code)
+        session.execute(delete(m.PlayerSession).where(m.PlayerSession.account_id==account.id))
+        return {**enter(store,session,account,now,response,request),'recovery_code':code}
+
+
+@accounts.post('/api/auth/recovery-code')
+def new_recovery_code(body:CurrentPassword,request:Request):
+    store=request.app.state.store;throttle(request)
+    owned=m.PlayerAccount.empire_id==current_empire.get()
+    with Session(store.database) as session:
+        encoded=session.scalar(select(m.PlayerAccount.password_hash).where(owned))
+    if encoded is None or not verify_password(body.password,encoded):raise HTTPException(403,'Senha incorreta.')
+    code=random_code()
+    with Session(store.database) as session,session.begin():
+        # The condition on the password refuses a request that a recovery or a reset has overtaken.
+        changed=session.execute(update(m.PlayerAccount).where(owned,m.PlayerAccount.password_hash==encoded).values(recovery_code_hash=code_hash(code)))
+        if not changed.rowcount:raise HTTPException(403,'Senha incorreta.')
+    return {'recovery_code':code}
+
+
+@accounts.post('/api/auth/logout')
 def logout(request:Request,response:Response):
     store=request.app.state.store
     with Session(store.database) as session,session.begin():
@@ -94,7 +160,7 @@ def logout(request:Request,response:Response):
     return {'logged_out':True}
 
 
-@router.get('/api/auth/me')
+@accounts.get('/api/auth/me')
 def me(request:Request):
     store=request.app.state.store
     with Session(store.database) as session:
@@ -102,12 +168,15 @@ def me(request:Request):
         return account_view(account)
 
 
-@router.post('/api/auth/extinction-notice')
+@accounts.post('/api/auth/extinction-notice')
 def extinction_notice_read(request:Request):
     store=request.app.state.store
     with Session(store.database) as session,session.begin():
         session.execute(update(m.PlayerAccount).where(m.PlayerAccount.empire_id==current_empire.get()).values(extinction_notice_at=None))
     return {'extinction_notice_at':None}
+
+
+router.include_router(accounts)
 
 
 class Mission(BaseModel):
@@ -308,9 +377,10 @@ class StargraveCommand(BaseModel):
     model_config={'extra':'forbid'}
     planet_id:UUID | None=None
     unit_id:UUID
-    action:Literal['move','attack','bombard']
+    action:Literal['move','attack','bombard','cancel']
     target_stellar_id:UUID | None=None
-    target_planet_id:UUID
+    target_planet_id:UUID | None=None
+    order_id:UUID | None=None
     idempotency_key:UUID
     doctrine:Literal['balanced','interception','rupture']='balanced'
     weapon_profile:Literal['standard','anti_shield']='standard'
@@ -321,6 +391,8 @@ class StargraveCommand(BaseModel):
 @router.post('/api/universe/stargrave')
 def stargrave_command(body:StargraveCommand,request:Request):
     from .stargrave import command
+    needed='order_id' if body.action=='cancel' else 'target_planet_id'
+    if getattr(body,needed) is None:raise HTTPException(422,f'Informe {needed}.')
     return perform(request,lambda session,empire,e:command(request.app.state.store,session,empire,e,body.model_dump(mode='json')),body.planet_id)
 
 

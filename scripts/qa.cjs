@@ -22,7 +22,7 @@ function jobsFor(plan){
   skills:{inputs:['.agents','AGENTS.md','docs','scripts/validate_agent_skills.py','tests/visual-qa/skills_test.py'],command:[PY,'-m','unittest','discover','-s','tests/visual-qa','-p','skills_test.py','-v'],format:'unittest'},
   'browser-check':{inputs:['scripts/visual-qa','tests/visual-qa/checks.test.cjs',...CONFIG],command:[NODE,'--test','tests/visual-qa/checks.test.cjs'],format:'tap',resource:'render'},
   build:{inputs:frontInputs,command:[NODE,'--input-type=module','-e',"import {build} from 'vite'; await build({configFile:'vite.config.ts',envDir:false,envPrefix:'STARZ_PUBLIC_QA_',build:{outDir:process.argv[1],emptyOutDir:true}})",'@dist@'],requires:['typecheck'],artifact:'dist'},
-  visual:{inputs:[...frontInputs,...pyInputs,'scripts/visual-qa','scripts/visual-qa.cjs'],command:[NODE,'scripts/visual-qa.cjs'],requires:['build','browser-check','content'],format:'visual',resource:'render',timeout:900000,selection:plan.views,cacheEnv:{STARZ_QA_VIEWS:plan.views.join(','),STARZ_QA_MASTER_FLOW:'1'},artifact:'visual'},
+  visual:{inputs:[...frontInputs,...pyInputs,'scripts/visual-qa','scripts/visual-qa.cjs'],command:[NODE,'scripts/visual-qa.cjs'],requires:['build','browser-check','content'],format:'visual',resource:'render',timeout:1800000,selection:plan.views,cacheEnv:{STARZ_QA_VIEWS:plan.views.join(','),STARZ_QA_MASTER_FLOW:'1',STARZ_QA_PARTS:'3'},artifact:'visual'},
   diff:{inputs:[],command:['git','diff','--check','HEAD'],uncached:true}
  };
  return plan.groups.map(id=>({id,...jobs[id],inputs:[...COMMON,...jobs[id].inputs]}));

@@ -54,7 +54,7 @@ O mesmo resolvedor de seis salvas recebe unidades excepcionais reais. Dano conve
 
 `ATTACK` pode citar unidade estelar numa órbita real, inclusive invasora sobre planeta próprio. Guerra é contra o dono da unidade; não se altera propriedade do planeta. Quando o alvo está fora do planeta de seu dono, não se somam defesas nem estoques de seu mundo natal. Reconhecimento específico da unidade usa observação parcial: não revela o inventário do mundo natal remoto. Dado de sistema desconhecido continua oculto.
 
-Bombardeio reutiliza absorção/dano estratégico, preserva `civil_district`, exige superioridade orbital e guerra no início/fim e cancela se perder capacidade/condições. Preparação experimental: 24/18/12 h. Uma operação ativa por unidade. Fonte continua ausente após derrota; o modelo visual não a recria.
+Bombardeio reutiliza absorção/dano estratégico, preserva `civil_district`, exige superioridade orbital e guerra no início/fim e cancela se perder capacidade/condições. Preparação experimental: 24/18/12 h a 1×; segue `STARZ_SPEED`, o dono pode cancelá-la e a paz a encerra. Uma operação ativa por unidade. Fonte continua ausente após derrota; o modelo visual não a recria.
 
 Coeficientes de ensaio centralizados em `combat_rules.py`: HP estrutural 160.000, módulo 12.000, escudo 40.000; energia máxima 10000, piso 1000, regeneração 1/s, disparo 400 e sustentação de escudo 200 por salva; dano naval 2.500, armadura 2; velocidade gravitacional 1, custo 100 de energia/distância; bombardeio custa 2000 de energia e aplica orçamento estratégico 2.000. A força foi escolhida em 31/12/2026 ([balanceamento 4.9](../game-design/balance.md)).
 
@@ -64,7 +64,7 @@ Evidência: 54 testes CPU direcionados (`.qa/runs/starz3-p4-combat/cpu-final.log
 
 Comando reproduzível, sem rede ou banco: `.venv/bin/python scripts/starz3-balance.py --output .qa/runs/starz3-balance/results.json`. O script chama o resolvedor autoritativo; 327 amostras, incluindo 288 repetições idênticas verificadas por igualdade, três intensidades D08, doutrinas, perfis, escoltas, inversão de lado e presença/ausência de escudos. As amostras não substituem testes transacionais B14/B18 nem representam win rate de jogadores.
 
-Medição com a força anterior da Stargrave (casco 5.000, escudo 2.000, dano 300); com a atual, 48 Leviathan empatam e deixam 146.749 de casco no perfil convencional e 146.199 no antiescudo. No cenário intermediário B15, tecnologias convencionais de armas/armadura/escudos nível 2 em ambos os lados, Stargrave inicialmente íntegra e energizada:
+Medição com a força anterior da Stargrave (casco 5.000, escudo 2.000, dano 300); com a atual, 48 Leviathan empatam e deixam 147.723 de casco no perfil convencional e 146.978 no antiescudo. No cenário intermediário B15, tecnologias convencionais de armas/armadura/escudos nível 2 em ambos os lados, Stargrave inicialmente íntegra e energizada:
 
 | Leviathan | Perfil | Resultado em até seis salvas | Casco Stargrave restante | Naves sobreviventes |
 |---:|---|---|---:|---:|
