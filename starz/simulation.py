@@ -209,6 +209,12 @@ class Engine:
     def planet_key(x: int, y: int, planet_index: int) -> str:
         return f'{x}:{y}:{planet_index}'
 
+    def colonies_ahead(self) -> int:
+        """Colonies that still have to be founded. A fleet that arrived and founded none waits with its order."""
+        own = {(p['x'], p['y'], p['planet_index']) for p in self.state.planets}
+        return sum(f.get('mission') == 'COLONIZE' and (f['status'] == 'TRANSIT' or (f['x'], f['y'], f['target_planet_index']) not in own)
+                   for f in self.state.fleets)
+
     def colonization_status(self, x: int, y: int, planet_index: int) -> dict[str, Any]:
         if self.knowledge_level(x, y) != 'SURVEYED':
             return {'eligible': False, 'reason': 'Requer levantamento do sistema.'}
@@ -220,7 +226,7 @@ class Engine:
             return {'eligible': False, 'reason': 'Planeta inexistente.'}
         key = self.planet_key(x, y, planet_index)
         viability = colonization_viability(system.planets[planet_index], self.colonization_rules)
-        if len(self.state.planets) + sum(f['status'] == 'TRANSIT' and f.get('mission') == 'COLONIZE' for f in self.state.fleets) >= 1 + int(effect(self.catalog, self.state, 'colonies')):
+        if len(self.state.planets) + self.colonies_ahead() >= 1 + int(effect(self.catalog, self.state, 'colonies')):
             return {'eligible': False, 'reason': 'Astrofísica insuficiente: limite de colônias.', 'viability': viability}
         if key in self.state.occupied_planets:
             return {'eligible': False, 'reason': 'Planeta já colonizado.', 'viability': viability}
@@ -247,8 +253,7 @@ class Engine:
         key = self.planet_key(x, y, index)
         if key in self.state.occupied_planets:
             raise DataValidationError('planeta já colonizado')
-        # The launch checked the viability. If the generator changed since then, refusing here would stop the
-        # tick of the whole universe, so the colony is founded.
+        # The launch checked the viability. If the generator changed since then, the colony is founded all the same.
         colony = {
             'id': self.state.free_planets.pop(key, None) or str(uuid5(NAMESPACE_URL, f"starz-colony:{fleet['id']}:{x}:{y}:{index}")), 'x': x, 'y': y, 'planet_index': index,
             'population_total': fleet['colonization_population'],
