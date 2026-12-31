@@ -1,7 +1,7 @@
 # STARZ — Handoff atualizado
 
-Atualizado em **21/12/2026**. Branch: `experiment/persistent-universe`.
-Checkpoint de implementação mais recente: limites de estoque, balanceamento, voxels e ferramentas de desenvolvimento (ver o fim da seção 5). Este documento resume o trabalho acumulado e o ponto de retomada; não substitui contratos, código ou evidências de execução.
+Atualizado em **31/12/2026**. O trabalho está na `main`.
+Checkpoint de implementação mais recente: Diplomacia, Mercado e Relatórios no visual novo (ver o fim da seção 5). Este documento resume o trabalho acumulado e o ponto de retomada; não substitui contratos, código ou evidências de execução.
 
 ## 1. Orientação para a próxima sessão
 
@@ -185,7 +185,7 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 ### Estoque, balanceamento, voxels e desenvolvimento (16/11 a 24/11/2026)
 
 - **Limites de estoque** em [storage.py](../starz/storage.py): teto por grupo e por planeta, ampliado pelo Armazém planetário (`storage_depot`) e pela tecnologia `storage`. A produção para no teto; entregas podem passar dele. Estoque de energia avaliado e descartado pelo responsável.
-- **Ritmo e combate**: ver seções 4.4 e 4.5 de [balance.md](game-design/balance.md). Medidores em `scripts/balance/` (`simulate.py`, `combat.py`). `rescale.py` já foi aplicado; não rodar de novo.
+- **Ritmo e combate**: ver seções 4.4, 4.5 e 4.8 de [balance.md](game-design/balance.md). Medidores em `scripts/balance/` (`simulate.py`, `combat.py`). `rescale.py` já foi aplicado; não rodar de novo.
 - **Velocidade do universo**: `STARZ_SPEED` ([pace.py](../starz/pace.py)); 1 é o ritmo projetado.
 - **Instalações em voxels**: 13 modelos animados em [VoxelBuilding](../frontend/src/universe/VoxelBuilding.ts), borda do lote na cor da categoria.
 - **"Liberar tudo"**: `STARZ_DEV_UNLOCK=1` mostra o botão e habilita `POST /api/dev/unlock` ([devtools.py](../starz/devtools.py)). Desligado por padrão, a rota responde 404. Nunca ligar em servidor público.
@@ -200,6 +200,14 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 - Frotas: um cartão por frota e um para as naves disponíveis. Naves em montagem não contam como disponíveis. Missão e rota da frota ficam junto do botão de retorno.
 - Colônias: figura real só no planeta atual, porque o servidor envia o clima só dele. Os outros mundos usam o ícone de planeta. Com até 1180 px de largura, o painel do planeta atual é a aba Planeta.
 - Produção no celular: abas Cadeia, Detalhe e Capacidade; escolher um item da cadeia abre Detalhe.
+
+### Diplomacia, Mercado e Relatórios (31/12/2026)
+
+- As três telas ficam em [relations/](../frontend/src/universe/relations/) e usam cartões e painel de Frotas (`Board`). `OperationsView` ficou só com o planejador de missões. Os estilos estão no fim de `master-workspaces.css`.
+- `diplomacyOrders` lista as quatro ordens. Desligadas: aceitar sem proposta recebida e guerra contra império sob proteção. Toda declaração de guerra passa por um aviso.
+- O item escolhido é guardado pela chave. Se ele sai da lista, o painel diz isso e não oferece ordem.
+- Depois de uma ordem, os botões esperam o estado novo e pelo menos 700 ms, para um clique duplo enviar uma ordem só.
+- Mercado abre em "Ofertas abertas". O estado não traz o prazo de entrega, então a tela não mostra um número.
 
 ## 6. Validação recente e evidências locais
 
@@ -317,9 +325,7 @@ A pasta `referencias/` está **não rastreada** e pertence ao responsável. Não
 ## 9. Próximo passo recomendado, sem autorização implícita
 
 1. Jogar com `STARZ_SPEED` alto e ajustar o ritmo pela experiência real.
-2. Decidir a força da Stargrave em batalha: custa cerca de 40 Dominion e causa menos dano por salva que dois (`STELLAR_RULES`).
-3. Continuar a análise visual, uma tela por vez: Diplomacia, Mercado.
-4. Pendências pequenas: arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
+2. Pendências pequenas: arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
 
 Decisões respondidas pelo responsável:
 

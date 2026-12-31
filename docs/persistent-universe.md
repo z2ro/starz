@@ -197,8 +197,9 @@ git diff --check
 Os testes SQL usam **schema único e descartável** no novo banco. O smoke HTTP cria
 duas contas novas no servidor isolado, espera relógio real para dois níveis de
 pesquisa e duas naves, despacha e espera chegada, negocia aliança e verifica
-revogação/isolamento de sessão. Pode levar cerca de 7–10 minutos. Não acelera o tempo
-nem injeta recursos. Não rode contra outro ambiente.
+revogação/isolamento de sessão. O script desiste depois de 600 s: na velocidade padrão
+esse tempo não basta, então inicie o servidor isolado com `STARZ_SPEED=600`. Ele não injeta
+recursos. Não rode contra outro ambiente.
 
 ## Limitações deliberadas
 
