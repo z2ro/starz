@@ -168,7 +168,7 @@ Medido de novo em 31/12/2026, com os números novos. Comando: `python scripts/ba
 | defesa de 2,5 Dominion, 80 Wayfarer | 43.750 | 105.000 | 41.720 | 12.062 |
 | defesa de 10 Dominion | sem vitória, sem saque | | 269.640 | 22.586 |
 
-- **Saque:** 20 Wayfarer custam 37.800 e se pagam em um ataque a um planeta cheio e sem defesa. O limite agora é 25% de cada estoque: 43.750 é cerca de 1,8 h da produção de Liga + Componentes do planeta no dia 30. Uma defesa de 2,5 Dominion leva do atacante quase o mesmo valor.
+- **Saque:** 20 Wayfarer custam 37.800 e se pagam em um ataque a um planeta cheio e sem defesa. O limite agora é 25% de cada estoque: 43.750 é cerca de 1,4 h da produção de Liga + Componentes do planeta no dia 30. Uma defesa de 2,5 Dominion leva do atacante quase o mesmo valor.
 
 Mudanças de 31/12/2026, uma de cada vez, com o número de antes só na memória do script (`warfare.py changes`):
 
