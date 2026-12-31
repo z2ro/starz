@@ -23,6 +23,9 @@ class DefenseRules(unittest.TestCase):
         before=e.state.stocks['components'];q=defense_quote(e,'point_defense',3);job=build_defense(e,'point_defense',3);self.assertEqual(e.state.stocks['components'],before-q['cost']['components']);e.advance(job['complete_at']);e.advance(job['complete_at']);self.assertEqual(len(e.state.defenses['units']),3)
         unit=e.state.defenses['units'][0];unit['hp']=20;job=build_defense(e,'point_defense',repair=unit['id']);e.advance(job['complete_at']);self.assertEqual(unit['hp'],100)
         with self.assertRaises(DataValidationError):build_defense(e,'point_defense',0)
+    def test_building_an_orbital_battery_makes_a_defence_not_a_district(self):
+        e=self.engine();levels=dict(e.state.districts);job=e.build('orbital_battery',now=1000);self.assertEqual(e.state.construction,[])
+        e.advance(job['complete_at']);self.assertEqual([u['type'] for u in e.state.defenses['units']],['point_defense']);self.assertEqual({k:v for k,v in e.state.districts.items() if v},{k:v for k,v in levels.items() if v})
     def test_legacy_batteries_migrate_once(self):
         e=self.engine();e.state.districts['orbital_battery']=4;ensure_defenses(self.catalog,e.state);ensure_defenses(self.catalog,e.state);self.assertEqual(len(e.state.defenses['units']),4);self.assertEqual(e.state.districts['orbital_battery'],0)
     def test_class_composition_ammunition_and_survivor_damage(self):

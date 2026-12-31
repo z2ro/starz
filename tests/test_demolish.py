@@ -29,6 +29,11 @@ class DemolishTests(unittest.TestCase):
             self.e.demolish('ore_extractor', now=0)
         self.assertEqual(self.e.state.districts['ore_extractor'], 1)
 
+    def test_orbital_batteries_belong_to_the_defences(self):
+        self.e.state.districts['orbital_battery'] = 2
+        with self.assertRaisesRegex(DataValidationError, 'gerenciadas em Defesas'):
+            self.e.demolish('orbital_battery', now=0)
+
     def test_keeps_capacity_committed_to_work_and_residents(self):
         self.e.state.districts.update(civil_district=2, solar_field=1)
         self.e.state.construction.append({'id': 'solar_field', 'complete_at': 99, 'job_id': 'a', 'started_at': 0})

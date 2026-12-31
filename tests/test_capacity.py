@@ -33,6 +33,13 @@ class CapacityTests(unittest.TestCase):
         self.assertEqual(self.e.capacities()['industrial_capacity'], 6)
         self.assertEqual(self.e.capacities()['construction_slots'], 0)
 
+    def test_each_level_of_a_generator_adds_fifteen_percent_to_all_of_them(self):
+        one = self.catalog.get('districts', 'solar_field').energy_generation
+        for level, factor in ((1, 1), (2, 1.15), (4, 1.15 ** 3)):
+            with self.subTest(level=level):
+                self.e.state.districts = {'solar_field': level}
+                self.assertAlmostEqual(self.e.capacities()['energy_generation'], one * level * factor)
+
     def test_construction_slot_released_and_duration_fixed(self):
         e = self.e
         e.state.districts = {'civil_district': 1, 'solar_field': 1, 'processor': 2}
