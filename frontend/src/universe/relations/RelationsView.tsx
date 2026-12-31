@@ -21,7 +21,8 @@ const areas = {
 export function RelationsView() {
   const { state, catalog, activePlanetId, setFeedback } = useOutletContext<ShellContext>();
   const [params] = useSearchParams(), wanted = params.get('tab') ?? 'diplomacy', tab = (wanted in areas ? wanted : 'diplomacy') as keyof typeof areas;
-  const phone = useMedia('(max-width:700px)'), compact = useMedia('(max-width:700px),(max-height:760px)');
+  // `compact` moves the rules into the pages of the panel; `paged` does the same with the form, whose cards need more height.
+  const compact = useMedia('(max-width:1180px),(max-height:760px)'), paged = useMedia('(max-width:1180px),(max-height:860px)');
   const query = useQuery({ queryKey: ['universe', activePlanetId], queryFn: () => apiRequest<Universe>(`/api/universe${activePlanetId ? '?planet_id=' + activePlanetId : ''}`), refetchInterval: 10000 });
   const orders = useOrders(activePlanetId, setFeedback), universe = query.data, area = areas[tab], now = state.observed_at ?? Date.now() / 1000;
   return <div className="command-board naval-board relations-board">
@@ -30,7 +31,7 @@ export function RelationsView() {
     {universe && query.error && <p className="ux-warning" role="alert">Sem atualização do servidor: {query.error.message}</p>}
     {universe ? <>
       <section className="px-diplomacy" hidden={tab !== 'diplomacy'}><DiplomacyBoard universe={universe} now={now} compact={compact} orders={orders}/></section>
-      <section className="px-market" hidden={tab !== 'market'}><MarketBoard universe={universe} catalog={catalog} state={state} planetId={activePlanetId} phone={phone} compact={compact} orders={orders}/></section>
+      <section className="px-market" hidden={tab !== 'market'}><MarketBoard universe={universe} catalog={catalog} state={state} planetId={activePlanetId} paged={paged} compact={compact} orders={orders}/></section>
       <section className="px-reports" hidden={tab !== 'reports'}><ReportsBoard universe={universe} catalog={catalog} now={now}/></section>
     </> : query.error ? <Vacant role="alert" icon="help" title="Sem resposta do servidor"><p>{query.error.message}</p><button type="button" className="button primary" onClick={() => void query.refetch()}>Tentar novamente</button></Vacant>
       : <Vacant role="status" icon="universe" title="Consultando o universo…"><p>As relações, as ofertas e os relatórios aparecem quando o servidor responder.</p></Vacant>}
