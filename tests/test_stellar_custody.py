@@ -27,8 +27,8 @@ class CustodyRules(unittest.TestCase):
         cls.catalog = Catalog.load('game_data', 'persistent_data')
 
     def setUp(self):
-        self.actor = m.Empire(id=uuid4(), universe_id=uuid4())
-        self.other = m.Empire(id=uuid4(), universe_id=self.actor.universe_id)
+        self.actor = m.Empire(id=uuid4(), universe_id=uuid4(), protection_ended_at=utc(1))
+        self.other = m.Empire(id=uuid4(), universe_id=self.actor.universe_id, protection_ended_at=utc(1))
         self.system = m.StarSystem(id=uuid4(), universe_id=self.actor.universe_id, x=0, y=0)
         self.planet = m.Planet(id=uuid4(), system_id=self.system.id, empire_id=self.actor.id)
         self.source = m.StellarSource(id=uuid4(), universe_id=self.actor.universe_id,
@@ -229,7 +229,7 @@ class CustodyRules(unittest.TestCase):
         for offer_first in (False, True):
             with self.subTest(offer_first=offer_first):
                 self.setUp()
-                recipient = m.Empire(id=uuid4(), universe_id=self.actor.universe_id)
+                recipient = m.Empire(id=uuid4(), universe_id=self.actor.universe_id, protection_ended_at=utc(1))
                 self.rows[m.Empire, recipient.id] = recipient
                 self.row.custodian_empire_id = self.other.id
                 self.store.relation.side_effect = lambda session, a, b: {
@@ -257,7 +257,7 @@ class CustodyRules(unittest.TestCase):
         for invalid in ('peace', 'no_ships', 'unstable', 'wrong_owner', 'working_destination'):
             with self.subTest(invalid=invalid):
                 self.setUp()
-                recipient = m.Empire(id=uuid4(), universe_id=self.actor.universe_id)
+                recipient = m.Empire(id=uuid4(), universe_id=self.actor.universe_id, protection_ended_at=utc(1))
                 self.rows[m.Empire, recipient.id] = recipient
                 self.row.custodian_empire_id = self.other.id
                 offer = self.command('offer', actor=self.other, recipient_id=str(recipient.id))
@@ -288,7 +288,7 @@ class CustodyRules(unittest.TestCase):
         self.assertEqual(self.row.custodian_empire_id, self.actor.id)
 
     def test_t39_third_empire_cannot_accept_cancel_or_claim_another_offer(self):
-        third = m.Empire(id=uuid4(), universe_id=self.actor.universe_id)
+        third = m.Empire(id=uuid4(), universe_id=self.actor.universe_id, protection_ended_at=utc(1))
         self.rows[m.Empire, third.id] = third
         self.row.custodian_empire_id = self.actor.id
         key = uuid4().hex
@@ -942,17 +942,19 @@ class CustodyPersistence(unittest.TestCase):
         from starz.persistent.service import PersistentStore
 
         config = Config('alembic.ini')
-        with self.db.begin() as connection:
-            config.attributes['connection'] = connection
-            command.downgrade(config, 'd06f00000001')
         store = PersistentStore(self.db, self.catalog, clock=lambda: 1000)
         with Session(self.db) as session, session.begin():
             empire = store.create_player(session, 'migration_' + uuid4().hex[:12])
             foreign = m.Universe(id=uuid4(), name='migration_' + uuid4().hex, seed='T63', created_at=utc(1000))
             session.add(foreign); session.flush()
-            order = m.UniverseOrder(id=uuid4(), universe_id=foreign.id, empire_id=empire.id,
+            order = m.UniverseOrder(id=uuid4(), universe_id=empire.universe_id, empire_id=empire.id,
                                     kind='migration_test', payload={'preserve': 42}, resolved=True)
             session.add(order); order_id, foreign_id, empire_id = order.id, foreign.id, empire.id
+        with self.db.begin() as connection:
+            config.attributes['connection'] = connection
+            command.downgrade(config, 'd06f00000001')
+        with Session(self.db) as session, session.begin():
+            session.get(m.UniverseOrder, order_id).universe_id = foreign_id
         with self.assertRaisesRegex(RuntimeError, 'Inconsistent universe_order empire/universe'):
             with self.db.begin() as connection:
                 config.attributes['connection'] = connection

@@ -52,7 +52,7 @@ def load(session: Session, empire: m.Empire, planet_id=None, catalog: Catalog | 
         return session.scalars(select(model).where(model.empire_id == empire.id)).all()
 
     owned = session.execute(select(m.Planet, m.StarSystem).join(m.StarSystem).where(m.Planet.empire_id == empire.id).order_by(m.StarSystem.x, m.StarSystem.y, m.Planet.planet_index)).all()
-    occupied = session.execute(select(m.Planet, m.StarSystem).join(m.StarSystem).where(m.StarSystem.universe_id == empire.universe_id)).all()
+    located = session.execute(select(m.Planet, m.StarSystem).join(m.StarSystem).where(m.StarSystem.universe_id == empire.universe_id)).all()
     research = session.get(m.Research, empire.id)
     completed = sorted(rows(m.CompletedTechnology), key=lambda row: (row.completed_at, row.technology_id))
     jobs = session.scalars(select(m.Construction).where(m.Construction.planet_id == active.id).order_by(m.Construction.started_at, m.Construction.id)).all()
@@ -80,7 +80,8 @@ def load(session: Session, empire: m.Empire, planet_id=None, catalog: Catalog | 
         system_knowledge={f'{row.system_x}:{row.system_y}': epoch(row.surveyed_at) for row in rows(m.SystemKnowledge)},
         planet_id=str(active.id), planet_index=active.planet_index, home_planet_id=str(home.id), home_system_x=home_system.x, home_system_y=home_system.y,
         planets=[_planet_summary(planet, system, planet.id == home.id) for planet, system in owned],
-        occupied_planets=[f'{system.x}:{system.y}:{planet.planet_index}' for planet, system in occupied],
+        occupied_planets=[f'{system.x}:{system.y}:{planet.planet_index}' for planet, system in located if planet.empire_id is not None],
+        free_planets={f'{system.x}:{system.y}:{planet.planet_index}': str(planet.id) for planet, system in located if planet.empire_id is None},
         colonization_claims={f'{x}:{y}:{index}': str(fleet_id) for fleet_id, x, y, index in claims},
         planet_last_updated=epoch(active.last_updated),
         universe=deepcopy(progress.payload),
@@ -136,7 +137,9 @@ def persist(session: Session, empire: m.Empire, planet: m.Planet, state: GameSta
             system = m.StarSystem(universe_id=empire.universe_id, x=colony['x'], y=colony['y'], created_at=utc(colony['created_at']))
             session.add(system)
             session.flush()
-        colony_row = m.Planet(id=UUID(colony['id']), system_id=system.id, planet_index=colony['planet_index'], empire_id=empire.id, population_total=colony['population_total'], created_at=utc(colony['created_at']), last_updated=utc(colony['created_at']))
+        colony_row = session.get(m.Planet, UUID(colony['id'])) or m.Planet(id=UUID(colony['id']), system_id=system.id, planet_index=colony['planet_index'])
+        colony_row.empire_id, colony_row.population_total = empire.id, colony['population_total']
+        colony_row.created_at = colony_row.last_updated = utc(colony['created_at'])
         session.add(colony_row)
         session.flush()
         for district_id, level in colony['districts'].items():

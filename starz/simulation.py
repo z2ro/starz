@@ -41,6 +41,8 @@ class GameState:
     home_system_y: int | None = None
     planets: list[dict[str, Any]] = field(default_factory=list)
     occupied_planets: list[str] = field(default_factory=list)
+    # Planets without an owner that already have a row: the next colony takes the same row.
+    free_planets: dict[str, str] = field(default_factory=dict)
     colonization_claims: dict[str, str] = field(default_factory=dict)
     new_colonies: list[dict[str, Any]] = field(default_factory=list)
     universe: dict[str, Any] = field(default_factory=dict)
@@ -74,7 +76,7 @@ class Engine:
         """Opening state of an empire whose homeworld is planet 0 of the system at ``x``, ``y``."""
         return cls(catalog, GameState(
             seed, x, y, home_system_x=x, home_system_y=y, last_updated=now,
-            stocks={'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 4000, 'fusion_fuel': 1000},
+            stocks={'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 400, 'fusion_fuel': 100},
             districts={'civil_district': 2, 'solar_field': 5, 'ore_extractor': 1, 'research_lab': 1, 'processor': 1, 'volatile_well': 1, 'fuel_refinery': 1, 'orbital_shipyard': 1},
             system_knowledge={f'{x}:{y}': now},
             universe={'levels': {'orbital_engineering': 1}, 'reports': [], 'mode': 'persistent'},
@@ -242,10 +244,10 @@ class Engine:
         key = self.planet_key(x, y, index)
         if key in self.state.occupied_planets:
             raise DataValidationError('planeta já colonizado')
-        if colonization_viability(system.planets[index], self.colonization_rules) != 'VIABLE':
-            raise DataValidationError('planeta não é mais colonizável')
+        # The launch checked the viability. If the generator changed since then, refusing here would stop the
+        # tick of the whole universe, so the colony is founded.
         colony = {
-            'id': str(uuid5(NAMESPACE_URL, f"starz-colony:{fleet['id']}:{x}:{y}:{index}")), 'x': x, 'y': y, 'planet_index': index,
+            'id': self.state.free_planets.pop(key, None) or str(uuid5(NAMESPACE_URL, f"starz-colony:{fleet['id']}:{x}:{y}:{index}")), 'x': x, 'y': y, 'planet_index': index,
             'population_total': fleet['colonization_population'],
             'districts': dict(self.colonization_rules.initial_districts),
             'initial_stocks': dict(self.colonization_rules.initial_stocks),

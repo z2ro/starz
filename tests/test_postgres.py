@@ -387,6 +387,12 @@ class PostgresTests(unittest.TestCase):
         self.assertCountEqual(results, ['success', 'rejected'])
         self.assertEqual(len(self.snapshot()['ships']), 1)
 
+    def test_an_empire_without_its_progress_row_does_not_load(self):
+        with Session(self.db) as session, session.begin():
+            session.delete(session.get(m.EmpireProgress, self.empire_id))
+        with Session(self.db) as session, self.assertRaisesRegex(DataValidationError, 'homeworld persistido inválido'):
+            load(session, session.get(m.Empire, self.empire_id))
+
     def test_invalid_persisted_content_fails_before_any_write(self):
         before = self.snapshot()
         del self.catalog.items['districts']['civil_district']

@@ -1,0 +1,7 @@
+id: star_multiplicity
+name: Sistemas com várias estrelas
+description: Parcela dos sistemas que têm duas ou três estrelas; os demais têm uma.
+category: star_system
+shares:
+  2: 0.2
+  3: 0.05

@@ -28,7 +28,7 @@ Nenhum reset é solicitado ou realizado nesta etapa. **Mesmo em desenvolvimento*
 - `starz/persistent/combat.py`: seis salvas com planejamento dos dois lados antes das perdas; `plans` e `apply_hits` compartilham invariantes de tiro e reservas, mas não possuem Stargrave persistente.
 - O catálogo de Research ainda possui **44 IDs executáveis**, não 60, e a nova dependência de Fundamental V **não foi aplicada** ao YAML.
 
-**Bloqueio necessário antes do schema final:** auditar como o gerador determina se um sistema possui uma estrela e como representar ausência de estrela para não criar um segundo astro procedural depois da captura. Em **V1**, só sistemas de estrela única são elegíveis — ver [D08-D](combat-stellar-disposition.md).
+**Bloqueio necessário antes do schema final:** auditar como o gerador determina se um sistema possui uma estrela e como representar ausência de estrela para não criar um segundo astro procedural depois da captura. Em **V1**, só sistemas de estrela única são elegíveis — ver [D08-D](combat-stellar-disposition.md), que registra como o gerador conta as estrelas.
 
 ## 3. D12-A — modelo físico inicial, mínimo e normalizado (`PROPOSED`)
 
@@ -134,7 +134,7 @@ Para saves de desenvolvimento antigos, substituir casos de **backfill legado** p
 | **D12-G** | QA rastreável B01–B18 e T01–T64, substituindo backfill legado por instalação limpa sem perder integridade runtime |
 | **D12-H** | Fechar schema/nomes, limites e lacunas antes de codificar; aprovação documental **não** autoriza implementação |
 
-**`OPEN`:** schema SQL final e migrations exatas; gerador de estrelas e órbitas; adjudicação de espaço profundo; status de império extinto; regras de neutralidade; contratos civis R3.0-D02; métricas e coeficientes de balanceamento; autorização de implementação, fixture de testes e ambientes. Não presumir que `D12` resolveu esses pontos só por apresentá-los.
+**`OPEN`:** schema SQL final e migrations exatas; adjudicação de espaço profundo; regras de neutralidade; contratos civis R3.0-D02; métricas e coeficientes de balanceamento; autorização de implementação, fixture de testes e ambientes. Não presumir que `D12` resolveu esses pontos só por apresentá-los.
 
 ## 11. Links
 

@@ -1,0 +1,129 @@
+"""Stargrave probe: the present ``STELLAR_RULES`` and other sets of numbers, resolved by the real battle code.
+
+Usage: python scripts/balance/stargrave.py
+Budgets are refined alloy + components in Dominion (35,700 each). A campaign repeats six-round battles with what is left
+of both sides, an hour apart: energy comes back, nothing repairs hull, shield or subsystems.
+``*``: more than the 100 ships of one mission, so in the game these are several battles in a row. The sets live here only: the game reads combat_rules.py.
+"""
+from multiprocessing import Pool
+from unittest.mock import patch
+from uuid import UUID
+
+from starz.db import models as m
+from starz.db.store import utc
+from starz.persistent.combat import resolve_battle, strategic_damage
+from starz.persistent.combat_rules import BOMBARD_PREPARATION, STELLAR_RULES, SUBSYSTEMS
+from starz.persistent.stargrave import apply_result, combat_units
+from warfare import BASTION, CATALOG, DEVELOPED, FLEETS, MISSION_LIMIT, build, charge, lost, price, worth
+
+DOMINION = price(CATALOG.get('ships', 'dominion_hull'))
+SETS = {
+    'atual': {},
+    'A paridade': {'structural_hp': 80_000, 'shield_capacity': 20_000, 'subsystem_hp': 16_000, 'weapon_damage': 2_500},
+    'B fortaleza': {'structural_hp': 160_000, 'shield_capacity': 40_000, 'subsystem_hp': 12_000, 'weapon_damage': 2_500, 'weapon_energy': 400, 'shield_energy': 200, 'bombard_damage': 2_000},
+    'C cerco': {'structural_hp': 16_000, 'shield_capacity': 6_000, 'subsystem_hp': 2_000, 'weapon_damage': 700, 'bombard_damage': 4_000, 'bombard_energy': 3_000},
+}
+HULLS = {'só Dominion': {'dominion_hull': 1}, 'mista': FLEETS['mista'], 'até tier III': FLEETS['até tier III']}
+UNLOCKS = {'fire_control_doctrine': 1, 'shield_disruption': 1, 'fleet_coordination': 1, 'containment_warfare': 1}
+UNIT = str(UUID(int=1))
+GAP = 3600
+
+
+def stargrave():
+    return m.StellarUnit(id=UUID(int=1), universe_id=UUID(int=2), source_id=UUID(int=3), project_id=UUID(int=4), empire_id=UUID(int=5), system_id=UUID(int=6),
+                         planet_id=None, state='operational', created_at=utc(1000), stocks={}, payload={
+                             'hp': STELLAR_RULES['structural_hp'], 'shield': STELLAR_RULES['shield_capacity'], 'energy': STELLAR_RULES['energy_capacity'],
+                             'energy_at': 1000, 'subsystems': dict.fromkeys(SUBSYSTEMS, STELLAR_RULES['subsystem_hp'])})
+
+
+def campaign(fleet, budget, prepared=False, battles=20):
+    """Fleet attacks the Stargrave in orbit until one side cannot go on. Returns (rounds, share of the fleet lost, state, row, crowded)."""
+    a, value = build('attacker', fleet, budget * DOMINION, UNLOCKS if prepared else {})
+    d, _ = build('defender', {}, 0)
+    row, rounds, gone, crowded = stargrave(), 0, 0, '*' if len(a.state.ships) > MISSION_LIMIT else ''
+    for battle in range(1, battles + 1):
+        config = {'target_stellar_id': UNIT, 'target_subsystem': 'weapons' if row.payload['subsystems']['weapons'] > 0 else 'containment'} if prepared else None
+        now = 1000 + battle * GAP
+        units = combat_units([row], d, now)
+        report = resolve_battle(a, list(a.state.ships), d, 'defender', config=config, stellar_defenders=units, planet_defenses=False, allow_loot=False)
+        apply_result([row], units, now)
+        rounds += len(report['rounds'])
+        gone += lost(report, 'attacker')
+        if row.state in ('sealed_wreck', 'incapacitated') or not a.state.ships: break
+    return rounds, gone / value, row.state, row, crowded
+
+
+def duel_cell(name, fleet, budget, prepared):
+    with patch.dict(STELLAR_RULES, SETS[name]):
+        rounds, gone, state, _, crowded = campaign(HULLS[fleet], budget, prepared)
+        first = campaign(HULLS[fleet], budget, prepared, 1)[3].payload['hp'] / STELLAR_RULES['structural_hp']
+        end = {'sealed_wreck': 'destruída', 'incapacitated': 'incapaz'}.get(state, 'vence')
+        return f'{end} {rounds}r, frota -{gone:.0%}, 1ª: {first:.0%}{crowded}'
+
+
+def least(name, fleet, prepared, battles):
+    """Smallest budget, in Dominion, that ends the Stargrave in ``battles`` battles, and what it loses."""
+    with patch.dict(STELLAR_RULES, SETS[name]):
+        for budget in (*range(1, 20), *range(20, 60, 2), *range(60, 205, 5)):
+            rounds, gone, state, _, crowded = campaign(HULLS[fleet], budget, prepared, battles)
+            if state in ('sealed_wreck', 'incapacitated'):
+                return f'{budget}{crowded} (perde {gone * budget:.1f}; {rounds}r)'
+    return '> 200'
+
+
+def siege(name, budget):
+    """The Stargrave attacks a planet whose defences cost ``budget`` Dominion."""
+    with patch.dict(STELLAR_RULES, SETS[name]):
+        a, _ = build('attacker', {}, 0)
+        d, value = build('defender', BASTION, budget * DOMINION)
+        row, rounds, gone = stargrave(), 0, 0
+        for battle in range(1, 41):
+            now = 1000 + battle * GAP
+            units = combat_units([row], a, now)
+            report = resolve_battle(a, [], d, 'defender', stellar_attackers=units, allow_loot=False)
+            apply_result([row], units, now)
+            rounds += len(report['rounds'])
+            gone += lost(report, 'defender')
+            charge(d)  # Ten minutes refill the planetary shield.
+            if report['outcome'] != 'draw': break
+        end = {'attacker': 'planeta cai', 'defender': 'destruída'}.get(report['outcome'], 'sem fim')
+        return f'{end} {rounds}r, casco {row.payload["hp"] / STELLAR_RULES["structural_hp"]:.0%}, defesas -{gone / value:.0%}'
+
+
+def bombardment(name):
+    with patch.dict(STELLAR_RULES, SETS[name]):
+        d, _ = build('defender', {}, 0)
+        d.state.districts = dict(DEVELOPED)
+        levels, value = sum(DEVELOPED.values()), worth(DEVELOPED)
+        report = strategic_damage(build('attacker', {}, 0)[0], d, STELLAR_RULES['bombard_damage'])
+        rules = STELLAR_RULES
+        return (f'{sum(report["infrastructure_losses"].values())} de {levels} níveis a cada {BOMBARD_PREPARATION["intermediate"] / 3600:.0f} h',
+                f'{(value - worth(d.state.districts)) / DOMINION:.1f} Dominion',
+                f'{(rules["energy_capacity"] - rules["containment_floor"]) // rules["bombard_energy"]} por carga',
+                f'{6 * (rules["weapon_energy"] + rules["shield_energy"]):,} por batalha', f'{(rules["energy_capacity"] - rules["containment_floor"]) / rules["energy_regen"] / 3600:.1f} h')
+
+
+def show(title, columns, rows, width=38):
+    print(f'\n## {title}\n{"":32}' + ''.join(f'{c:>{width}}' for c in columns))
+    for label, cells in rows: print(f'{label:32}' + ''.join(f'{c:>{width}}' for c in cells))
+
+
+def main():
+    print('Conjuntos (só o que muda)')
+    for name, change in SETS.items(): print(f'{name:14}{ {k: v for k, v in (change or STELLAR_RULES).items()} }')
+    with Pool(8) as pool:
+        budgets = (10, 20, 40, 60)
+        cases = [(name, fleet, prepared) for name in SETS for fleet, prepared in (('só Dominion', False), ('mista', False), ('mista', True), ('até tier III', True))]
+        label = lambda name, fleet, prepared: f'{name}: {fleet}{" + contramed." if prepared else ""}'
+        cells = pool.starmap(duel_cell, [(n, f, b, p) for n, f, p in cases for b in budgets], chunksize=1)
+        show('Frota ataca a Stargrave até o fim: rodadas, perda da frota, casco da Stargrave depois da primeira batalha', [f'{b} Dominion' for b in budgets],
+             [(label(*case), cells[i * 4:i * 4 + 4]) for i, case in enumerate(cases)])
+        cells = pool.starmap(least, [(*case, battles) for case in cases for battles in (1, 3, 20)], chunksize=1)
+        show('Menor orçamento, em Dominion, que a para', ['em 1 batalha', 'em até 3', 'em até 20'], [(label(*case), cells[i * 3:i * 3 + 3]) for i, case in enumerate(cases)])
+        cells = pool.starmap(siege, [(n, b) for n in SETS for b in budgets], chunksize=1)
+        show('Stargrave ataca um planeta com defesa mista', [f'{b} Dominion' for b in budgets], [(n, cells[i * 4:i * 4 + 4]) for i, n in enumerate(SETS)], 46)
+        show('Bombardeio de um planeta de 94 níveis, sem defesas, e energia', ['níveis perdidos', 'valor perdido', 'bombardeios', 'energia', 'recarga'], list(zip(SETS, map(bombardment, SETS))))
+
+
+if __name__ == '__main__':
+    main()

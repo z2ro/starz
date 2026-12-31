@@ -14,7 +14,7 @@
 | **D08-B** | `APPROVED` | Custódia do destroço exige operação e controle militar válido, contestável; vitória não transfere propriedade de Stargrave funcional. |
 | **D08-C** | `APPROVED` | Três destinos explícitos e exclusivos: **reconstrução**, **repatriação** ou **descomissionamento seguro**. |
 | **D08-D** | `APPROVED` | Captura inicial restrita a sistemas **descobertos, desabitados, não natais, de estrela única**, sem colonização comprometida nem reserva conflitante. |
-| **D08-E** | `APPROVED` | Ciclo de vida persistente, sem autodestruição temporizada ou penalização irreversível automática por inatividade. |
+| **D08-E** | `APPROVED` | Ciclo de vida persistente, sem autodestruição temporizada. A inatividade só muda a custódia na extinção do império ([D11-C](combat-custody-transfer.md)). |
 | **D08-F** | `APPROVED` **somente como metodologia** | Matriz conservador/intermediário/elevado para testar antiescudo, interdição, preparo de ataque, salvamento e estabilização; **coeficientes não aprovados**. |
 | **D08-G** | `APPROVED` **como metodologia** | Baseline legado antes das capacidades, variação controlada e comparação econômica/estratégica; não existem resultados medidos. |
 | **D08-H** | `APPROVED` | Unicidade estelar, resolução idempotente, ausência de duplicação/recompensa dupla, sigilo e preservação de saves como invariantes obrigatórias. |
@@ -74,7 +74,7 @@ Critérios conjuntos: o sistema é descoberto, possui **uma única estrela com i
 
 **Sistemas binários/múltiplos ficam excluídos** inicialmente, mesmo que a D07 admita identidade estelar generalizável. Não remover ou renumerar coordenadas/IDs dos sistemas e planetas durante retirada/repatriação. Sistema privado de estrela pode continuar no mapa mas fica indisponível à colonização convencional enquanto não houver contrato explícito de habitabilidade; repatriação não cria colônia ou estoque por analogia.
 
-**OPEN:** como classificar astros e contar estrelas no gerador procedural, antes de definir um ID executável e implementar elegibilidade.
+`IMPLEMENTED`: `star_count` em [universe.py](../../starz/universe.py) conta as estrelas de um sistema, e `generate_system` usa a mesma conta. Um sistema tem uma, duas ou três, conforme [multiplicity.yaml](../../game_data/star_systems/multiplicity.yaml). `reserve` recusa um sistema com mais de uma, sem reserva, ordem ou linha nova (T28). O ID canônico `star:0` é o da estrela principal, a mais luminosa; as companheiras ainda não têm ID persistente.
 
 ## 6. D08-F — matriz numérica EXPERIMENTAL
 

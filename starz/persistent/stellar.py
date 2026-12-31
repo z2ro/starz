@@ -3,14 +3,14 @@ from copy import deepcopy
 from math import ceil, isfinite
 from uuid import UUID, uuid5
 
-from sqlalchemy import or_, select
+from sqlalchemy import String, cast, or_, select
 
 from ..db import models as m
 from ..db.store import utc, epoch
 from ..data import DataValidationError
 from ..progression import level
 from .. import pace
-from ..universe import generate_system
+from ..universe import star_count
 from .combat_rules import STELLAR_RULES
 
 # Experimental construction profile; not approved production balance.
@@ -96,17 +96,30 @@ def reserve(session, empire, engine, x, y, idempotency_key):
         return deepcopy(prior.payload['result'])
     _science(engine, 'stellar_extraction', 'megastructure_engineering')
     require(engine.knowledge_level(x, y) == 'SURVEYED', 'Requer levantamento do sistema.')
-    # The authoritative generator currently produces exactly one central Star.
-    require(generate_system(engine.state.seed, x, y, engine.catalog).star is not None,
-            'Sistema sem estrela elegível.')
+    # D08-D. After the survey check, so the refusal tells nothing about an unknown system.
+    require(star_count(engine.state.seed, x, y, engine.catalog) == 1,
+            'Sistema com várias estrelas não pode ser capturado: a captura exige uma estrela única.')
     system = session.scalar(select(m.StarSystem).where(m.StarSystem.universe_id == empire.universe_id,
                                                      m.StarSystem.x == x, m.StarSystem.y == y))
     if system:
-        require(session.scalar(select(m.Empire.id).where(m.Empire.home_system_id == system.id)) is None,
+        require(session.scalar(select(m.Empire.id).where(m.Empire.home_system_id == system.id, m.Empire.extinct_at.is_(None))) is None,
                 'Sistema natal não pode ser capturado.')
         require(session.scalar(select(m.Planet.id).where(m.Planet.system_id == system.id,
                 or_(m.Planet.empire_id.is_not(None), m.Planet.population_total > 0)).limit(1)) is None,
                 'Sistema habitado não pode ser capturado.')
+        # Without its star nobody could settle there, and the core could never be claimed.
+        require(session.scalar(select(m.StellarUnit.id).join(m.Planet, m.Planet.id == m.StellarUnit.planet_id).where(
+                m.Planet.system_id == system.id, m.StellarUnit.state != 'sealed_relic').limit(1)) is None,
+                'Sistema com núcleo estelar em órbita não pode ser capturado.')
+        # A Stargrave flying here, or a core in tow that may come back to the orbit where it was collected.
+        require(session.scalar(select(m.UniverseOrder.id).where(
+                m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'stargrave_travel',
+                m.UniverseOrder.resolved == False, m.UniverseOrder.payload['target_planet_id'].astext.in_(
+                    select(cast(m.Planet.id, String)).where(m.Planet.system_id == system.id))).limit(1)) is None
+                and session.scalar(select(m.StellarOperation.id).join(m.StellarUnit, m.StellarUnit.id == m.StellarOperation.unit_id).where(
+                m.StellarOperation.system_id == system.id, m.StellarOperation.status.in_(('transit', 'returning')),
+                m.StellarUnit.state == 'core_transit').limit(1)) is None,
+                'Sistema com núcleo estelar a caminho não pode ser capturado.')
     fleets = session.scalars(select(m.Fleet).join(m.Empire).where(
         m.Empire.universe_id == empire.universe_id, m.Fleet.destination_x == x,
         m.Fleet.destination_y == y)).all()
@@ -318,7 +331,10 @@ def snapshot(session, empire, engine):
                 for unit in session.scalars(select(m.StellarUnit).join(m.Planet,m.Planet.id==m.StellarUnit.planet_id).where(
                     m.StellarUnit.universe_id==empire.universe_id,m.Planet.empire_id==empire.id,
                     m.StellarUnit.empire_id!=empire.id).order_by(m.StellarUnit.id))]
-    return {'projects': projects, 'modules': modules, 'units': units, 'contacts':contacts, 'profile': PROFILE,
+    surveyed = sorted(tuple(map(int, key.split(':'))) for key in engine.state.system_knowledge)
+    several = [{'x': x, 'y': y, 'stars': count} for x, y in surveyed
+               if (count := star_count(engine.state.seed, x, y, engine.catalog)) > 1]
+    return {'projects': projects, 'multiple_star_systems': several, 'modules': modules, 'units': units, 'contacts':contacts, 'profile': PROFILE,
             'experimental': True, 'module_cargo': MODULE_CARGO, 'module_cost': dict(MODULE_COST),
             'module_work': MODULE_WORK, 'phase_seconds': PHASE_SECONDS,
             'phases': [{'phase': index, 'module_kind': kind, 'research': list(gates)}

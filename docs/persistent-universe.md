@@ -1,6 +1,5 @@
 # STARZ — Persistent Universe experiment
 
-Base: `a164425`. Branch: `experiment/persistent-universe`.
 STARZ é um universo assíncrono compartilhado. Não possui
 turnos, prazo final, objetivo obrigatório ou derrota final.
 
@@ -9,7 +8,6 @@ turnos, prazo final, objetivo obrigatório ou derrota final.
 Requisitos: Docker + Compose.
 
 ```bash
-git switch experiment/persistent-universe
 docker compose -f compose.persistent.yaml up -d --build --wait
 ```
 
@@ -22,7 +20,8 @@ no mesmo universo procedural. Não há seleção global de save.
 O banco usa **5545**, serviços `universe-app`/`universe-db`, projeto
 `starz-persistent-universe` e volume exclusivo `starz-persistent-universe_universe-save`.
 `down` preserva os saves;
-**não use `down -v`**. Reconstruir/reiniciar retoma contas, níveis, frotas e recursos.
+**não use `down -v`**, a não ser para
+[criar o universo de novo](#criar-o-universo-de-novo-do-zero). Reconstruir/reiniciar retoma contas, níveis, frotas e recursos.
 
 ## Abertura e desenvolvimento
 
@@ -32,7 +31,7 @@ trabalhadores e tripulações. O console Universo apresenta custos reais por ní
 Economia mostra fluxos nominais já modificados pela tecnologia. Energia/workforce
 continuam reduzindo produção e throughput de pesquisa quando insuficientes.
 
-Acolhimento populacional custa 2 voláteis + 0,2 componentes por pessoa (o custo de
+Acolhimento populacional custa 40 voláteis + 4 componentes por pessoa (o custo de
 voláteis é reduzido por Apoio populacional). Respeita a capacidade habitacional.
 Não existe crescimento gratuito fora da engine. Construa Horizon para levantamentos,
 Wayfarer para frete e Odyssey para expedições científicas com carga. As dez classes
@@ -97,6 +96,64 @@ a oferta retira recursos; aceitar paga a contraparte atomicamente; duas entregas
 por timestamp têm taxa explícita de 10% e duração por distância. É um **contrato de
 courier**, não uma nave visual do jogador. Cancelar oferta aberta devolve o depósito
 no planeta de origem. Logística 1 é exigida para aceitar.
+
+## Proteção, extinção e planeta natal
+
+Decisão do responsável de 30/12/2026. Os dois prazos estão em
+`game_data/lifecycle/empire_lifecycle.yaml`, em dias reais do relógio do servidor;
+`STARZ_SPEED` não os encurta.
+
+- **Proteção de iniciante:** 7 dias desde a criação do império. Ninguém declara guerra
+  contra um império protegido, nem lança contra ele ataque, míssil, ação de Stargrave
+  ou conquista de custódia; a chegada da ordem verifica de novo. Espionagem e
+  reconhecimento continuam permitidos. Declarar guerra encerra a própria proteção de
+  vez, para todos; propor aliança ou paz não a encerra.
+- **Extinção:** 365 dias sem acesso. Acesso é login, criação de conta ou requisição com
+  sessão válida. O registro é gravado no máximo uma vez por hora e arredondado para
+  cima, então a extinção pode atrasar até uma hora e não se adianta. Ela acontece na
+  ordem do tempo com as chegadas: uma ordem que vence antes ou no mesmo instante vale.
+  - Os planetas ficam livres e vazios. Naves, frotas, ordens, ofertas e diplomacia do
+    império terminam, e ele sai da lista de jogadores.
+  - Transportes, ataques e espionagem de outros impérios a caminho dele voltam com naves
+    e carga. Mísseis se autodestroem. Uma Stargrave de outro império conclui a viagem
+    sem combate. Um contrato de courier é desfeito: a outra parte recebe de volta, na
+    data prevista, tudo o que entregou.
+  - Núcleos, Stargraves e projetos seguem [D11-C](game-design/combat-custody-transfer.md).
+  - A conta continua. O próximo login funda um império novo, com a abertura normal e nova
+    proteção, e uma mensagem explica o que aconteceu até ser lida.
+- **Planeta natal e colônias:** nenhuma ação de guerra muda o dono de um planeta.
+
+## Sistemas com várias estrelas
+
+Um sistema tem uma, duas ou três estrelas. As parcelas estão em
+`game_data/star_systems/multiplicity.yaml`: 20% com duas e 5% com três. Os planetas giram em
+torno de todas elas: a temperatura usa a soma das luminosidades e a radiação usa a maior
+atividade. As órbitas crescem na proporção da luz das companheiras, então a temperatura é a que
+a estrela principal daria sozinha. O mapa só mostra quantas estrelas há depois do levantamento.
+Uma Stargrave só captura a estrela de um sistema de estrela única
+([D08-D](game-design/combat-stellar-disposition.md)).
+
+### Universo criado antes desta versão
+
+A semente está no banco e os sistemas são gerados a cada leitura, então um universo existente
+muda assim que o código novo sobe:
+
+- cerca de um sistema em quatro ganha companheiras; a estrela que ele tinha continua a principal;
+- nesses sistemas a radiação dos planetas fica igual ou maior, e um planeta viável, até o natal
+  ou uma colônia, pode passar a hostil. Quem já mora nele continua;
+- uma colonização já lançada funda a colônia mesmo assim;
+- projetos estelares e estrelas já retiradas continuam. A estrela retirada é a principal, e as
+  companheiras ficam no sistema, que segue fechado à colonização.
+
+### Criar o universo de novo, do zero
+
+> **ATENÇÃO: este comando apaga todas as contas, impérios, planetas e frotas do universo local,
+> sem volta.** Ele remove o volume `starz-persistent-universe_universe-save`. Rode só no ambiente
+> de teste e com a autorização do responsável.
+
+```bash
+docker compose -f compose.persistent.yaml down -v && docker compose -f compose.persistent.yaml up -d --build --wait
+```
 
 ## Persistência e segurança
 

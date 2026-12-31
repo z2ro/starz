@@ -67,7 +67,9 @@
 
 **O universo mantém IDs e coordenadas dos sistemas e planetas.** Captura altera estado estelar persistente, não remove/renumera objetos procedurais. Uma estrela não pode estar vinculada simultaneamente a dois projetos/Stargraves.
 
-**`OPEN`:** elegibilidade em sistemas com múltiplas estrelas, localização da montagem, custos, fase que de fato retira a estrela da fonte, relação de propriedade, destino de sistemas sem estrela e limitação inicial por império. O limite **uma Stargrave operacional ou em construção** é candidato a confirmar por simulação, não uma restrição implícita de banco aprovada como número definitivo.
+Sistemas com várias estrelas não são elegíveis ([D08-D](combat-stellar-disposition.md)).
+
+**`OPEN`:** localização da montagem, custos, fase que de fato retira a estrela da fonte, relação de propriedade, destino de sistemas sem estrela e limitação inicial por império. O limite **uma Stargrave operacional ou em construção** é candidato a confirmar por simulação, não uma restrição implícita de banco aprovada como número definitivo.
 
 ## 6. D06-G: subsistemas, derrota e destino estelar
 
@@ -115,4 +117,4 @@ O responsável autorizou explicitamente, por respostas contextuais nesta tarefa:
 - **`APPROVED` — bombardeio:** reutilizar o dano estratégico a defesas/instalações, preservando `civil_district`; preparação visível segundo a matriz experimental D08; guerra e superioridade orbital verificadas no início e no fim; cancelar se armamento, controle ou contenção forem incapacitados; uma operação ativa por Stargrave; não apagar planeta, colônia ou conta.
 - **`APPROVED` — energia operacional:** reserva persistente da estrela cativa, regeneração e custos experimentais limitados, piso protegido de contenção e consumo compartilhado entre escudos, viagem e disparo. Unidade selada não regenera energia militar.
 
-Esses fechamentos não aprovam valores finais. Estado de implementação/testes consta no [registro executável](../development/starz-3-implementation.md). Não representam soberania implícita, suporte de combate em espaço profundo ou extinção de império.
+Esses fechamentos não aprovam valores finais. Estado de implementação/testes consta no [registro executável](../development/starz-3-implementation.md). Não representam soberania implícita ou suporte de combate em espaço profundo.

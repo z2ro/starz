@@ -113,6 +113,7 @@ class SharedUniverse(unittest.TestCase):
         self.assertGreater(after,before+99)
         store.tick();self.assertEqual(snapshot(bid)['stocks']['raw_ore'],after)
         # Real fleet combat, no UI-only scores. Losing scout is actually removed.
+        now[0]=max(now[0],1000+7*86400)  # the protection of a new empire is over
         store.transaction(aid,lambda session,emp,e:store.diplomacy(session,emp,e,str(bid),'war'))
         def battery(e):e.state.districts['orbital_battery']=5
         store.run(bid,battery)

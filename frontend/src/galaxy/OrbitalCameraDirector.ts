@@ -18,9 +18,9 @@ export function orbitalLabelRect(point:Disk,labelWidth:number,labelHeight:number
  }
 }
 /** Choose a view, never move bodies: score projected clearance and label room at Reset only. */
-export function chooseOrbitalCamera(bodies:readonly OrbitalBody[],orbitRadius:number,starRadius:number,width:number,height:number){
+export function chooseOrbitalCamera(bodies:readonly OrbitalBody[],orbitRadius:number,starRadius:number,width:number,height:number,clearance=0){
  const innerRadius=Math.min(...bodies.map(p=>p.position.length()));
- const minimumElevation=bodies.length?Math.asin(Math.min(.98,(starRadius+.08)/Math.max(.001,innerRadius))):0;
+ const minimumElevation=bodies.length?Math.asin(Math.min(.98,(starRadius+clearance+.08)/Math.max(.001,innerRadius))):0;
  const preferredElevation=Math.max(width/height>2?.48:.68,minimumElevation),baseAzimuth=Math.atan2(9,4);
  const bodyRadius=Math.max(0,...bodies.map(p=>p.radius));
  let best: {direction:THREE.Vector3;frame:ReturnType<typeof orbitalFrame>;score:number}|undefined;
@@ -47,8 +47,8 @@ export class OrbitalCameraDirector {
  constructor(private camera:THREE.OrthographicCamera,private controls:Controls){}
  get moving(){return !!this.transition;}
  cancel(){this.transition=undefined;}
- reset(bodies:readonly OrbitalBody[],orbitRadius:number,starRadius:number,width:number,height:number){
-  this.cancel();const view=chooseOrbitalCamera(bodies,orbitRadius,starRadius,width,height);
+ reset(bodies:readonly OrbitalBody[],orbitRadius:number,starRadius:number,width:number,height:number,clearance=0){
+  this.cancel();const view=chooseOrbitalCamera(bodies,orbitRadius,starRadius,width,height,clearance);
   const damping=this.controls.enableDamping;this.controls.enableDamping=false;this.controls.update();
   this.controls.target.set(0,0,0);this.camera.position.copy(view.direction).multiplyScalar(20);this.camera.up.set(0,1,0);this.camera.zoom=1;
   Object.assign(this.camera,{left:-view.frame.halfWidth,right:view.frame.halfWidth,top:view.frame.halfHeight,bottom:-view.frame.halfHeight});

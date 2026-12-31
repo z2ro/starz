@@ -163,3 +163,9 @@
 @keyframes galaxy-bracket{50%{opacity:.55}}
 @keyframes galaxy-scan{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.stellar-sparks,.unidentified-scan,.galaxy-space .spatial-system.selected .system-selection{animation:none}}
+
+/* Systems with several stars: one row for each star in the inspector. */
+.master-ui .galaxy-stars{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.master-ui .galaxy-stars li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 8px;border:1px solid #305363;background:#0b1622;font-size:13px;color:#b5ccd2}
+.master-ui .galaxy-stars b{font:700 14px system-ui;color:#ffc465}
+@media(max-width:700px){.master-ui .galaxy-stars{gap:2px}.master-ui .galaxy-stars li{padding:1px 8px;line-height:20px}}

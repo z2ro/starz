@@ -30,7 +30,11 @@ class StarSystem(Base):
 
 class Empire(Base):
     __tablename__ = 'empire'
-    __table_args__ = (UniqueConstraint('universe_id', 'name'), UniqueConstraint('id', 'universe_id'))
+    __table_args__ = (
+        # An extinct empire keeps its row for the history, not its name.
+        Index('empire_living_name', 'universe_id', 'name', unique=True, postgresql_where=text('extinct_at IS NULL')),
+        UniqueConstraint('id', 'universe_id'),
+    )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
     home_system_id: Mapped[UUID] = mapped_column(ForeignKey('star_system.id'))
@@ -40,6 +44,8 @@ class Empire(Base):
     name: Mapped[str]
     last_updated: Mapped[datetime]
     created_at: Mapped[datetime]
+    protection_ended_at: Mapped[datetime | None]
+    extinct_at: Mapped[datetime | None]
 
 
 class Planet(Base):
@@ -199,6 +205,10 @@ class PlayerAccount(Base):
     password_hash: Mapped[str]
     empire_id: Mapped[UUID] = mapped_column(ForeignKey('empire.id'), unique=True)
     created_at: Mapped[datetime]
+    # Every access up to this instant is recorded; see lifecycle.record_access.
+    last_access_at: Mapped[datetime] = mapped_column(server_default=text('now()'))
+    # When the previous empire of this person became extinct, until the message is read.
+    extinction_notice_at: Mapped[datetime | None]
 
 
 class PlayerSession(Base):
@@ -294,7 +304,8 @@ class StellarModule(Base):
     empire_id: Mapped[UUID]
     kind: Mapped[str]
     status: Mapped[str]
-    origin_planet_id: Mapped[UUID]
+    # Empty only in a consumed module of an extinct empire, whose planet is free.
+    origin_planet_id: Mapped[UUID | None]
     current_planet_id: Mapped[UUID | None]
     operation_id: Mapped[UUID | None]
     project_id: Mapped[UUID | None]

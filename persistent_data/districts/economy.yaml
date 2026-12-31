@@ -107,8 +107,8 @@
   processing:
     volatiles: 3
   production:
-    ion_fuel: 10
-    fusion_fuel: 4
+    ion_fuel: 1
+    fusion_fuel: 0.4
 - id: manufacturing
   name: Manufatura avançada
   description: Converte liga em componentes industriais.

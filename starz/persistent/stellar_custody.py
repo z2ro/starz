@@ -11,6 +11,7 @@ from ..progression import level
 from ..simulation import Engine
 from .combat import fleet_units, local_defenders
 from .combat_rules import STELLAR_RULES
+from .lifecycle import may_harm
 from .stellar import MODULE_KINDS, _order, _request, identifier, require
 
 # Experimental D08 intermediate profile; no production balance claim.
@@ -67,7 +68,7 @@ def contested(store, session, empire, engine, row):
         p = rival.payload
         if (rival.id != row.id and rival.state in ('operational', 'damaged') and p.get('hp', 0) > 0 and
             all(p.get('subsystems', {}).get(k, 0) > 0 for k in ('containment', 'control', 'weapons')) and
-            store.relation(session, empire.id, rival.empire_id)['status'] == 'war'):
+            may_harm(store, session, rival.empire_id, empire.id, engine.state.last_updated)):
             return True
     return _hostile_arrival_due(store, session, empire, engine, row)
 
@@ -89,7 +90,7 @@ def _hostile_arrival_due(store, session, empire, engine, row):
         target = p.get('target') if order.kind == 'mission' else p.get('target_planet_id')
         attack = p.get('mission') == ('ATTACK' if order.kind == 'mission' else 'attack')
         if (not attack or target != str(row.planet_id)
-                or store.relation(session, empire.id, order.empire_id)['status'] != 'war'):
+                or not may_harm(store, session, order.empire_id, empire.id, now)):
             continue
         if order.kind == 'stargrave_travel':
             rival = session.get(m.StellarUnit, identifier(p['unit_id']))
@@ -313,7 +314,7 @@ def command(store, session, empire, e, data):
         else:
             require(row.custodian_empire_id is not None and row.custodian_empire_id != empire.id,
                     'Conquista exige custodiante adversário.')
-            require(store.relation(session, empire.id, row.custodian_empire_id)['status'] == 'war',
+            require(may_harm(store, session, empire.id, row.custodian_empire_id, now),
                     'Conquista exige guerra com o custodiante.')
             require(not row.payload.get('active_order_id'), 'Unidade possui operação militar ativa.')
             _supersede_offer(session, row, now)
@@ -323,7 +324,7 @@ def command(store, session, empire, e, data):
         _custodian(row, empire)
         require(recipient_id is not None, 'Informe destinatário.')
         recipient = session.get(m.Empire, recipient_id)
-        require(recipient is not None and recipient.universe_id == empire.universe_id, 'Destinatário fora do universo.')
+        require(recipient is not None and recipient.universe_id == empire.universe_id and recipient.extinct_at is None, 'Destinatário fora do universo.')
         _peace(store, session, empire.id, recipient_id)
         require(not contested(store, session, empire, e, row), 'Órbita em disputa.')
     else:
@@ -438,8 +439,8 @@ def complete(store, session, order, engines):
         if contested(store, session, empire, local, row):
             valid, reason = False, 'contested'
         if op.kind == 'conquer':
-            valid = valid and row.custodian_empire_id is not None and store.relation(
-                session, empire.id, row.custodian_empire_id)['status'] == 'war'
+            valid = valid and row.custodian_empire_id is not None and may_harm(
+                store, session, empire.id, row.custodian_empire_id, now)
         elif op.kind == 'claim':
             valid = valid and row.custodian_empire_id is None
         else:
