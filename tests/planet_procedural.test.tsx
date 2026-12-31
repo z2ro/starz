@@ -110,6 +110,8 @@ it('keeps the complete planet in the unoccupied hero area across desktop and mob
     expect(x - 1.36 * scale).toBeGreaterThan(0); expect(x + 1.36 * scale).toBeLessThan(width);
     expect(y - 1.36 * scale).toBeGreaterThan(top); expect(y + 1.36 * scale).toBeLessThan(height - bottom);
   }
+  // Planeta hides the operations deck in its first tab: the zero box reads as an inset taller than the hero.
+  for (const [width, height, top] of [[1160, 662, 118], [374, 436, 170]]) expect(heroFrustum(width, height, { top, bottom: height + 200 }, true)).toEqual(heroFrustum(width, height, { top, bottom: 0 }, true));
   expect(() => heroFrustum(NaN, 100, { top: 0, bottom: 0 }, false)).toThrow();
 });
 

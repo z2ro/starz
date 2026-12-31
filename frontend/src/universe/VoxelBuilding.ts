@@ -57,17 +57,17 @@ export class Voxels {
   }
 }
 
-type Model={group:THREE.Group;animate:(time:number)=>void;dispose:()=>void};
+export type Model={group:THREE.Group;animate:(time:number)=>void;dispose:()=>void};
 // One voxel is about two art pixels at the default zoom: fine enough for shape, coarse enough to survive the pixel filter.
-const VOXEL=.09;
+export const VOXEL=.09;
 /** Cheap repeatable noise, so plating looks hand-placed and never flickers between rebuilds. */
 const speck=(x:number,y:number,z:number)=>{const n=Math.sin(x*12.9898+y*78.233+z*37.719)*43758.5453;return n-Math.floor(n);};
-const AMBER=0xffd166,MOLTEN=0xff8a3a,STEEL=0x6f8fae,STEEL_LIGHT=0xb3c4c9;
+export const AMBER=0xffd166,MOLTEN=0xff8a3a,STEEL=0x6f8fae,STEEL_LIGHT=0xb3c4c9;
 /** Lot edge by category, the same colour roles the interface uses. */
-const TRIM={industry:0xd9632b,energy:0xe8b23a,civil:0x78a04a,science:0x8a6fd1,orbit:0x3aa3a8,military:0xc0453f};
-const IVORY=0xe4dfc9,IVORY_DARK=0xb9b39c,GRAPHITE=0x2f3a47,GRAPHITE_LIGHT=0x4d5c6b,CYAN=0x9be7dc,WHITE=0xf4fbe8;
+export const TRIM={industry:0xd9632b,energy:0xe8b23a,civil:0x78a04a,science:0x8a6fd1,orbit:0x3aa3a8,military:0xc0453f};
+export const IVORY=0xe4dfc9,IVORY_DARK=0xb9b39c,GRAPHITE=0x2f3a47,GRAPHITE_LIGHT=0x4d5c6b,CYAN=0x9be7dc,WHITE=0xf4fbe8;
 
-function assemble(id:string,parts:{voxels:Voxels;pivot?:THREE.Vector3}[]) {
+export function assemble(id:string,parts:{voxels:Voxels;pivot?:THREE.Vector3}[]) {
   const group=new THREE.Group(),lit=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true}),glow=new THREE.MeshBasicMaterial({vertexColors:true});
   const geometries:THREE.BufferGeometry[]=[],holders:THREE.Group[]=[];
   for(const part of parts){
@@ -83,7 +83,7 @@ function assemble(id:string,parts:{voxels:Voxels;pivot?:THREE.Vector3}[]) {
 }
 
 /** The shared lot: graphite foundation, ceramic deck with seams, an edge in the category colour and four corner beacons. */
-function lot(selected:boolean,trim:number) {
+export function lot(selected:boolean,trim:number) {
   const v=new Voxels(30,36,26,VOXEL),accent=selected?0x83e5e5:0xffd166;
   v.box(0,0,0,29,0,25,GRAPHITE);
   v.box(1,1,1,28,1,24,(x,_,z)=>x%7===0||z%6===0?IVORY_DARK:speck(x,0,z)>.9?WHITE:IVORY);
@@ -131,31 +131,31 @@ function oreExtractor(selected:boolean):Model {
   }};
 }
 
-type Paint=number|((x:number,y:number,z:number)=>number|null);
+export type Paint=number|((x:number,y:number,z:number)=>number|null);
 /** Lot coordinates to scene units, for the pivot of a moving part. */
-const at=(x:number,y:number,z:number)=>new THREE.Vector3((x-15)*VOXEL,y*VOXEL,(z-13)*VOXEL);
+export const at=(x:number,y:number,z:number)=>new THREE.Vector3((x-15)*VOXEL,y*VOXEL,(z-13)*VOXEL);
 /** Ceramic module with a lit visor on the two sides the camera sees, a hatch and a coloured roof. */
-function capsule(v:Voxels,x0:number,z0:number,x1:number,z1:number,top:number,roof:number,visor=CYAN) {
+export function capsule(v:Voxels,x0:number,z0:number,x1:number,z1:number,top:number,roof:number,visor=CYAN) {
   v.box(x0,2,z0,x1,2,z1,GRAPHITE);v.box(x0,3,z0,x1,top,z1,IVORY);
   for(const [x,z] of [[x0,z0],[x1,z0],[x0,z1],[x1,z1]])v.clear(x,top,z);
   v.box(x0+1,top+1,z0+1,x1-1,top+1,z1-1,roof);
   v.box(x0+1,top-2,z1,x1-1,top-2,z1,visor,true);v.box(x1,top-2,z0+1,x1,top-2,z1-1,visor,true);
   const mid=Math.floor((x0+x1)/2);v.box(mid,3,z1,mid+1,Math.min(5,top-3),z1,GRAPHITE);
 }
-function dish(v:Voxels,x:number,y:number,z:number,glow:number) {
+export function dish(v:Voxels,x:number,y:number,z:number,glow:number) {
   v.box(x,y,z,x,y+2,z,GRAPHITE_LIGHT);v.box(x-1,y+3,z-1,x+1,y+3,z+1,IVORY);v.set(x,y+4,z,glow,true);
 }
 /** Upright tank: dark foot, body, a lit level band and a domed cap. */
-function tank(v:Voxels,cx:number,cz:number,r:number,top:number,body:Paint,band:number) {
+export function tank(v:Voxels,cx:number,cz:number,r:number,top:number,body:Paint,band:number) {
   v.cylinder(cx,cz,r,2,top,typeof body==='number'?(_,y)=>y===2?GRAPHITE:body:body);
   const level=Math.round((2+top)/2);v.cylinder(cx,cz,r,level,level,band,r,true);
   v.cylinder(cx,cz,r,top+1,top+2,IVORY,r*.45);
 }
-function sphere(v:Voxels,cx:number,cy:number,cz:number,r:number,color:Paint,glow=false) {
+export function sphere(v:Voxels,cx:number,cy:number,cz:number,r:number,color:Paint,glow=false) {
   for(let dy=-r;dy<=r;dy++){const rr=Math.sqrt(r*r-dy*dy);if(rr>=.5)v.cylinder(cx,cz,rr,cy+dy,cy+dy,color,rr,glow);}
 }
 /** Flat ring of voxels around the centre of its own small grid, for halos and orbiting parts. */
-function hoop(size:number,radius:number,width:number,color:Paint,glow=true) {
+export function hoop(size:number,radius:number,width:number,color:Paint,glow=true) {
   const part=new Voxels(size,1,size,VOXEL),c=(size-1)/2,inner=(radius-width)**2;
   part.cylinder(c,c,radius,0,0,(x,y,z)=>(x-c)**2+(z-c)**2<inner?null:typeof color==='number'?color:color(x,y,z),radius,glow);
   return part;
@@ -257,23 +257,50 @@ function manufacturing(selected:boolean):Model {
   return {group:built.group,dispose:built.dispose,animate:time=>{robot.rotation.y=Math.sin(time*.9)*.55-.1;}};
 }
 
-/** Orbital shipyard: two dock frames over a keel rail with a hull floating between them, and a traffic tower. */
-function orbitalShipyard(selected:boolean):Model {
-  const v=lot(selected,TRIM.orbit);
-  v.box(3,2,9,25,2,12,GRAPHITE);v.box(4,1,10,24,1,11,CYAN,true);
-  for(const x of [7,19]){
-    v.box(x,2,3,x+1,17,4,IVORY);v.box(x,2,17,x+1,17,18,IVORY);v.box(x,16,3,x+1,17,18,(_,__,z)=>z%4===0?TRIM.orbit:IVORY);
-    v.set(x+1,9,4,CYAN,true);v.set(x+1,9,17,CYAN,true);
+/** Orbital shipyard: a station in open space, with no lot and no floor. A truss joins the turning habitat wheel, the hub with
+ *  its two solar wings, and an open dock whose three ribs cradle a hull that is still half frame. */
+function orbitalShipyard():Model {
+  const PANEL=0x1a5a78,CELL=0x9fd4ea,v=new Voxels(38,23,36,VOXEL);
+  // Truss from the wheel axle to the hub, with a lit conduit inside.
+  v.box(1,10,16,21,12,18,(x,y,z)=>y!==11&&z!==17?GRAPHITE_LIGHT:x%4===1?STEEL_LIGHT:null);v.box(1,11,17,13,11,17,x=>x%3?CYAN:GRAPHITE,true);
+  v.box(0,10,16,1,12,18,TRIM.orbit);
+  // Hub: a ceramic drum with a teal band and lit ports, a mast above and a fuel keel below.
+  v.box(13,7,13,20,15,21,(x,y,z)=>{const cut=Number(y===7||y===15)+Number(z===13||z===21);return cut>1?null:x===13||x===20?GRAPHITE:x===16||x===17?TRIM.orbit:IVORY;});
+  v.box(14,11,21,19,12,21,x=>x%2?null:AMBER,true);v.box(14,15,15,19,15,19,(x,_,z)=>x%2&&z%2?CYAN:null,true);
+  v.box(16,16,17,17,20,17,GRAPHITE_LIGHT);v.box(14,19,16,19,19,18,IVORY);v.set(16,21,17,MOLTEN,true);v.set(17,21,17,MOLTEN,true);
+  sphere(v,16,3,17,3,(_,y)=>y===3?TRIM.orbit:IVORY_DARK);
+  // Dock: two keels run aft from the hub and carry three ribs, open above and on the side that faces the viewer.
+  for(const y of [3,19])v.box(20,y,11,36,y,12,x=>x%4===0?TRIM.orbit:GRAPHITE_LIGHT);
+  for(const x of [20,21])for(const y of [3,19])v.box(x,Math.min(y,11),12,x,Math.max(y,11),13,GRAPHITE_LIGHT);
+  for(const x of [23,29,35]){
+    v.box(x,3,10,x,20,11,(_,y)=>y%6===0?TRIM.orbit:IVORY);v.box(x,20,10,x,21,15,IVORY);v.box(x,18,15,x,20,15,TRIM.industry);v.set(x,17,15,AMBER,true);
+    v.box(x,3,10,x,4,25,(_,__,z)=>z%5===0?TRIM.orbit:IVORY);v.box(x,5,25,x,7,25,TRIM.industry);v.set(x,8,25,AMBER,true);
   }
-  capsule(v,21,19,27,23,7,TRIM.orbit);dish(v,24,9,21,CYAN);
-  v.box(4,2,20,8,4,22,TRIM.industry);v.box(10,2,20,13,3,22,GRAPHITE_LIGHT);v.box(5,5,20,7,6,22,IVORY);
-  const ship=new Voxels(24,7,9,VOXEL);
-  ship.box(2,2,3,19,4,5,STEEL);ship.box(19,3,4,22,3,4,STEEL_LIGHT);ship.box(20,2,3,20,4,5,STEEL);ship.box(6,5,3,14,5,5,STEEL_LIGHT);ship.box(9,6,4,11,6,4,IVORY);
-  ship.box(8,3,0,13,3,8,GRAPHITE_LIGHT);ship.box(0,2,3,1,4,5,GRAPHITE);ship.set(0,3,4,CYAN,true);ship.box(7,4,5,14,4,5,x=>x%2?null:AMBER,true);
+  // Hull in assembly: plated at the bow, bare frames and a lit core toward the stern.
+  v.box(22,11,17,36,11,18,x=>x%2?MOLTEN:AMBER,true);
+  for(const x of [23,25,27])v.box(x,8,14,x,14,21,(_,y,z)=>y===8||y===14||z===14||z===21?STEEL_LIGHT:null);
+  v.box(28,8,14,33,14,21,(x,y,z)=>(y===8||y===14)&&(z===14||z===21)?null:x===28?STEEL_LIGHT:y>12?STEEL_LIGHT:STEEL);
+  v.box(34,9,15,36,13,20,STEEL);v.box(37,10,16,37,12,19,STEEL_LIGHT);v.box(30,15,16,32,16,19,IVORY);v.box(33,15,16,33,15,19,CYAN,true);v.box(29,11,21,33,11,21,x=>x%2?AMBER:null,true);
+  // Habitat wheel, turned about the truss.
+  const wheel=new Voxels(3,21,21,VOXEL);
+  wheel.box(0,0,0,2,20,20,(x,y,z)=>{const d=Math.hypot(y-10,z-10);return d>10.3||d<7.4?null:x===1&&d>9.4?TRIM.orbit:IVORY;});
+  wheel.box(1,0,0,1,20,20,(_,y,z)=>{const d=Math.hypot(y-10,z-10);return d<=7.6&&d>2&&(Math.abs(y-10)<1||Math.abs(z-10)<1)?GRAPHITE_LIGHT:null;});
+  wheel.box(2,0,0,2,20,20,(_,y,z)=>{const d=Math.hypot(y-10,z-10);return d>8.3&&d<9.3&&(y+z)%3?AMBER:null;},true);
+  // Solar wings, one on each side of the hub.
+  const wing=()=>{const part=new Voxels(11,1,15,VOXEL);part.box(0,0,0,10,0,14,(x,_,z)=>x===5||z%5===4?CELL:PANEL);return part;};
+  v.box(16,11,12,17,11,12,GRAPHITE_LIGHT);v.box(16,11,22,17,11,23,GRAPHITE_LIGHT);
+  const tender=new Voxels(5,3,3,VOXEL);tender.box(1,0,0,4,1,2,TRIM.industry);tender.box(2,2,1,3,2,1,IVORY);tender.set(4,1,1,CYAN,true);tender.box(0,0,1,0,1,1,MOLTEN,true);
   const spark=new Voxels(2,2,2,VOXEL);spark.box(0,0,0,1,1,1,WHITE,true);
-  const built=assemble('orbital_shipyard',[{voxels:v},{voxels:ship,pivot:at(14,7,11)},{voxels:spark,pivot:at(18,12,14)}]);
-  const [,hull,weld]=built.holders,y=hull.position.y;
-  return {group:built.group,dispose:built.dispose,animate:time=>{hull.position.y=y+Math.sin(time*.9)*.06;weld.visible=time*7%3<1;}};
+  const place=(x:number,y:number,z:number)=>new THREE.Vector3((x-19)*VOXEL,y*VOXEL,(z-18)*VOXEL);
+  const built=assemble('orbital_shipyard',[{voxels:v},{voxels:wheel,pivot:place(6.5,11.5,17.5)},{voxels:wing(),pivot:place(17,11,4)},{voxels:wing(),pivot:place(17,11,32)},{voxels:tender,pivot:place(30,14,30)},{voxels:spark,pivot:place(26,14,21)}]);
+  const [,rim,left,right,tug,weld]=built.holders,tugX=tug.position.x;
+  // Nothing in orbit throws a shadow on the colony far below.
+  built.group.traverse(object=>{object.castShadow=false;object.receiveShadow=false;});
+  for(const mesh of rim.children)mesh.position.y=-10.5*VOXEL;
+  return {group:built.group,dispose:built.dispose,animate:time=>{
+    rim.rotation.x=time*.35;left.rotation.z=right.rotation.z=-.5+Math.sin(time*.3)*.12;
+    tug.position.x=tugX+Math.sin(time*.45)*6*VOXEL;weld.visible=time*7%3<1;
+  }};
 }
 
 /** Research centre: an observatory drum and slit dome, a tracking dish and a lab module. */
@@ -354,7 +381,7 @@ function storageDepot(selected:boolean):Model {
 
 const BUILDERS:Record<string,(selected:boolean)=>Model>={ore_extractor:oreExtractor,civil_district:civilDistrict,solar_field:solarField,processor,volatile_well:volatileWell,
   fuel_refinery:fuelRefinery,manufacturing,orbital_shipyard:orbitalShipyard,research_lab:researchLab,civil_lab:civilLab,fundamental_lab:fundamentalLab,military_lab:militaryLab,storage_depot:storageDepot};
-/** Voxel models by installation id. Anything not listed here still uses the primitive models. */
+/** Voxel models by installation id. Defences have their own set in VoxelDefense. */
 export function createVoxelBuilding(id:string,selected:boolean):Model|null {
   return BUILDERS[id]?.(selected)??null;
 }

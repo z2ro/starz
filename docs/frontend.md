@@ -45,23 +45,25 @@ O `PlanetRenderer` Three.js é somente a camada de apresentação. A cena recebe
 superfície é uma CanvasTexture equiretangular determinística, baseada em
 `system + coordinates + planet_index`; água altera a proporção oceânica e temperatura
 altera a paleta. Atmosfera, iluminação estelar, districts agregados, luzes noturnas
-sutis, estaleiro orbital e fleets `ARRIVED` são representados por primitives. A
+sutis e fleets `ARRIVED` são representados por primitives; o estaleiro orbital é a mesma
+estação em voxels da cena de Instalações (`universe/VoxelBuilding.ts`), que também
+aparece em Visão geral e no modo procedural de Planeta (`space-scene-live/`). A
 superfície usa FBM/value noise determinístico em CanvasTexture 1024×512; a textura de
 relevo é apenas um bump map leve. A atmosfera usa um shader Fresnel simples, as luzes
 noturnas usam um shader de pontos limitado ao hemisfério escuro e o fundo usa três
 camadas de estrelas mais uma nebulosa discreta. Não há terrain simulation, física
 orbital ou autoridade de gameplay no renderer.
 
-O pipeline visual também possui `frontend/src/visual/AssetRegistry.ts`: os modelos locais
-(`orbital_shipyard.glb` e `horizon.glb`) são carregados pelo
-`GLTFLoader`, cacheados como cenas-fonte e clonados por instância. A ausência ou falha
+O pipeline visual também possui `frontend/src/visual/AssetRegistry.ts`: o modelo local
+`horizon.glb` é carregado pelo `GLTFLoader` (`orbital_shipyard.glb` continua registrado,
+mas o renderer não o usa mais), cacheado como cena-fonte e clonado por instância. A ausência ou falha
 de um arquivo mantém o fallback procedural; a limpeza da cena não libera recursos
 compartilhados do cache. Os caminhos esperados e a política de licenciamento estão em
 `frontend/assets/models/README.md`. Nenhum asset externo é baixado automaticamente.
 O parser de cores da textura escreve bytes sRGB diretamente, enquanto o renderer usa
 `SRGBColorSpace` e ACES tone mapping. Superfície, bump, costa, atmosfera e night lights
 usam a mesma amostragem determinística; posição da estrela é a fonte única da luz,
-atmosfera e composição. A estação/naves continuam fallback procedural até que modelos
+atmosfera e composição. As naves continuam fallback procedural até que modelos
 originais ou compatíveis sejam adicionados. Os modelos atuais são gerados pelos scripts
 determinísticos em `tools/blender/`, com materiais Principled embutidos; a convenção de
 autoria é Blender Z-up e `+Z` como forward. A validação `tests/asset_files.test.cjs`
