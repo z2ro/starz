@@ -1,6 +1,6 @@
 import {OrbitalCameraDirector,orbitalLabelRect} from './OrbitalCameraDirector';
 import {decorativeStars,orbitalFrame} from './galaxyVisuals';
-import {createOrbitalStar,ORBITAL_PALETTE} from './OrbitalStar';
+import {createOrbitalStars,ORBITAL_PALETTE} from './OrbitalStar';
 import {planetIdentity} from './planetIdentity';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -10,7 +10,7 @@ import { DEFAULT_SHIP_SETTINGS } from '../shipgeometrylab/shipLabTypes';
 import { FLEET_DESIGNS } from '../shipgeometrylab/FleetStudy';
 import { designForHull, type ShipDesignId } from '../visual/ShipDesignRegistry';
 import type { Catalog, GalaxySystem, State } from '../types/game';
-import { knownLocalFleets, orbitalPlanets, orbitalPosition, systemKey } from './galaxyPresentation';
+import { knownLocalFleets, orbitalPlanets, orbitalPosition, systemKey, systemStars } from './galaxyPresentation';
 
 type PlanetModel = ReturnType<typeof createLabPlanet>;
 /** One context only while the orbital workspace is open. All distances are display units. */
@@ -26,8 +26,7 @@ export class OrbitalSystemRenderer {
   private settings = { ...DEFAULT_SHIP_SETTINGS, pixelSize: 2 };
   private observer: ResizeObserver;
   private selectedOutline = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({length:80},(_,i)=>new THREE.Vector3(Math.cos(i/80*Math.PI*2),Math.sin(i/80*Math.PI*2),0))),new THREE.LineBasicMaterial({color:'#83e5e5',depthTest:true,depthWrite:false}));
-  private stellar=createOrbitalStar('starz:stellar:initial','G');
-  private star=this.stellar.mesh;
+  private stellar=createOrbitalStars('starz:stellar:initial',['G']);
   private stellarKey='';
   private light=new THREE.PointLight('#ffe2b6',3.1,0,0);
   private sky=new THREE.Group();
@@ -72,7 +71,7 @@ export class OrbitalSystemRenderer {
     this.labels.className = 'orbital-labels';this.leaders.classList.add('orbital-leaders');this.leaders.setAttribute('aria-hidden','true');this.labels.append(this.leaders);this.host.append(canvas,this.labels);
     this.camera.add(this.sky);this.sky.position.z=-100;this.scene.add(this.camera);
     this.selectedOutline.visible=false;
-    this.scene.add(this.selectedOutline,this.star, this.orbits, this.ships, this.light, new THREE.HemisphereLight('#9ab9cc', '#030711', .15));
+    this.scene.add(this.selectedOutline,this.stellar.root, this.orbits, this.ships, this.light, new THREE.HemisphereLight('#9ab9cc', '#030711', .15));
     canvas.addEventListener('pointerdown', this.pointerDown); canvas.addEventListener('pointerup', this.pointerUp); canvas.addEventListener('webglcontextlost', this.contextLost);
     this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(host); this.resetCamera(); this.resize();
     this.frameId = requestAnimationFrame(this.frame);
@@ -83,7 +82,7 @@ export class OrbitalSystemRenderer {
     if (Math.hypot(event.clientX - this.down.x, event.clientY - this.down.y) > 6) return;
     const box = this.host.getBoundingClientRect();
     this.ray.setFromCamera(new THREE.Vector2((event.clientX - box.left) / box.width * 2 - 1, -(event.clientY - box.top) / box.height * 2 + 1), this.camera);
-    const hit = this.ray.intersectObjects([...(this.star.visible?[this.star]:[]), ...this.planets.map(p => p.model.root), this.ships], true)[0];
+    const hit = this.ray.intersectObjects([...this.stellar.meshes.filter(mesh=>mesh.visible), ...this.planets.map(p => p.model.root), this.ships], true)[0];
     let object: THREE.Object3D | null = hit?.object ?? null;
     while (object) {
       if (typeof object.userData.planetIndex === 'number') { this.selectPlanet(object.userData.planetIndex); return; }
@@ -97,22 +96,23 @@ export class OrbitalSystemRenderer {
     const changedSystem = !this.system || systemKey(system) !== systemKey(this.system);
     const models = orbitalPlanets(system), key = JSON.stringify(models.map(p => [p.planet.planet_index, p.settings, p.atmosphere]));
     this.system = system; this.dirty = true;
-    this.star.visible=system.star?.present!==false;this.light.intensity=this.star.visible?3.1:0;
-    const stellarKey=`${systemKey(system)}:${system.star?.stellar_class??'G'}`;
+    const stars=systemStars(system),classes=stars.length?stars.map(star=>star.stellar_class):['G'];
+    const stellarKey=`${systemKey(system)}:${classes.join()}`;
     const changedStar=stellarKey!==this.stellarKey;
     if(changedStar){
-      this.scene.remove(this.star);this.stellar.dispose();this.stellar=createOrbitalStar(`starz:stellar:v1:${systemKey(system)}`,system.star?.stellar_class??'G',this.visualStarScale);this.star=this.stellar.mesh;this.scene.add(this.star);
-      this.light.color.copy(this.star.material.uniforms.color.value);this.host.dataset.starClass=system.star?.stellar_class??'UNKNOWN';
+      this.scene.remove(this.stellar.root);this.stellar.dispose();this.stellar=createOrbitalStars(`starz:stellar:v1:${systemKey(system)}`,classes,this.visualStarScale);this.scene.add(this.stellar.root);
+      this.host.dataset.starCount=String(classes.length);this.light.color.copy(this.stellar.main.material.uniforms.color.value);this.host.dataset.starClass=system.star?.stellar_class??'UNKNOWN';
       disposeLabObject(this.sky);this.sky.clear();
-      const stars=decorativeStars(`starz:orbital-sky:v2:${systemKey(system)}`,190);
+      const dust=decorativeStars(`starz:orbital-sky:v2:${systemKey(system)}`,190);
       for(const brightness of [.3,.52,.8]){
-        const points=stars.filter(p=>p.brightness===brightness),geometry=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(p.x*2-1,p.y*2-1,0)));
+        const points=dust.filter(p=>p.brightness===brightness),geometry=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(p.x*2-1,p.y*2-1,0)));
         const material=new THREE.PointsMaterial({color:brightness===.8?'#788582':'#304b65',size:brightness===.8?2:1,sizeAttenuation:false,transparent:true,opacity:brightness,depthWrite:false,toneMapped:false});
         const layer=new THREE.Points(geometry,material);layer.frustumCulled=false;this.sky.add(layer);
       }
-      this.star.visible=system.star?.present!==false;
       this.stellarKey=stellarKey;
     }
+    // A captured star is the main one; the companions stay and keep the light.
+    this.stellar.main.visible=system.star?.present!==false;this.light.intensity=this.stellar.meshes.some(mesh=>mesh.visible)?3.1:0;
     if (Number.isFinite(state.observed_at) && (this.lastObserved === undefined || state.observed_at! > this.lastObserved)) { this.lastObserved = state.observed_at; this.epoch = state.observed_at!; this.received = performance.now(); }
     if (key !== this.geographyKey) {
       this.planets.forEach(p => { this.scene.remove(p.model.root); disposeLabObject(p.model.root); p.label.remove();p.leader.remove(); }); this.planets = []; this.orbits.clear();
@@ -123,13 +123,13 @@ export class OrbitalSystemRenderer {
         label.setAttribute('aria-label', `Inspecionar planeta ${planet.name}`); label.onclick = () => this.selectPlanet(planet.planet_index); this.labels.append(label);
         const leader=document.createElementNS('http://www.w3.org/2000/svg','polyline');this.leaders.append(leader);
         this.planets.push({ model, index: planet.planet_index, slot, label, leader, labelWidth: label.offsetWidth || 170, labelHeight: label.offsetHeight || 44 }); this.scene.add(model.root);
-        const orbit = new THREE.LineLoop(this.orbitGeometry, this.orbitMaterial); const radius = orbitalPosition(system, planet.planet_index, 0, slot,this.stellar.radius).radius; orbit.scale.set(radius, 1, radius);orbit.userData.planetIndex=planet.planet_index; this.orbits.add(orbit);
+        const orbit = new THREE.LineLoop(this.orbitGeometry, this.orbitMaterial); const radius = orbitalPosition(system, planet.planet_index, 0, slot,this.stellar.orbitBase).radius; orbit.scale.set(radius, 1, radius);orbit.userData.planetIndex=planet.planet_index; this.orbits.add(orbit);
       });
       this.host.dataset.generationCount = String(++this.generationCount);
       this.geographyKey=key;
     }
-    this.orbits.children.forEach((orbit,i)=>{const planet=this.planets[i],radius=orbitalPosition(system,planet.index,0,planet.slot,this.stellar.radius).radius;orbit.scale.set(radius,1,radius);});
-    this.span=this.planets.length?orbitalPosition(system,this.planets[this.planets.length-1].index,0,this.planets.length-1,this.stellar.radius).radius:this.stellar.radius;
+    this.orbits.children.forEach((orbit,i)=>{const planet=this.planets[i],radius=orbitalPosition(system,planet.index,0,planet.slot,this.stellar.orbitBase).radius;orbit.scale.set(radius,1,radius);});
+    this.span=this.planets.length?orbitalPosition(system,this.planets[this.planets.length-1].index,0,this.planets.length-1,this.stellar.orbitBase).radius:this.stellar.radius;
     this.planets.forEach(p => {
       const planet = system.planets?.find(item => item.planet_index === p.index); if(!planet)return;
       const identity = planetIdentity(system,planet,state.planets), text=`P${identity.ordinal} · ${planet.name} · ${identity.label}`;
@@ -178,7 +178,7 @@ export class OrbitalSystemRenderer {
   private cameraBodies(){return this.planets.map(p=>({position:p.model.root.position,radius:PLANET_OUTER_RADIUS*p.model.root.scale.x,labelWidth:p.labelWidth,labelHeight:p.labelHeight}));}
   private positionPlanets(){
     const time=this.simulationTime();
-    this.planets.forEach(p=>{const orbit=orbitalPosition(this.system!,p.index,time,p.slot,this.stellar.radius);p.model.root.position.set(orbit.x,orbit.y,orbit.z);});
+    this.planets.forEach(p=>{const orbit=orbitalPosition(this.system!,p.index,time,p.slot,this.stellar.orbitBase);p.model.root.position.set(orbit.x,orbit.y,orbit.z);});
   }
   resetCamera(){this.cameraManual=false;this.positionPlanets();this.resize();}
   zoom(factor:number){this.manualCamera();this.dirty=true;this.camera.zoom=THREE.MathUtils.clamp(this.camera.zoom*factor,.65,5);this.camera.updateProjectionMatrix();}
@@ -188,7 +188,7 @@ export class OrbitalSystemRenderer {
     const box = this.host.getBoundingClientRect();if(box.width<1||box.height<1)return; this.width=box.width;this.height=box.height;
     let frame;
     if(!this.cameraManual){
-      this.positionPlanets();frame=this.director.reset(this.cameraBodies(),this.planets.length?this.span:0,this.stellar.radius,this.width,this.height);
+      this.positionPlanets();frame=this.director.reset(this.cameraBodies(),this.planets.length?this.span:0,this.stellar.radius,this.width,this.height,this.stellar.clearance);
     }else{
       this.camera.updateMatrixWorld(true);const m=this.camera.matrixWorld.elements;
       frame=orbitalFrame(this.planets.length?this.span:0,this.planets.length?Math.max(...this.planets.map(p=>PLANET_OUTER_RADIUS*p.model.root.scale.x)):0,this.width,this.height,{x:m[0],z:m[2]},{x:m[4],z:m[6]},this.stellar.radius);
@@ -197,7 +197,7 @@ export class OrbitalSystemRenderer {
     this.host.dataset.orbitalFrame=JSON.stringify(frame);this.host.dataset.starRadius=String(this.stellar.radius);
     if(!this.cameraManual){
       this.camera.updateMatrixWorld(true);const scale=this.height/(2*this.camera.top);
-      this.host.dataset.cameraLayout=JSON.stringify([{position:this.star.position,radius:this.stellar.radius},...this.planets.map(p=>({position:p.model.root.position,radius:PLANET_OUTER_RADIUS*p.model.root.scale.x}))].map(body=>{const point=body.position.clone().project(this.camera);return{x:(point.x+1)*this.width/2,y:(1-point.y)*this.height/2,r:body.radius*scale};}));
+      this.host.dataset.cameraLayout=JSON.stringify([{position:this.stellar.root.position,radius:this.stellar.radius},...this.planets.map(p=>({position:p.model.root.position,radius:PLANET_OUTER_RADIUS*p.model.root.scale.x}))].map(body=>{const point=body.position.clone().project(this.camera);return{x:(point.x+1)*this.width/2,y:(1-point.y)*this.height/2,r:body.radius*scale};}));
     }
     this.pipeline.resize(this.width, this.height, this.settings); this.renderer.setSize(this.pipeline.width, this.pipeline.height, false);
   }
@@ -209,10 +209,10 @@ export class OrbitalSystemRenderer {
       if(this.paused && !cameraChanged && !this.dirty){this.frameId=requestAnimationFrame(this.frame);return;}
       this.dirty = false;
       const time = this.simulationTime();
-      this.star.rotation.y=time*.006;
+      this.stellar.update(time,this.camera);
       this.sky.scale.set(this.camera.right/this.camera.zoom,this.camera.top/this.camera.zoom,1);
       this.planets.forEach(p => {
-        const orbit = orbitalPosition(this.system!, p.index, time,p.slot,this.stellar.radius); p.model.root.position.set(orbit.x, orbit.y, orbit.z);
+        const orbit = orbitalPosition(this.system!, p.index, time,p.slot,this.stellar.orbitBase); p.model.root.position.set(orbit.x, orbit.y, orbit.z);
         p.model.root.rotation.y = time * .015; p.model.cloudLayer.rotation.y = time * .019;
         p.model.atmosphere.material.uniforms.uLight.value.copy(p.model.root.position).negate().normalize();
       });
@@ -223,7 +223,7 @@ export class OrbitalSystemRenderer {
       this.host.dataset.cameraTarget=this.controls.target.toArray().join(',');this.host.dataset.cameraZoom=String(this.camera.zoom);this.host.dataset.cameraMoving=String(this.director.moving);
       this.scene.updateMatrixWorld(true); this.camera.updateMatrixWorld(true);
       const scale=this.height/(this.camera.top-this.camera.bottom)*this.camera.zoom;
-      const obstacles=[{position:this.star.position,radius:this.stellar.radius},...this.planets.map(p=>({position:p.model.root.position,radius:1.36*p.model.root.scale.x}))].map(body=>{const point=body.position.clone().project(this.camera);return{x:(point.x+1)/2*this.width,y:(1-point.y)/2*this.height,r:body.radius*scale};});
+      const obstacles=[{position:this.stellar.root.position,radius:this.stellar.radius},...this.planets.map(p=>({position:p.model.root.position,radius:1.36*p.model.root.scale.x}))].map(body=>{const point=body.position.clone().project(this.camera);return{x:(point.x+1)/2*this.width,y:(1-point.y)/2*this.height,r:body.radius*scale};});
       const placed: { left: number; right: number; top: number; bottom: number }[] = [];
       [...this.planets].sort((a,b) => Number(b.index === this.selectedIndex) - Number(a.index === this.selectedIndex)).forEach(p => {
         this.projection.copy(p.model.root.position).project(this.camera);

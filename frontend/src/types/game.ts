@@ -14,7 +14,7 @@ export type Ship = { id: string; hull_id: string; propulsion_id: string; fuel_id
 export type State = {
   economic_districts: District[]; empire_levels?: Record<string,number>; research_work?: number | null; building_quotes?: Record<string,{cost:Record<string,number>;duration:number;level:number;next_level:number}>;
   observed_at?: number;
-  system: { name: string; x: number; y: number; star: { stellar_class: string; mass: number; luminosity: number; age: number; activity: number }; planet: Planet };
+  system: { name: string; x: number; y: number; star: { stellar_class: string; mass: number; luminosity: number; age: number; activity: number }; companions?: Array<{ stellar_class: string; mass: number; luminosity: number; age: number; activity: number }>; planet: Planet };
   stocks: Record<string, number>;
   capacities: Record<string, number> & { energy_generation: number; energy_consumption: number; energy_coverage: number; industrial_capacity: number; construction_slots: number; construction_slots_available: number; shipyard_slots: number; shipyard_slots_available: number; effective_research_rate: number; workforce_supply: number; workforce_demand: number; workforce_coverage: number; crew_committed: number };
   population: { total: number; available: number; capacity: number };
@@ -40,7 +40,7 @@ export type State = {
   unlocked_content: string[];
 };
 export type GalaxyPlanet = { planet_index: number; name: string; gravity: number; temperature: number; water: number; radiation: number; viability: 'VIABLE' | 'HOSTILE' | 'UNINHABITABLE'; ownership: 'OWNED' | 'OCCUPIED' | 'UNCLAIMED'; colonization: { eligible: boolean; reason: string | null; population: number; cost: Record<string, number> } };
-export type GalaxySystem = { id: string; name?: string; x: number; y: number; distance: number; home: boolean; knowledge_level: 'UNKNOWN' | 'SURVEYED'; star?: { present?:boolean; canonical_star_id?:string; lifecycle?:string; reserved?:boolean; stellar_class: string; luminosity: number; activity: number }; planet?: { name: string; gravity: number; temperature: number; water: number; radiation: number }; planets?: GalaxyPlanet[] };
+export type GalaxySystem = { id: string; name?: string; x: number; y: number; distance: number; home: boolean; knowledge_level: 'UNKNOWN' | 'SURVEYED'; star?: { present?:boolean; canonical_star_id?:string; lifecycle?:string; reserved?:boolean; stellar_class: string; luminosity: number; activity: number }; /** The other stars of a system with several, brightest first. */ companions?: Array<{ stellar_class: string; luminosity: number; activity: number }>; planet?: { name: string; gravity: number; temperature: number; water: number; radiation: number }; planets?: GalaxyPlanet[] };
 export type Galaxy = { center: number[]; home: number[]; radius: number; systems: GalaxySystem[] };
 export type PlanetTab = 'overview' | 'districts' | 'orbit' | 'data';
 export type ActionName = 'build' | 'demolish' | 'research' | 'build-ship';

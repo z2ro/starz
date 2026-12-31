@@ -1,7 +1,7 @@
 import {expect,it,vi} from 'vitest';
 import * as THREE from 'three';
 import {chooseOrbitalCamera,OrbitalCameraDirector,orbitalLabelRect} from '../frontend/src/galaxy/OrbitalCameraDirector';
-import {createOrbitalStar} from '../frontend/src/galaxy/OrbitalStar';
+import {createOrbitalStar,createOrbitalStars} from '../frontend/src/galaxy/OrbitalStar';
 import {STELLAR_VISUAL_RADII,stellarAppearance,visualOrbitRadius} from '../frontend/src/galaxy/galaxyVisuals';
 import {orbitalPosition} from '../frontend/src/galaxy/galaxyPresentation';
 import {identityFixtures} from './fixtures/galaxyIdentity';
@@ -37,4 +37,34 @@ it('keeps long selected labels reachable in a short viewport',()=>{
  director.reset([body],2.64,1.42,370,180);director.focus(body,context,true,0);camera.lookAt(controls.target);camera.updateMatrixWorld(true);
  const scale=180/(2*camera.top)*camera.zoom,disks=[{position:new THREE.Vector3(),radius:1.42},body].map(p=>{const v=p.position.clone().project(camera);return{x:(v.x+1)*185,y:(1-v.y)*90,r:p.radius*scale};});
  expect(orbitalLabelRect(disks[1],180,44,370,180,disks)).toBeDefined();
+});
+
+it.each([['G','M'],['F','F','F'],['M','K','G']])('keeps the stars %s %s %s apart, and free of the planets at the default camera',(...classes)=>{
+ const stars=createOrbitalStars('several',classes.filter(Boolean)),system=identityFixtures.two;
+ for(const [width,height] of [[816,459],[370,230]])for(const count of [2,3]){
+  const at=(time:number)=>Array.from({length:count},(_,slot)=>{const p=orbitalPosition(system,slot,time,slot,stars.orbitBase);return{position:new THREE.Vector3(p.x,p.y,p.z),radius:1.28*.53,labelWidth:125,labelHeight:44};});
+  const camera=new THREE.OrthographicCamera(),director=new OrbitalCameraDirector(camera,{target:new THREE.Vector3(),enableDamping:true,update:()=>true});
+  director.reset(at(0),visualOrbitRadius(stars.orbitBase,count-1),stars.radius,width,height,stars.clearance);
+  const flat=(position:THREE.Vector3)=>{const v=position.clone().applyMatrix4(camera.matrixWorldInverse);return new THREE.Vector2(v.x,v.y);};
+  for(let time=0;time<900;time+=5){
+   stars.update(time,camera);stars.root.updateMatrixWorld(true);
+   const disks=stars.meshes.map((mesh,i)=>({at:flat(mesh.getWorldPosition(new THREE.Vector3())),r:stars.sizes[i]}));
+   disks.forEach((a,i)=>{expect(a.at.length()+a.r).toBeLessThanOrEqual(stars.radius+1e-6);disks.slice(i+1).forEach(b=>expect(a.at.distanceTo(b.at)).toBeGreaterThan(a.r+b.r));});
+   for(const planet of at(time))for(const star of disks)expect(flat(planet.position).distanceTo(star.at)).toBeGreaterThan(planet.radius+star.r);
+  }
+ }
+ stars.dispose();
+});
+it('stops the stars with the clock and releases each of them once',()=>{
+ const stars=createOrbitalStars('several',['G','K','M']),camera=new THREE.OrthographicCamera(),disposed:string[]=[];
+ const pose=(time:number)=>{stars.update(time,camera);return [...stars.root.quaternion.toArray(),...stars.meshes.map(mesh=>mesh.rotation.y)];};
+ expect(pose(10)).toEqual(pose(10));expect(pose(20)).not.toEqual(pose(10));
+ stars.meshes.forEach(mesh=>{mesh.geometry.addEventListener('dispose',()=>disposed.push('geometry'));mesh.material.addEventListener('dispose',()=>disposed.push('material'));mesh.material.uniforms.surface.value.addEventListener('dispose',()=>disposed.push('texture'));});
+ stars.dispose();expect(disposed.sort()).toEqual([...Array(3).fill('geometry'),...Array(3).fill('material'),...Array(3).fill('texture')]);
+});
+it('leaves a single star at the size, place and orbits that it had',()=>{
+ const one=createOrbitalStar('Asterion','K'),stars=createOrbitalStars('Asterion',['K']);
+ stars.update(100,new THREE.OrthographicCamera());
+ expect([stars.radius,stars.orbitBase,stars.clearance]).toEqual([one.radius,one.radius,0]);expect(stars.main.scale).toEqual(one.mesh.scale);
+ expect(stars.main.position.length()).toBe(0);expect(stars.root.quaternion.toArray()).toEqual([0,0,0,1]);one.dispose();stars.dispose();
 });
