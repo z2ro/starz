@@ -163,10 +163,6 @@ class ManyEmpires(Universe):
         self.assertEqual([len(self.state(empire)['fleets']) for empire in (a, b)], [1, 1])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
 class PartiesOfAnOrder(Universe):
     """A due order first advances each empire that it touches, however long ago that empire was read."""
@@ -241,3 +237,7 @@ class PartiesOfAnOrder(Universe):
             found = self.state(empire)['stocks']
             for resource, amount in stocks.items():
                 self.assertAlmostEqual(found[resource], amount, places=3, msg=resource)
+
+
+if __name__ == '__main__':
+    unittest.main()
