@@ -14,9 +14,11 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'scripts/playtest'), str(ROOT / 'scripts/balance')]
 from bot import Account, needed, slowest, unexplained  # noqa: E402
+from record import war  # noqa: E402
 from simulate import STARGRAVE, needed_levels, new_engine  # noqa: E402
 from starz.data import Catalog  # noqa: E402
 from starz.progression import research_quote  # noqa: E402
+from war import War  # noqa: E402
 
 
 class PlaytestTest(unittest.TestCase):
@@ -67,6 +69,49 @@ class PlaytestTest(unittest.TestCase):
         # Appears and vanishes.
         self.assertEqual(unexplained(reading(0, 100), reading(10, 170), {}, {})[0], {'ore': 50})
         self.assertEqual(unexplained(reading(0, 100), reading(10, 40), {}, {})[0], {'ore': -50})
+
+
+class Soldier(War):
+    """The part of an account that reads the reports, with an answer of the server that the test wrote."""
+    day = staticmethod(lambda at: at)
+
+    def __init__(self, name, battles):
+        self.name = self.empire = name
+        self.battles, self.war, self.raids, self.oddities = {}, [], [], []
+        self.catalog = {'ships': [], 'defenses': [{'id': 'strategic_missile', 'name': 'Míssil', 'cost': {'refined_alloy': 1050, 'components': 350}},
+                                                  {'id': 'point_defense', 'name': 'Canhão', 'cost': {'refined_alloy': 630, 'components': 210}}]}
+        self.guns = {d['id']: d for d in self.catalog['defenses']}
+        self.home = SimpleNamespace(credit={})
+        self.universe = {'battles': battles, 'reports': []}
+
+    def look(self):
+        return self.universe
+
+    def odd(self, text):
+        self.oddities.append(text)
+
+
+class WarTest(unittest.TestCase):
+    RAID = {'at': 5, 'kind': 'fleet', 'planet_id': 'p', 'planet_name': 'P', 'attacker': 'a', 'defender': 'b', 'outcome': 'attacker', 'loot': {'ore': 50}}
+    SALVO = {'at': 7, 'kind': 'missile', 'planet_id': 'p', 'planet_name': 'P', 'attacker': 'a', 'defender': 'b', 'outcome': 'resolved', 'loot': {}, 'incoming': 2,
+             'intercepted': 0, 'defenses_before': [{'type': 'point_defense'}] * 3, 'defenses_after': [{'type': 'point_defense'}] * 2}
+
+    def test_loot_is_credit_for_one_side_and_a_loss_for_the_other(self):
+        attacker, defender = Soldier('a', [self.RAID]), Soldier('b', [self.RAID])
+        for soldier in (attacker, attacker, defender):
+            soldier.news()
+        self.assertEqual((attacker.home.credit, attacker.raids), ({'ore': 50}, []))
+        self.assertEqual(defender.home.credit, {})
+        self.assertEqual([dict(defender.looted(*where)) for where in (('p', 4, 5), ('p', 5, 6), ('q', 4, 5))], [{'ore': 50}, {}, {}])
+
+    def test_a_battle_is_one_line_and_a_missing_or_doubled_report_is_odd(self):
+        attacker, defender = Soldier('a', [self.SALVO, self.RAID]), Soldier('b', [self.SALVO, self.SALVO])
+        attacker.news(), defender.news()
+        lines = war([attacker, defender]).splitlines()[2:]
+        self.assertEqual(len(lines), 2)
+        self.assertIn('| 2800 / 840 |', lines[1])  # Two missiles; one structure of three is gone.
+        self.assertEqual(attacker.oddities, [])
+        self.assertEqual([text.split(':')[0] for text in defender.oddities], ['relatório repetido', 'relatório que não chegou'])
 
 
 # Keeps each container, network and image as a file with its labels, and answers what run.sh asks about them.

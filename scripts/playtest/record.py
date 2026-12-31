@@ -3,6 +3,8 @@ import json
 from collections import Counter
 from statistics import median
 
+from war import value
+
 LABELS = {'dando ordens': 'dando ordens (sem a leitura do planeta natal)', 'ordens em curso': 'nada a pedir: pesquisas e obras em curso', 'refined_alloy': 'esperou Liga refinada',
           'components': 'esperou Componentes', 'volatiles': 'esperou Voláteis', 'raw_ore': 'esperou Minério',
           'ion_fuel': 'esperou combustível iônico', 'fusion_fuel': 'esperou combustível de fusão'}
@@ -14,6 +16,33 @@ def high(values, share=.9):
 
 def table(head, rows):
     return '\n'.join(['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head), *('| ' + ' | '.join(map(str, r)) + ' |' for r in rows)])
+
+
+def named(catalog, units):
+    names = {i['id']: i['name'] for i in (*catalog['ships'], *catalog['defenses'])}
+    return ', '.join(f'{n} {names[k]}' for k, n in sorted(units.items())) or '—'
+
+
+def war(accounts):
+    """The battles, once each although both sides have a report, and what only one side received."""
+    names, catalog, seen, first = {a.empire: a.name for a in accounts}, accounts[0].catalog, {}, accounts[0]
+    for a in accounts:
+        for key, battle in a.battles.items():
+            seen.setdefault(key, (battle, []))[1].append(a.name)
+    rows = []
+    for key, (b, readers) in sorted(seen.items()):
+        for name in {names[b['attacker']], names[b['defender']]} - {*readers}:
+            next(a for a in accounts if a.name == name).odd(f'relatório que não chegou: {key}')
+        what = {'fleet': 'batalha', 'missile': f'{b.get("incoming")} mísseis, {b.get("intercepted")} interceptados', 'stellar_bombardment': 'bombardeio'}[b['kind']]
+        ship = lambda side: (f'Stargrave {b[side + "_star"][0]["hp"]:.0f}/{b[side + "_star"][0]["shield"]:.0f} → {b[side + "_star"][1]["hp"]:.0f}/{b[side + "_star"][1]["shield"]:.0f}; '
+                             if b[side + '_star'][0] else '')
+        lost = lambda side: f'{value(b[side + "_lost"]):.0f}'
+        rows.append([f'{first.day(b["at"]):.2f}', f'{names[b["attacker"]]} → {names[b["defender"]]} ({b.get("planet_name", "")})', f'{what}, {b["rounds"]} rodadas' if b['rounds'] else what,
+                     ship('attacker') + named(catalog, b['attacker_ships']), ship('defender') + named(catalog, b['defender_ships']) + ' / ' + named(catalog, b['defenses']),
+                     {'attacker': 'vence quem ataca', 'defender': 'vence quem defende', 'draw': 'sem vencedor', 'resolved': '—'}[b['outcome']],
+                     f'{lost("attacker")} / {lost("defender")}', f'{sum(b["loot"].values()):.0f}',
+                     f'níveis {b["infrastructure_losses"]}' if b.get('infrastructure_losses') else f'subsistema {b["subsystem_damage"]:.0f}' if b['subsystem_damage'] else ''])
+    return table(['Dia', 'Quem', 'O quê', 'Ataca com', 'Defende com', 'Resultado', 'Perdas (Liga + Componentes + Voláteis)', 'Saque', 'Dano'], rows) if rows else ''
 
 
 def report(accounts, seconds, errors):
@@ -45,6 +74,11 @@ def report(accounts, seconds, errors):
     for title, group in (('Recusas que o estado não deixava prever', [c for c in refused if not c['probe']]), ('Tentativas feitas para ver a resposta', [c for c in refused if c['probe']])):
         count = Counter((c['account'], c['path'], c['status'], str(c['detail'])[:160]) for c in group)
         parts.append(f'**{title}: {len(group)}**' + ('\n\n' + table(['Conta', 'Rota', 'Vezes', 'Resposta'], [[k[0], k[1], n, f'{k[2]}: {k[3]}'] for k, n in count.most_common(20)]) if group else ''))
+    battles = war(accounts)
+    if battles:
+        parts.append('**Batalhas, no relatório dos jogadores**\n\n' + battles)
+        orders = sorted(((o, a.name) for a in accounts for o in a.war), key=lambda x: x[0]['at'])
+        parts.append('**Ordens da guerra**\n\n' + table(['Dia', 'Conta', 'Ordem', 'Rota', 'Resposta'], [[f'{o["day"]:.2f}', name, o['what'], o['path'], f'{o["status"]}: {o["answer"]}'] for o, name in orders]))
     broken = [c for c in calls if c['status'] == 0 or c['status'] >= 500]
     parts.append(f'**Erros 500 ou sem resposta:** {len(broken)}' + ''.join(f'\n- {c["account"]} {c["method"]} {c["path"]}: {c["status"]} {c["detail"]}' for c in broken[:10]))
     odd = {a.name: {k: (len(v), v[0]) for k, v in a.oddities.items()} for a in accounts}
@@ -57,7 +91,8 @@ def report(accounts, seconds, errors):
     for a in accounts:
         data['accounts'][a.name] = {'marks': a.marks, 'waits': a.waits, 'fuel_idle': a.fuel_idle, 'lags': [round(x, 1) for x in a.lags],
                                     'levels': a.home.levels, 'technologies': a.home.state['empire_levels'], 'stocks': a.home.stocks,
-                                    'oddities': a.oddities, 'notes': a.notes}
+                                    'oddities': a.oddities, 'notes': a.notes, 'war': a.war, 'battles': a.battles,
+                                    'ships': dict(Counter(s['hull_id'] for s in a.home.state['ships'])), 'colonies': [{'trips': c.trips, 'delivered': c.delivered, 'fuel': c.fuel} for c in getattr(a, 'colonies', [])]}
     return '\n\n'.join(parts) + '\n', data
 
 

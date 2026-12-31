@@ -1,7 +1,7 @@
 #!/bin/sh
 # Plays StarZ through the public API, from an empty database, and prints the record.
 #
-#   scripts/playtest/run.sh                 the match, up to the Stargrave
+#   scripts/playtest/run.sh                 the match, up to the fight of the Stargrave and the peace after it
 #   scripts/playtest/run.sh speeds [A B]    two servers at the same time up to tier III, at speeds A and B
 #
 # SPEED, MINUTES (limit of the match), WAIT (limit in seconds for a server to answer) and OUT (folder of the record) may
