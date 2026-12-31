@@ -1,10 +1,11 @@
-import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {StellarView} from '../frontend/src/universe/StellarView';
 import {custodyAttempts,type StellarSnapshot,type StellarUnit} from '../frontend/src/universe/stellar';
 import {confirmedSubsystems,IntelligenceReport,type IntelligenceReportData} from '../frontend/src/universe/IntelligenceReport';
 import {readMissionDraft,saveMissionDraft} from '../frontend/src/universe/missionDraft';
+import {duration} from '../frontend/src/app/format';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import catalog from './fixtures/fleet-api-catalog.json';
 const mock=vi.hoisted(()=>({api:vi.fn(),stellar:{} as StellarSnapshot,custody:{units:[] as StellarUnit[],operations:[]},invalidate:vi.fn().mockResolvedValue(undefined)}));
@@ -15,7 +16,7 @@ vi.mock('../frontend/src/api/client',()=>({apiRequest:mock.api}));
 vi.mock('../frontend/src/components/ships/ShipPreviewScene',()=>({default:()=> <p>Modelo aprovado</p>}));
 beforeEach(()=>{mock.api.mockReset().mockResolvedValue({});const unit:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:'home',state:'operational',roles:{operational_owner:true,historical_owner:true,custodian:false,controller:true},payload:{hp:100,shield:50,energy:1000,subsystems:{containment:100,shielding:100,control:100,propulsion:100,weapons:100}}};mock.stellar={projects:[],modules:[],units:[unit],contacts:[],profile:'experimental',experimental:true,module_cargo:50,module_cost:{components:100},module_work:600,phase_seconds:600,phases:[]};mock.custody={units:[unit],operations:[]};});
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks();});
-function mount(tab='projects',shipCount=0){const state=planetSnapshot();if(shipCount)state.ships=Array.from({length:shipCount},(_,i)=>({id:`ship-${i}`,hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:1,mass:1,ready_at:0}));state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return render(<MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback:vi.fn()}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>);}
+function mount(tab='projects',shipCount=0,speed?:number,setFeedback=vi.fn()){const state=planetSnapshot();state.speed=speed;if(shipCount)state.ships=Array.from({length:shipCount},(_,i)=>({id:`ship-${i}`,hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:1,mass:1,ready_at:0}));state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return render(<MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>);}
 it('keeps the UUID idempotency key on retry and surfaces the exact server blocker',async()=>{mock.api.mockRejectedValueOnce(new Error('Estrela já reservada.'));mount();fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));expect(await screen.findByRole('alert')).toHaveTextContent('Estrela já reservada.');fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));await waitFor(()=>expect(mock.api).toHaveBeenCalledTimes(2));const first=JSON.parse(mock.api.mock.calls[0][1].body),second=JSON.parse(mock.api.mock.calls[1][1].body);expect(first.planet_id).toBe('home');expect(first.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);expect(second.idempotency_key).toBe(first.idempotency_key);expect(mock.api.mock.calls[0][0]).toBe('/api/universe/stellar/reserve');});
 it('manufactures a real selected module at the selected planet',async()=>{mount('modules');fireEvent.change(screen.getByLabelText('Tipo de módulo'),{target:{value:'propulsion'}});fireEvent.click(screen.getByRole('button',{name:'Fabricar módulo'}));await waitFor(()=>expect(mock.api).toHaveBeenCalled());expect(JSON.parse(mock.api.mock.calls[0][1].body)).toMatchObject({planet_id:'home',kind:'propulsion'});});
 it('requires a fresh server preview when unit order input changes',async()=>{mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeEnabled());expect(JSON.parse(mock.api.mock.calls[0][1].body)).toMatchObject({unit_id:'unit',target_planet_id:'home',action:'move',preview:true});fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'attack'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();});
@@ -76,4 +77,53 @@ it('says why a system with several stars cannot be captured before the player tr
  fireEvent.change(screen.getByLabelText('Coordenada Y'),{target:{value:'-2'}});expect(reserve).toBeDisabled();
  expect(screen.getByRole('status')).toHaveTextContent('O sistema 4:-2 tem 3 estrelas e não pode ser capturado');
  fireEvent.click(reserve);expect(mock.api).not.toHaveBeenCalled();
+});
+
+describe('a bombardment under preparation',()=>{
+ const NOW=1800000000,UNTIL=NOW+7200;
+ function preparing(left=UNTIL-NOW){const unit=mock.stellar.units[0];unit.cancellable={order_id:'order',target_planet_id:'target',until:NOW+left};unit.payload={...unit.payload!,energy_at:NOW,active_order_id:'order',active_action:'bombard'};}
+ const open=(notice=vi.fn())=>{const view=mount('units',0,undefined,notice);fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));return view;};
+ const cancel=()=>screen.getByRole('button',{name:'Cancelar bombardeio'}),confirm=()=>screen.getByRole('button',{name:'Confirmar'});
+ const sent=()=>mock.api.mock.calls.map(([path,init])=>({path,...JSON.parse(init.body)}));
+ beforeEach(()=>{vi.spyOn(Date,'now').mockReturnValue(NOW*1000);});
+ afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
+ it('names the planet and the limit, and tells of the energy before the order goes',async()=>{
+  preparing();open();
+  expect(screen.getByRole('heading',{name:'Bombardeio em preparação: Outro império · 1:0:0'})).toBeTruthy();
+  expect(screen.getByText(/Pode ser cancelado até/)).toHaveTextContent(`${new Date(UNTIL*1000).toLocaleString('pt-BR')} · faltam 2h 0min`);
+  expect(screen.queryByText(/energia não voltam/)).toBeNull();fireEvent.click(cancel());
+  expect(screen.getByText(/Os 2\.000 de energia não voltam/)).toBeTruthy();expect(mock.api).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Voltar'}));expect(mock.api).not.toHaveBeenCalled();fireEvent.click(cancel());
+  fireEvent.click(confirm());await waitFor(()=>expect(mock.invalidate).toHaveBeenCalled());
+  expect(sent()).toEqual([{path:'/api/universe/stargrave',planet_id:'home',action:'cancel',unit_id:'unit',order_id:'order',idempotency_key:expect.stringMatching(/^[0-9a-f-]{36}$/)}]);
+ });
+ it('shows a refusal, and a repeated click carries the same key',async()=>{
+  preparing();mock.api.mockRejectedValueOnce(new Error('Este bombardeio não está mais em preparação: não há o que cancelar.'));const notice=vi.fn();open(notice);
+  fireEvent.click(cancel());fireEvent.click(confirm());
+  expect(await screen.findByRole('alert')).toHaveTextContent('Este bombardeio não está mais em preparação');
+  expect(notice).toHaveBeenCalledWith({kind:'error',message:'Este bombardeio não está mais em preparação: não há o que cancelar.'});
+  await waitFor(()=>expect(cancel()).toBeEnabled());fireEvent.click(cancel());fireEvent.click(confirm());
+  await waitFor(()=>expect(mock.api).toHaveBeenCalledTimes(2));const [first,second]=sent();expect(second.idempotency_key).toBe(first.idempotency_key);
+ });
+ it('takes the button away at the limit, by the clock of the server',()=>{
+  vi.useFakeTimers();vi.setSystemTime(NOW*1000);preparing(3);open();expect(cancel()).toBeTruthy();fireEvent.click(cancel());
+  act(()=>{vi.mocked(Date.now).mockRestore?.();vi.setSystemTime((NOW+3)*1000);vi.advanceTimersByTime(1000);});
+  expect(screen.queryByRole('button',{name:'Cancelar bombardeio'})).toBeNull();expect(screen.queryByRole('button',{name:'Confirmar'})).toBeNull();
+  expect(screen.getByText(/A preparação terminou/)).toBeTruthy();
+ });
+ it('has no button without a bombardment, and the quote says that it can be cancelled',async()=>{
+  mock.stellar.units[0].cancellable=null;mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:2000});open();
+  expect(screen.queryByRole('button',{name:'Cancelar bombardeio'})).toBeNull();
+  fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'bombard'}});fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'target'}});
+  fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));
+  expect(await screen.findByText(/Você pode cancelar a preparação até a conclusão, e a paz a encerra/)).toBeTruthy();expect(screen.queryByText(/interrompível/)).toBeNull();
+ });
+});
+it.each([[undefined,'3d'],[600,'8min'],[7,'10h 18min']])('says how long a phase takes at the speed %s of the universe',(speed,text)=>{
+ mock.stellar.phase_seconds=259200;mock.stellar.phases=[{phase:1,module_kind:'containment',research:[]}];
+ mock.stellar.projects=[{id:'project',project_id:'project',source_id:'source',status:'reserved',completed_phases:0,x:2,y:1,stocks:{},star_present:true,phase_records:[]}];
+ mount('projects',0,speed);expect(screen.getByText(/Manifesto:/)).toHaveTextContent(`0 módulos entregues · ${text} por fase.`);
+});
+it('writes days, hours and minutes, and no hour of 60 minutes',()=>{
+ expect([30,90,3599,3600,5400,86399,86400,93780,259200].map(duration)).toEqual(['30s','2min','1h 0min','1h 0min','1h 30min','1d','1d','1d 2h 3min','3d']);
 });

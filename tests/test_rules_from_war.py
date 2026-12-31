@@ -18,6 +18,7 @@ from starz.db.store import utc
 from starz.economy import RECRUIT_COST
 from starz.persistent import routes
 from starz.persistent.combat import MISSILE_LEVEL_DAMAGE, damage_installations, resolve_battle
+from starz.persistent.combat_rules import STELLAR_RULES
 from starz.persistent.stargrave import command as stargrave_command
 from starz.simulation import Engine
 import test_api
@@ -25,6 +26,7 @@ import test_empire_lifecycle as lifecycle_fixtures
 import test_many_empires as many_fixtures
 import test_persistent_universe as sql_fixtures
 from test_combat3 import engine, ship, unit
+from tests.universe_state import ROOT
 
 HOUR = 3600
 PEACE = ('Operação Stargrave: sem bombardeio, porque a guerra acabou.',
@@ -387,6 +389,10 @@ class LastWell(unittest.TestCase):
         self.assertEqual([key for key, item in districts.items() if 'refined_alloy' in item.production], ['processor'])
         self.assertIn('volatiles', districts['processor'].processing)
         self.assertTrue(next(d for d in api.game_catalog()['districts'] if d['id'] == 'volatile_well')['last_level_stays'])
+
+    def test_the_screen_names_the_energy_that_a_bombardment_costs(self):
+        source = (ROOT / 'frontend/src/universe/stellar.ts').read_text()
+        self.assertIn(f"export const BOMBARD_ENERGY={STELLAR_RULES['bombard_energy']};", source)
 
 
 if __name__ == '__main__':
