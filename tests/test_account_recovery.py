@@ -266,21 +266,21 @@ class Recovery(Accounts):
         self.assertEqual([self.recover(one).status_code for one in (code, recovered.json()['recovery_code'])], [401, 401])
 
     def test_no_password_is_hashed_while_the_universe_is_locked(self):
-        visitor, _, code = self.register()
+        visitor, _, _ = self.register()
         plain, held = security.password_hash, []
 
         def watched(*arguments):
             with self.db.connect() as connection:
-                held.append(connection.scalar(text("SELECT count(*) FROM pg_locks JOIN pg_database d ON d.oid = database "
-                                                   "WHERE locktype = 'advisory' AND d.datname = current_database()")))
+                held.append(connection.scalar(text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = ANY(:own)"),
+                                              {'own': list(self.processes)}))
             return plain(*arguments)
         with patch.object(routes, 'password_hash', side_effect=watched), patch.object(security, 'password_hash', side_effect=watched):
-            self.assertEqual(visitor.post('/api/auth/recovery-code', json={'password': PASSWORD}).status_code, 200)
+            fresh = visitor.post('/api/auth/recovery-code', json={'password': PASSWORD}).json()['recovery_code']
             self.login(PASSWORD)
-            self.recover(code)
+            self.assertEqual(self.recover(fresh).status_code, 200)
             self.register('other')
         self.assertEqual(held, [0] * len(held))
-        self.assertGreaterEqual(len(held), 3)
+        self.assertGreaterEqual(len(held), 4)
 
     def test_an_extinct_empire_comes_back_like_at_the_login(self):
         _, account, code = self.register()
