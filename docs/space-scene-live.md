@@ -57,7 +57,8 @@ descriptor's `infrastructure.station` still means the lab outpost and stays UNKN
 
 This scene also draws Overview and the PROCEDURAL mode of Planet, through
 `PlanetProceduralView`. There `heroFrustum` fits the planet between the HTML overlays;
-an inset as tall as the hero comes from a hidden overlay and counts as zero.
+an inset as tall as the hero counts as zero, which covers a hidden overlay and also a header taller
+than a very short hero.
 
 ## Rendering, updates and lifecycle
 
