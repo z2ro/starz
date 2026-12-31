@@ -31,6 +31,8 @@
 @media(max-height:500px){
  .universe-login.session-page:is(.session-recover,.session-code-page) form>h2{break-before:auto}
  .universe-login.session-recover form>label+label,.universe-login.session-code-page .session-copied+p{break-before:column;margin-top:0}
+ .universe-login.session-register form:has(>[role=alert])>h2{break-before:auto}
+ .universe-login.session-register form:has(>[role=alert])>label+label{break-before:column;margin-top:0}
  .universe-login.session-page .session-password{margin:4px 0;break-inside:avoid}
  .session-page .session-code{margin:8px 0;padding:8px}
  .session-page .session-lost>p{font-size:13px;line-height:1.35}

@@ -9,8 +9,8 @@ const long=(text:string)=>[...text].length;
 export const nameProblem=(name:string)=>/^[a-zA-Z][a-zA-Z0-9_]{2,23}$/.test(name)?'':'O nome tem 3 a 24 letras sem acento, números ou _, e começa por letra.';
 export const passwordProblem=(password:string)=>long(password)<12?'A senha precisa ter pelo menos 12 caracteres.':long(password)>128?'A senha pode ter no máximo 128 caracteres.':'';
 export const codeProblem=(code:string)=>!code.trim()?'Digite o código de recuperação.':long(code)>128?'O código é longo demais: são sete grupos de quatro caracteres.':'';
-/** A request without an answer may have been accepted: `lost` says what to do then. */
-export const failure=(error:unknown,lost:string)=>error instanceof ApiError?error.message:`O servidor não respondeu. ${lost}`;
+/** A request without an answer, or with a failure of the server or of what stands before it, may have been accepted: `lost` says what to do then. */
+export const failure=(error:unknown,lost:string)=>error instanceof ApiError&&error.status<500?error.message:`O servidor não respondeu. ${lost}`;
 
 // Only the choice to close the reminder is stored, never a code or a password.
 const reminderKey=(account:Account)=>`starz.recovery-reminder.v1.${account.empire_id}`;

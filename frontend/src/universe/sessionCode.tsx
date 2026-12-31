@@ -41,10 +41,11 @@ export function AskCode({username,stillIn,onCode,onBack}:{username:string;stillI
    // The answer with a code does not name its account. Asked before, the password goes to no other account; asked after, the code stands under no other name.
    if(!await stillIn())return;
    sent=true;
-   const {recovery_code}=await apiRequest<{recovery_code:string}>('/api/auth/recovery-code',{method:'POST',body:JSON.stringify({password})});
+   const {recovery_code}=await apiRequest<{recovery_code?:string}>('/api/auth/recovery-code',{method:'POST',body:JSON.stringify({password})});
+   if(!recovery_code)throw new Error('The answer came without its code.');
    // A form that was closed on the way met another account, even if the first one is back.
    if(await stillIn()&&open.current)await onCode(recovery_code);
-  }catch(e){setError(failure(e,sent?'O código anterior pode já não valer: peça outro.':'Tente de novo.'));setBusy(false);}
+  }catch(e){setError(failure(e,sent?'O código anterior pode já não valer: faça outro em “Código de recuperação”.':'Tente de novo.'));setBusy(false);}
  }
  return <main className="universe-login session-page"><form noValidate onChange={()=>setError('')} onSubmit={e=>void submit(e)}><span className="eyebrow">COMANDANTE {username}</span><h1>STARZ</h1><h2>Código de recuperação</h2>
   <p>Com ele você volta à conta se esquecer a senha. O código novo aparece uma vez, e o anterior deixa de valer.</p>
