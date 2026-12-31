@@ -1,4 +1,4 @@
-"""What a player reads is in Portuguese, with the names of the catalog and numbers as the screens write them."""
+"""What a player reads is in Portuguese, with the names of the catalog and a decimal comma."""
 import unittest
 from unittest.mock import patch
 
@@ -14,7 +14,7 @@ class Wording(unittest.TestCase):
     def setUp(self):
         self.catalog = universe_catalog()
 
-    def test_amounts_are_written_as_the_screens_write_them(self):
+    def test_amounts_have_a_decimal_comma_and_at_most_one_decimal(self):
         for value, text in ((20, '20'), (20.0, '20'), (16.2, '16,2'), (2.25, '2,3'), (1234567.89, '1.234.567,9'),
                             (1e8, '100.000.000'), (20 * .9 / .9, '20'), (0, '0'), (.04, 'menos de 0,1'), (.05, '0,1')):
             self.assertEqual(wording.amount(value), text)
