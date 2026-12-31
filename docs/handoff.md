@@ -208,8 +208,15 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 - O item escolhido é guardado pela chave. Se ele sai da lista, o painel diz isso e não oferece ordem.
 - Depois de uma ordem, os botões esperam o estado novo e pelo menos 700 ms, para um clique duplo enviar uma ordem só.
 - "Publicar oferta" usa cartões só com mais de 1180 px de largura e 860 px de altura. Abaixo disso, os campos ficam nas páginas do painel, como no celular: o que fica fora de `ContentPages` é cortado pelo shell.
-- `STARZ_QA_VIEWS=diplomacy,market,reports node scripts/visual-qa.cjs` percorre abas, cartões e páginas e falha se um campo, texto ou ação ficar fora de alcance ([relations-flow.cjs](../scripts/visual-qa/relations-flow.cjs)). Inclui tablets e celular deitado.
+- `STARZ_QA_VIEWS=diplomacy,market,reports node scripts/visual-qa.cjs` percorre abas, cartões e páginas e falha se um campo ou ação ficar fora de alcance, ou se um texto fora dos cartões for cortado ([relations-flow.cjs](../scripts/visual-qa/relations-flow.cjs)). Inclui tablets e celular deitado.
 - Mercado abre em "Ofertas abertas". O estado não traz o prazo de entrega, então a tela não mostra um número.
+
+### Celular (31/12/2026)
+
+- Celular deitado é a janela com até 500 px de altura. Ele segue as regras do celular em pé (uma área por vez, em abas) e tem a barra de setores à esquerda. As regras que valem para o jogo inteiro no celular estão em [phone.css](../frontend/src/pixel-command/master/phone.css), importado por último.
+- Um link sozinho em uma linha usa a classe `action-link`, que dá 44 px de altura ao toque.
+- `STARZ_QA_VIEWS=phone node scripts/visual-qa.cjs` percorre as telas por toques em 390×844, 390×650, 360×640 e 844×390 ([phone-flow.cjs](../scripts/visual-qa/phone-flow.cjs)). `phone-<tela>` escolhe uma tela e `STARZ_QA_SHARD=k/n` divide os casos entre processos, cada um com a sua pasta em `STARZ_QA_OUTPUT`.
+- Em 640×360 e 667×375 a verificação ainda acha faltas, por exemplo "Demolir um nível" do Processador de materiais fora da tela.
 
 ## 6. Validação recente e evidências locais
 
@@ -335,4 +342,4 @@ Decisões respondidas pelo responsável:
 - as defesas ficam no mesmo terreno da colônia, em cena própria;
 - aparência por faixa de nível: agora não.
 
-Publicado até `4a1f9e0`. Os commits seguintes são locais até o responsável rodar `git push origin experiment/persistent-universe`.
+O trabalho está na `main`.
