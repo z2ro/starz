@@ -1,14 +1,13 @@
 """What it takes to stop a Stargrave under other rules, resolved by the real battle code.
 
 Usage: python scripts/balance/fortress.py [--check] [option ...]
-Without options it compares ``OPTIONS``. An option is a name of ``OPTIONS`` or rules such as ``spill=1,shots=2,subsystem_hp=24000``: any key of
+Without options it compares ``OPTIONS``. An option is a name of ``OPTIONS`` or rules such as ``spill=0,shots=2,subsystem_hp=24000``: any key of
 ``STELLAR_RULES`` or of ``EXTRA``. Rules change in memory only; the game reads combat_rules.py. ``--check`` prints the numbers of match-with-a-war.md.
 Budgets are alloy + components in Dominion (35,700 each). One wave an hour, 20 hours at most; nothing repairs the Stargrave unless the option says so.
 """
 import sys
 from collections import Counter
 from contextlib import ExitStack, contextmanager
-from copy import deepcopy
 from itertools import combinations_with_replacement
 from multiprocessing import Pool
 from multiprocessing.pool import ThreadPool
@@ -25,16 +24,17 @@ from starz.persistent.combat_rules import STELLAR_RULES
 from starz.persistent.stargrave import apply_result, combat_units
 
 HOURS, HOUR = 20, 3600
-# Rules that the game does not have. shots: shots a round, each with weapon_damage and weapon_energy. spill: what a shot does not need to destroy
-# its target goes on to the next one; 1: ships and structures, 2: from ship to ship only. shield_hours, repair_hours: hours to bring an empty
-# shield, or structure and subsystems, back to the maximum.
-EXTRA = {'shots': 1, 'spill': 0, 'shield_hours': 0, 'repair_hours': 0}
+# Rules outside STELLAR_RULES, with the value of the game. shots: shots a round, each with weapon_damage and weapon_energy. spill: what a shot
+# passes through (PASSES); 0 is the rule until 31/12/2026. shield_hours, repair_hours: hours to bring an empty shield, or structure and subsystems,
+# back to the maximum.
+EXTRA = {'shots': 1, 'spill': 2, 'shield_hours': 0, 'repair_hours': 0}
+PASSES = ((), ('ship', 'defense'), battle_code.STELLAR_SHOT_PASSES)
 OPTIONS = {
-    'hoje': {},
-    'segue entre naves': {'spill': 2},
-    'segue entre naves, metade da energia': {'spill': 2, 'weapon_energy': 200, 'shield_energy': 100},
+    'antes, um alvo por tiro': {'spill': 0},
+    'hoje, segue entre naves': {},
+    'segue entre naves, metade da energia': {'weapon_energy': 200, 'shield_energy': 100},
     'segue em naves e estruturas': {'spill': 1},
-    '5 tiros de 500': {'shots': 5, 'weapon_damage': 500, 'weapon_energy': 80},
+    '5 tiros de 500, um alvo por tiro': {'spill': 0, 'shots': 5, 'weapon_damage': 500, 'weapon_energy': 80},
 }
 # Levels that the fleet of the match had. Naval doctrine 3 comes with fleet coordination and adds 15% to the weapons.
 LEVEL5 = {'weapons': 5, 'armor': 5, 'shields': 5, 'naval_doctrine': 3, 'containment_warfare': 1}
@@ -61,36 +61,9 @@ def effect(catalog, state, key):
     return EFFECTS[known]
 
 
-def plans(shooters, targets, ammo, *, extra, **options):
-    """``combat.plans``, called again for each further shot and for the damage that a destroyed target leaves over."""
-    stars = [u for u in shooters if u['kind'] == 'stellar']
-    hits = PLANS([u for u in shooters if u['kind'] != 'stellar'], targets, ammo, **options)
-    if not stars: return hits
-    real, ahead = {t['id']: t for t in targets}, deepcopy(targets)
-    pool = [t for t in ahead if t.get('pool', 0) > 0]
-    profile = options.get('profile', (1, 1))
-    planned = {t['id']: t for t in ahead}
-    battle_code.apply_hits([(planned[h[0]['id']], *h[1:]) for h in hits], ahead, pool, profile=profile)
-    for star in stars:
-        full, energy = star['damage'], star['_weapon_energy']
-        for _ in range(extra['shots']):
-            star.update(damage=full, _weapon_energy=energy)
-            within = ahead
-            while star['damage'] > 0:
-                shot = PLANS([star], within, ammo, **options)
-                if not shot: break
-                target, damage, *part = shot[0]
-                left = 0
-                if not part and target['kind'] in ((), ('ship', 'defense'), ('ship',))[extra['spill']]:
-                    if extra['spill'] == 2: within = [t for t in ahead if t['kind'] == 'ship']
-                    needed = ((sum(t['pool'] for t in pool) + target['shield']) / profile[0] + target['hp'] * target['armor'] / profile[1]) * (1 + 1e-9)
-                    left, damage = max(0, damage - needed), min(damage, needed)
-                hit = (damage, *part)
-                hits.append((real[target['id']], *hit))
-                battle_code.apply_hits([(target, *hit)], ahead, pool, profile=profile)
-                star.update(damage=left, _weapon_energy=0)  # The rest of a shot costs no energy.
-        star.update(damage=full, _weapon_energy=energy)
-    return hits
+def plans(shooters, targets, ammo, *, shots, **options):
+    """``combat.plans`` with several shots of each Stargrave."""
+    return PLANS([u for u in shooters for _ in range(shots if u['kind'] == 'stellar' else 1)], targets, ammo, **options)
 
 
 def settle_energy(row, now, extra):
@@ -114,8 +87,9 @@ def rules(option):
     with ExitStack() as stack:
         stack.enter_context(patch.object(battle_code, 'effect', effect))
         stack.enter_context(patch.dict(STELLAR_RULES, {k: v for k, v in option.items() if k not in EXTRA}))
-        if extra['shots'] > 1 or extra['spill']:
-            stack.enter_context(patch.object(battle_code, 'plans', lambda *a, **k: plans(*a, extra=extra, **k)))
+        stack.enter_context(patch.object(battle_code, 'STELLAR_SHOT_PASSES', PASSES[extra['spill']]))
+        if extra['shots'] > 1:
+            stack.enter_context(patch.object(battle_code, 'plans', lambda *a, **k: plans(*a, shots=extra['shots'], **k)))
         if extra['shield_hours'] or extra['repair_hours']:
             stack.enter_context(patch.object(stellar_code, 'settle_energy', lambda row, now: settle_energy(row, now, extra)))
         yield
@@ -292,9 +266,9 @@ def siege(option, name, battles=HOURS):
 
 
 def check():
-    """The numbers of match-with-a-war.md with the rules of the game."""
+    """The numbers of match-with-a-war.md, with the rule of that day: each shot ends at its first target."""
     aimed = {'containment_warfare': 1}
-    print('A frota da partida com as regras do jogo: batalhas, batalha em que incapacita, valor perdido')
+    print('A frota da partida com a regra daquele dia, um alvo por tiro: batalhas, batalha em que incapacita, valor perdido')
     for label, levels, aim, wounds in (('Stargrave da partida: casco 152.233, sem escudo', LEVEL5, 'armas', {'hp': 152_233, 'shield': 0}), ('inteira, com as tecnologias, com mira', LEVEL5, 'armas', {}),
                                        ('inteira, com as tecnologias, sem mira', LEVEL5, '', {}), ('inteira, sem tecnologia, com mira', aimed, 'armas', {}), ('inteira, sem tecnologia, sem mira', {}, '', {})):
         r = campaign(MATCH, levels, aim, wounds=wounds)
@@ -331,7 +305,7 @@ def parse(text):
 
 if __name__ == '__main__':
     began, words = time(), [a for a in sys.argv[1:] if a != '--check']
-    with rules({}): check()
+    with rules({'spill': 0}): check()
     if '--check' not in sys.argv:
         with Pool(8) as workers: compare(workers, dict(map(parse, words)) or OPTIONS)
     print(f'{time() - began:.0f} s')
