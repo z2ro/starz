@@ -1,4 +1,4 @@
-"""Plain Portuguese for what a player reads in the diary and in a refusal, written as the screens write it."""
+"""Plain Portuguese for what a player reads in the diary and in a refusal."""
 from decimal import ROUND_HALF_UP, Decimal
 from math import ceil
 
@@ -22,6 +22,8 @@ def name(catalog, key):
 
 
 def amount(value):
+    if 0 < value < .05:
+        return 'menos de 0,1'
     rounded = Decimal(str(value)).quantize(Decimal('.1'), ROUND_HALF_UP)
     return f'{rounded:,}'.removesuffix('.0').translate(str.maketrans(',.', '.,'))
 
