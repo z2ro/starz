@@ -52,9 +52,13 @@ def record_access(store, account):
     if now <= account.last_access_at:
         return True
     with Session(store.database) as session, session.begin():
-        return session.execute(update(m.PlayerAccount).where(
-            m.PlayerAccount.id == account.id, m.PlayerAccount.last_access_at > now - inactivity(store.catalog))
-            .values(last_access_at=now + ACCESS_STEP)).rowcount == 1
+        # A tick with a later clock may hold this lock to end the empire. The next read then sees the end.
+        current = session.get(m.PlayerAccount, account.id, with_for_update=True)
+        if (current.last_access_at <= now - inactivity(store.catalog)
+                or session.get(m.Empire, account.empire_id).extinct_at is not None):
+            return False
+        current.last_access_at = now + ACCESS_STEP
+        return True
 
 
 def next_extinction(store, session, universe, stamp):

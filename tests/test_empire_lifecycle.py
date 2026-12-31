@@ -3,6 +3,7 @@ import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from time import sleep
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -532,6 +533,45 @@ class Access(Universe):
         self.store.tick()
         self.assertEqual(visitor.get('/api/universe').status_code, 401)
         self.assertIsNone(self.one(m.PlayerSession))
+
+    def assert_extinct(self, response):
+        self.assertEqual((response.status_code, 'extinto por inatividade' in response.text), (401, True), response.text)
+
+    def test_an_access_just_before_the_limit_loses_to_a_tick_that_ended_the_empire_first(self):
+        visitor, account = self.enter('someone', 'register')
+        limit, written = self.now[0] + 365 * DAY, self.last_access('someone')
+        ticker = PersistentStore(self.db, self.catalog, clock=lambda: limit)
+        def clock():
+            # The request reads its time once; the tick commits before the request writes.
+            self.store.clock = lambda: limit - 1
+            ticker.tick()
+            return limit - 1
+        self.store.clock = clock
+        response = visitor.get('/api/universe')
+        self.assertIsNotNone(self.empire(UUID(account['empire_id'])).extinct_at)
+        self.assert_extinct(response)
+        self.assertEqual(self.last_access('someone'), written)
+
+    def test_an_access_that_waits_for_a_tick_sees_that_the_empire_ended(self):
+        visitor, account = self.enter('someone', 'register')
+        limit = self.now[0] + 365 * DAY
+        self.now[0] = limit - 1
+        with ThreadPoolExecutor(1) as pool:
+            with Session(self.db) as session, session.begin():
+                self.store.lock(session)
+                self.store.settle(session, self.store.universe(session), limit)
+                tick = session.scalar(text('SELECT pg_backend_pid()'))
+                request = pool.submit(visitor.get, '/api/universe')
+                waiting = text('SELECT count(*) FROM pg_stat_activity WHERE :tick = ANY(pg_blocking_pids(pid))')
+                for _ in range(1000):
+                    with self.db.connect() as connection:
+                        if connection.scalar(waiting, {'tick': tick}):
+                            break
+                    sleep(.01)
+                else:
+                    self.fail('the request did not wait for the tick')
+            self.assert_extinct(request.result())
+        self.assertIsNotNone(self.empire(UUID(account['empire_id'])).extinct_at)
 
     def test_down_and_up_again_after_an_extinct_player_returned(self):
         extinct = []
