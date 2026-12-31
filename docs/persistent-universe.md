@@ -93,7 +93,7 @@ no sistema, a carga trazida é creditada ao planeta onde as naves foram feitas.
 O combate atual usa unidades reais e até seis salvas simultâneas, com dano por classe,
 escudos, blindagem, munição e HP persistente. Defendem apenas naves comprovadamente
 locais e as estruturas do planeta alvo. Saque continua limitado ao estoque/carga e
-é entregue no retorno. [Planetary Defense 1.0](planetary-defense.md) documenta as
+é entregue no retorno; se a carga não leva 25% de cada estoque, todos são cortados na mesma proporção. [Planetary Defense 1.0](planetary-defense.md) documenta as
 seis categorias, mísseis estratégicos, fórmulas, reparos e migração das baterias antigas.
 
 Diplomacia permite declarar guerra, propor aliança/paz e aceitar a proposta da outra
@@ -102,14 +102,38 @@ proposta aberta também vai para o diário do outro lado, com o nome de quem agi
 ato não gera outra linha lá. Uma linha que volta sem que o outro lado tenha agido sobe para o topo
 em vez de se somar, para um império não encher o diário do outro trocando de proposta.
 
-O alvo lê que um bombardeio estelar está em preparação e, se ele não acontece, lê o motivo na hora
-em que venceria: a guerra acabou, a superioridade orbital foi perdida ou a Stargrave perdeu a
-capacidade de bombardear. O que ela perdeu não é dito ao alvo.
+O alvo lê que um bombardeio estelar está em preparação e, se ele não acontece, lê o motivo. Na hora
+em que venceria: a superioridade orbital foi perdida ou a Stargrave perdeu a capacidade de bombardear;
+o que ela perdeu não é dito ao alvo. Antes da hora: o dono da Stargrave cancelou a ordem, ou os dois
+aceitaram a paz. Nesses dois casos a unidade fica livre na hora, a energia gasta não volta e o dono
+também lê o motivo. A preparação segue `STARZ_SPEED`.
 
 O mercado usa escrow: a oferta retira recursos; aceitar paga a contraparte atomicamente; duas
 entregas por timestamp têm taxa explícita de 10% e duração por distância. É um **contrato de
 courier**, não uma nave visual do jogador. Cancelar oferta aberta devolve o depósito
 no planeta de origem. Logística 1 é exigida para aceitar.
+
+## Recuperar uma conta
+
+Não há e-mail. Quem esquece a senha usa o código de recuperação; quem perdeu os dois pede ao
+administrador.
+
+- **Código:** a criação da conta responde com ele, uma vez. São sete grupos de quatro
+  caracteres (128 bits), sem `0 O 1 I L 2 Z 5 S 8 B U`. Maiúsculas, espaços e hífens não
+  importam ao digitar. O banco guarda só o SHA-256 dele.
+- **`POST /api/auth/recover`** (`username`, `code`, `password`: a senha nova): troca a senha,
+  encerra as sessões da conta, abre uma nova e responde com outro código; o usado deixa de
+  valer. Nome errado e código errado têm a mesma resposta. Um império extinto volta como no login.
+- **`POST /api/auth/recovery-code`** (`password`: a senha atual), com sessão: dá um código novo e
+  anula o anterior. Contas criadas antes desta versão começam sem código e o pedem aqui.
+  `has_recovery_code` em `GET /api/auth/me` diz se a conta tem um.
+- **Administrador:** `python -m starz.admin reset-password <usuário>` no servidor
+  ([com o Compose](../README.md#senha-perdida)). Gera uma senha temporária, encerra as sessões e
+  anula o código. Para escolher a própria senha, o jogador entra com a temporária, pede um código
+  novo e o usa na recuperação.
+
+O limite de 15 tentativas por minuto por endereço é um só para registro, login, recuperação e
+código novo.
 
 ## Proteção, extinção e planeta natal
 
@@ -177,7 +201,8 @@ PostgreSQL é autoritativo. Cada requisição resolve a conta pelo cookie opaco 
 (`HttpOnly`, `SameSite=Strict`, `Secure` sob HTTPS); apenas o hash do token fica no
 banco. Senhas usam PBKDF2-HMAC-SHA256 com salt aleatório e 600.000 iterações.
 Mutações exigem header `X-Starz-Request: 1` e validam Origin quando presente.
-Login/registro têm limitação local de tentativas. Não há CORS liberado.
+As rotas de conta que recebem senha ou código têm limitação local de tentativas e não repetem o
+que foi digitado quando recusam um campo. Não há CORS liberado.
 Referências de API: [hashlib](https://docs.python.org/3/library/hashlib.html),
 [cookies Starlette](https://starlette.dev/responses/#set-cookie).
 
@@ -189,7 +214,7 @@ escolha de correção para a escala local, não arquitetura de MMO de alta conco
 
 Um heartbeat a cada 2 segundos resolve as ordens vencidas de todo o universo mesmo sem
 navegador aberto. Indústria e pesquisa avançam no império que faz a requisição, no
-alvo de um bombardeio pedido, no outro lado de um ato diplomático que muda algo e nos que
+alvo de um bombardeio pedido ou cancelado, no outro lado de um ato diplomático que muda algo e nos que
 uma ordem vencida toca ou que têm transporte, ataque, espionagem, reconhecimento, míssil ou
 Stargrave a caminho de um império extinto, até o instante da ordem ou da extinção. Para os outros, o heartbeat avança um império por vez, o
 mais atrasado.
@@ -257,8 +282,8 @@ recursos. Não rode contra outro ambiente.
 
 ## Limitações deliberadas
 
-Experimento local, não pronto para exposição pública. Sem recuperação de senha,
-verificação de e-mail, sessões por dispositivo na UI ou rate limiter distribuído.
+Experimento local, não pronto para exposição pública. Sem e-mail (nem para
+recuperar a senha), sessões por dispositivo na UI ou rate limiter distribuído.
 Credenciais Compose são somente de desenvolvimento. Um universo por instalação;
 sem chat, alianças multilaterais, ranking, guildas, mercado automático ou conquista
 territorial. Reservas não se abastecem sozinhas. Recall e retorno são condicionados ao estado real e à reserva; colonização comprometida e retorno já iniciado não aceitam recall.

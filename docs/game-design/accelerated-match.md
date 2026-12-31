@@ -64,7 +64,7 @@ Os 20 dias parados são efeito da velocidade: a energia nasce em zero e sobe 1 p
 
 A 1500× a partida cabe em uma hora e serve para a direta. Para frotas e colônias, usar os tempos de 500×. A resposta mediana foi de 0,9 a 1,3 s a 500× e de 1,8 a 2,5 s a 1500×; na partida de 1500×, a direta via o fim de uma ordem 45 min do ritmo depois.
 
-Não encurtam com `STARZ_SPEED`: proteção (7 dias reais), extinção, custódia estelar, preparação de bombardeio e a energia da Stargrave.
+Nesta partida não encurtavam com `STARZ_SPEED`: proteção (7 dias reais), extinção, custódia estelar, preparação de bombardeio e a energia da Stargrave. A proteção e a energia encurtam desde `db84cce`; a preparação, desde `3544e27`.
 
 ## Medidas
 

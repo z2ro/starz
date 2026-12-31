@@ -6,6 +6,8 @@ Quatro contas jogadas por um programa, só pela API pública, em 31/12/2026, no 
 scripts/playtest/run.sh   # a 1500×, de um banco vazio até a paz depois da luta (39 min); sai com 0 só se a Stargrave atacou e foi atacada
 ```
 
+> **Nota de 31/12/2026, depois da partida:** o tiro da Stargrave agora segue de nave em nave ([balanceamento 4.9](balance.md)). Este registro fica como foi jogado, com um alvo por tiro. `python scripts/balance/fortress.py --check` repete os números da luta com a regra daquele dia.
+
 Contas: **direta** (o caminho mais curto para a Stargrave), **frotas** (mapas, uma colônia, saques), **casual** (ordens a cada 6 h do ritmo projetado; só arma defesas depois do primeiro ataque) e **guarda** (defesas desde o começo e uma frota contra a Stargrave). Os tempos são dias do ritmo projetado. Perdas e saques são unidades de recurso; as perdas somam Liga, Componentes e Voláteis, e 1 Dominion custa 35.700.
 
 ## Resultado
@@ -73,9 +75,9 @@ guarda usou 46 Vanguard, 15 Aegis e 14 Leviathan, com Armas, Blindagem e Escudos
 | O mesmo, com mira | 10 | 6 |
 | 56% Vanguard, 40% Aegis e 4% Leviathan, com as mesmas tecnologias e mira | 6 | 2,6 |
 
-Os 40 Dominion valem para uma frota só de Dominion, sem tecnologia e sem mira. A Stargrave dá um tiro por rodada, na nave de menor casco: destrói no máximo 6 naves por batalha, e naves baratas a esgotam. Com as armas destruídas, ela não causa mais perdas.
+Os 40 Dominion valem para uma frota só de Dominion, sem tecnologia e sem mira. A Stargrave dava um tiro por rodada, na nave de menor casco: destruía no máximo 6 naves por batalha, e naves baratas a esgotavam (desde `74deb30`, o tiro segue de nave em nave). Com as armas destruídas, ela não causa mais perdas.
 
-**Bombardeio:** não foi medido na partida, porque a preparação leva 18 h reais. Fora dela, numa cópia do banco com o relógio 18 h adiante:
+**Bombardeio:** não foi medido na partida, porque a preparação levava 18 h reais (desde `3544e27`, segue `STARZ_SPEED`). Fora dela, numa cópia do banco com o relógio 18 h adiante:
 
 | Planeta | Absorvido | Níveis perdidos |
 |---|---|---|
@@ -91,9 +93,9 @@ Os 40 Dominion valem para uma frota só de Dominion, sem tecnologia e sem mira. 
 
 ## Defeitos e limites
 
-- Declarar guerra, propor paz e aceitá-la não gera aviso para o outro lado.
-- O bombardeio cancelado porque as armas caíram não gera relatório para nenhum lado. A preparação não segue `STARZ_SPEED` nem pode ser cancelada, e prende a unidade mesmo depois da paz.
-- O saque enche o porão em ordem alfabética dos recursos: Componentes primeiro; Voláteis por último.
+- Nesta partida, declarar guerra, propor paz e aceitá-la não gerava aviso para o outro lado (corrigido depois, em `8f8dd8d`).
+- No código desta partida, o bombardeio cancelado porque as armas caíram não gerava relatório para nenhum lado (corrigido depois, em `3cee20f`). A preparação não seguia `STARZ_SPEED` nem podia ser cancelada, e prendia a unidade mesmo depois da paz (corrigido depois, em `3544e27`).
+- O saque enchia o porão em ordem alfabética dos recursos: Componentes primeiro; Voláteis por último (desde `780d566`, corta todos na mesma proporção).
 - 10 mísseis num planeta sem estruturas não fazem dano e custam 22.750 (visto numa partida anterior, sem registro aqui).
 - **Integridade:** nenhum erro 500 em 6.345 requisições, nenhum aviso repetido e nenhum estoque fora do esperado, com tolerância de 1 unidade + 0,2%.
 - A partida não mostra o ataque de várias contas à Stargrave, nem escoltas com ela. O programa não é um bom jogador, e guarda se preparou para esta luta. Outros trabalhos rodavam na mesma máquina.

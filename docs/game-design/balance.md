@@ -18,7 +18,7 @@ Separar fórmulas executadas de hipóteses do [GDD §10 e §13](STARZ-GDD-v1.md)
 | Slots de frotas em trânsito | `2 + fleet_slots_bonus`. |
 | Limite colonial | `1 + int(colonies_bonus)`, considerando missões coloniais comprometidas. |
 | Carga | Soma das capacidades dos hulls × `(1 + cargo_bonus)`. |
-| Saque | Vitória atacante, até 25% de cada estoque, limitado pela carga sobrevivente. |
+| Saque | Vitória atacante, até 25% de cada estoque, limitado pela carga sobrevivente; se ela não basta, todos os recursos são cortados na mesma proporção. |
 
 `IMPLEMENTED`: no cálculo-base de viagem, combustível é `ceil(massa × distância × fator_do_modo / (eficiência_da_propulsão × densidade_do_combustível))`. Tempo-base: `max(1, round(distância × 180 × fator_do_modo / fator_de_velocidade))`. Movimento persistente usa modo `NORMAL`, aplica bônus `speed` ao ETA e `fuel` ao consumo; `TRANSPORT` também considera `transport`. Expedição acrescenta tempo próprio. Reserva de retorno é real; estes valores não vêm da geometria do mapa.
 
@@ -74,10 +74,10 @@ O que mudou:
 - Custos e durações de instalações, tecnologias, naves e defesas do catálogo persistente × 35 ([rescale.py](../../scripts/balance/rescale.py)). Produção por minuto inalterada.
 - Projetos únicos (avanços de tier e descobertas) com multiplicador extra por tier: III × 2, IV × 16, V × 14.
 - Geração de energia cresce 15% por nível do gerador (`ENERGY_GROWTH`), só no universo persistente. Antes o Campo solar era ~3/4 de toda a Liga gasta.
-- Distrito civil não exige trabalhadores (evita o travamento de habitação cheia). Desde 31/12/2026, o Poço de voláteis se constrói sem trabalhadores livres e os ocupa quando pronto. Nova medição nessa data: os marcos do jogador guloso são os da coluna "Depois" de 4.8.
+- Distrito civil não exige trabalhadores (evita o travamento de habitação cheia). Desde 31/12/2026, o Poço de voláteis se constrói sem trabalhadores livres e os ocupa quando pronto; o último do planeta não pode ser demolido, mas a guerra ainda o destrói. Nova medição nessa data: os marcos do jogador guloso são os da coluna "Depois" de 4.8.
 - Stargrave: módulo custa 175.000 Liga + 110.000 Componentes, 6.000.000 de trabalho industrial; fase dura 3 dias.
 - Tetos de estoque × 35; estoque inicial × 10.
-- Velocidade do universo: `STARZ_SPEED` ([pace.py](../../starz/pace.py)). 1 é o ritmo projetado. Escala produção, pesquisa, construção, estaleiro, defesas, viagem, montagem estelar e, desde 31/12/2026, a proteção de iniciante e a energia da Stargrave. Não escala janelas de custódia estelar nem preparação de bombardeio. Ordens já emitidas mantêm o prazo recebido.
+- Velocidade do universo: `STARZ_SPEED` ([pace.py](../../starz/pace.py)). 1 é o ritmo projetado. Escala produção, pesquisa, construção, estaleiro, defesas, viagem, montagem estelar e, desde 31/12/2026, a proteção de iniciante, a energia da Stargrave e a preparação de bombardeio. Não escala janelas de custódia estelar. Ordens já emitidas mantêm o prazo recebido.
 
 `OPEN` depois deste passe: colônias não entram na medição. Recrutamento e combustível foram tratados em 4.8; combate e saque, em 4.5 e 4.7.
 
@@ -162,13 +162,13 @@ Medido de novo em 31/12/2026, com os números novos. Comando: `python scripts/ba
 
 | Saque a 5 sistemas, 2× o orçamento da defesa | Liga + Componentes | Outros recursos | Perda do atacante | Fusão |
 |---|---|---|---|---|
-| planeta vazio, 20 Wayfarer | 43.750 | 82.250 | 0 | 4.124 |
-| defesa de 1 Dominion, 20 Wayfarer | 37.100 | 70.000 | 5.670 | 4.124 |
-| defesa de 2,5 Dominion, 20 Wayfarer | 21.875 | 41.225 | 41.720 | 7.578 |
+| planeta vazio, 20 Wayfarer | 37.059 | 88.941 | 0 | 4.124 |
+| defesa de 1 Dominion, 20 Wayfarer | 31.500 | 75.600 | 5.670 | 4.124 |
+| defesa de 2,5 Dominion, 20 Wayfarer | 18.559 | 44.541 | 41.720 | 7.578 |
 | defesa de 2,5 Dominion, 80 Wayfarer | 43.750 | 105.000 | 41.720 | 12.062 |
 | defesa de 10 Dominion | sem vitória, sem saque | | 269.640 | 22.586 |
 
-- **Saque:** 20 Wayfarer custam 37.800 e se pagam em um ataque a um planeta cheio e sem defesa. O limite agora é 25% de cada estoque: 43.750 é cerca de 1,4 h da produção de Liga + Componentes do planeta no dia 30. Uma defesa de 2,5 Dominion leva do atacante quase o mesmo valor.
+- **Saque:** 20 Wayfarer custam 37.800 e trazem 37.059 de Liga + Componentes e 88.941 de outros recursos de um planeta cheio e sem defesa. O limite agora é 25% de cada estoque: 43.750 é cerca de 1,4 h da produção de Liga + Componentes do planeta no dia 30. Uma defesa de 2,5 Dominion leva do atacante quase o mesmo valor.
 
 Mudanças de 31/12/2026, uma de cada vez, com o número de antes só na memória do script (`warfare.py changes`):
 
@@ -177,7 +177,7 @@ Mudanças de 31/12/2026, uma de cada vez, com o número de antes só na memória
 | Instalação cai com 2.000 de dano de míssil, não 200: uma salva | 25 níveis | 2 níveis |
 | Míssil estratégico a 1.400, não 280: 5 salvas sem interceptação | 4,4× o custo | 0,9× |
 | Interceptador derruba 6 por salva, não 2: 1 salva, 10% em interceptação | 18 de 50 | 50 de 50 |
-| Carga da Wayfarer 6.300, não 180: 20 naves, defesa de 1 Dominion | saque 3.060 | saque 37.100 |
+| Carga da Wayfarer 6.300, não 180: 20 naves, defesa de 1 Dominion | saque 900 | saque 31.500 |
 | Escudos a 25% por nível, não 7%: só Escudos 5, 1× | 57 / 55 | 60 / 47 |
 
 O bombardeio da Stargrave continua a 200 de dano por nível.
@@ -234,6 +234,14 @@ No dia 30, a refinaria de nível 10 deixaria faltar 33% dos Voláteis (o script 
 
 Comando: `python scripts/balance/stargrave.py [minutos entre batalhas]`. `STELLAR_RULES` tem o conjunto B; os outros existem só no script. Batalhas de seis rodadas em sequência, uma por hora; nada conserta a Stargrave entre elas. Orçamentos em Dominion.
 
+**O tiro segue de nave em nave** (31/12/2026, escolha do responsável): o dano que sobra quando um tiro da Stargrave destrói uma nave vai para a próxima. Nenhum número de `STELLAR_RULES` mudou, e nenhuma outra unidade ganhou isso.
+
+- A próxima é escolhida como a primeira: menor casco no começo da rodada, ou a classe que a doutrina manda, e uma escolta ainda livre na salva entra na frente. Cada nave gasta do tiro o seu escudo e o casco vezes a blindagem; o escudo planetário e o perfil antiescudo contam no caminho.
+- O tiro acaba na nave que não destrói, na última nave, ou no primeiro alvo quando ele é uma estrutura, outra Stargrave ou um subsistema mirado. Entre naves, passa por cima das estruturas.
+- Um tiro continua a custar 400 de energia e a contar como um no relatório; `also_hit` diz quantas naves mais ele atingiu.
+
+As tabelas abaixo foram medidas de novo com essa regra em 31/12/2026, menos onde dizem "antes da regra".
+
 O B gasta até 3.600 de energia por batalha: 400 por tiro e 200 por rodada de escudo. A migração `d09000000001` leva as Stargraves que já existiam à nova escala, com a mesma fração de casco, escudo e subsistemas; a energia não muda.
 
 | Conjunto | Casco / escudo / subsistema | Dano | Bombardeio |
@@ -245,32 +253,55 @@ O B gasta até 3.600 de energia por batalha: 400 por tiro e 200 por rodada de es
 
 | Menor orçamento que a para, de 2 em 2 acima de 20 (e o que perde) | antes | A | B | C |
 |---|---|---|---|---|
-| só Dominion, até 20 batalhas | 3 (1) | 30 (28) | 44 (33) | 7 (5) |
-| frota mista, até 20 batalhas | 2 (1,2) | 14 (8,5) | 19 (11,9) | 6 (3,4) |
-| mista com contramedidas, até 3 batalhas | 2 (0,3) | 19 (0,7) | 19 (0,9) | 4 (1,1) |
-| mista com contramedidas, até 20 batalhas | 2 (0,3) | 8 (3,0) | 9 (2,8) | 4 (1,1) |
+| só Dominion, até 20 batalhas | 3 (1) | 32 (21) | 44 (35) | 7 (5) |
+| frota mista, até 20 batalhas | 3 (1,9) | 36 (25,1) | 50 (39,1) | 9 (5,3) |
+| mista com contramedidas, até 3 batalhas | 2 (0,5) | 26 (8,2) | 24 (11,8) | 5 (1,7) |
+| mista com contramedidas, até 20 batalhas | 2 (0,5) | 19 (13,2) | 22 (13,2) | 5 (1,7) |
 | Ataca 10 Dominion de defesas: destruída na rodada | 3 | 41 | 83 | 8 |
 | Níveis de instalação por bombardeio, de 94 | 5 | 5 | 10 | 20 |
 | Energia por batalha, de 9.000 úteis | 720 | 720 | 3.600 | 720 |
 
-A Stargrave dá um tiro por rodada, na nave de menor casco: destrói no máximo seis naves por batalha, seja qual for o dano. Por isso frotas com naves baratas perdem pouco em todos os conjuntos.
+Antes da regra, um tiro destruía no máximo uma nave: seis por batalha, seja qual for o dano, e no conjunto B a frota mista precisava de 19 Dominion, ou de 9 com contramedidas.
 
 Com o B:
 
-- **Contramedidas:** uma frota mista de 10 Dominion que mira armamentos e depois contenção a incapacita em 6 batalhas, uma por hora, e perde 17%. "Para" inclui incapacitar: o casco ainda tem 95%, e a mesma frota precisa de mais 19 batalhas, sem perdas, para deixar o núcleo selado. Sem contramedidas, essa frota é destruída.
-- **Ataques a cada 10 minutos** (`stargrave.py 10`): a energia não volta a tempo, e em até 20 batalhas bastam 38 Dominion, 13 de frota mista ou 6 com contramedidas.
-- **Defesa do planeta:** na medição, a munição das baterias (seis tiros cada) dura só a primeira batalha.
+- **Contramedidas:** a frota mista de 22 Dominion que mira armamentos e depois contenção a incapacita em 4 batalhas, uma por hora, e perde 60%. "Para" inclui incapacitar. A de 10, que antes bastava, agora é destruída em 2.
+- **Ataques a cada 10 minutos** (`stargrave.py 10`): a energia não volta a tempo, e em até 20 batalhas bastam 40 Dominion, 42 de frota mista ou 22 com contramedidas.
+- **Defesa do planeta:** na medição, a munição das baterias (seis tiros cada) dura só a primeira batalha. Contra estruturas a regra não muda nada.
+- **Tecnologia da frota** (Escudos a 25% por nível):
 
-- **Tecnologia da frota** (31/12/2026, Escudos a 25% por nível): sem tecnologia, os 44 Dominion não mudam.
+| Menor orçamento, até 20 batalhas (e o que perde) | sem tecnologia | só Escudos 2 | só Escudos 5 | Armas, Blindagem e Escudos 1 | as três no 5 |
+|---|---|---|---|---|---|
+| só Dominion, Escudos a 7% | 44 (35) | 44 (33) | 44 (33) | 40 (35) | 30 (21) |
+| só Dominion, Escudos a 25% | 44 (35) | 42 (34) | 40 (31) | 40 (32) | 28 (20) |
+| frota mista, a 7% | 50 (39,1) | 50 (37,1) | 48 (44,9) | 46 (37) | 32 (28) |
+| frota mista, a 25% | 50 (39,1) | 48 (41,9) | 46 (35) | 46 (35) | 32 (23,1) |
 
-| Menor orçamento, até 20 batalhas (e o que perde) | sem tecnologia | só Escudos 2 ou 5 | Armas, Blindagem e Escudos 1 | as três no 5 |
-|---|---|---|---|---|
-| só Dominion, Escudos a 7% | 44 (33) | 44 (33) | 30 (22) | 24 (18) |
-| só Dominion, Escudos a 25% | 44 (33) | **30 (28)** | 30 (22) | 24 (18) |
-| frota mista, a 7% ou a 25% | 19 (11,9) | 19 (11,9) | 19 (7,5) | 16 (5,4) |
-
-  Com Escudos 2 a 25%, um Dominion sobrevive a um tiro de 2.500; por isso o salto. Com as três tecnologias nos níveis 1, 2 e 5, o orçamento é o mesmo a 7% e a 25%.
 - **Energia:** segue `STARZ_SPEED`; a recarga de 2,5 h da tabela do script é a 1×.
+
+### A frota mais barata que a para
+
+Comando: `python scripts/balance/fortress.py` (10 min com 2,5 processadores). Medido em 31/12/2026: procura a frota mais barata, com ataques de hora em hora por até 20 h. Nível 5 é Armas, Blindagem e Escudos 5 e Doutrina naval 3; com mira, no controle.
+
+| Dominion (e o que perde) | antes da regra | hoje |
+|---|---|---|
+| só Dominion, sem tecnologia: destruir | 43 (37) | **43 (42)** |
+| só Dominion, nível 5: destruir | 23 (17) | **26 (22)** |
+| melhor mista, nível 5, com mira: incapacitar | 2,4 (2,0) | **9,1 (8,1)** |
+| melhor mista, nível 5, com mira: destruir | 5,0 (0,4) | **10,0 (5,0)** |
+| melhor mista em 4 missões juntas: incapacitar | 1,9 (1,3) | 8,8 (7,8) |
+| só Horizon, nível 5, com mira: incapacitar | 2,8 (2,6) | 11,9 (9,8) |
+| só Vanguard, nível 5, com mira: incapacitar | 4,9 (4,7) | 19,5 (17,5) |
+| melhor mista, com a energia já no piso: incapacitar | 2,2 (1,9) | 5,8 (0) |
+
+O responsável escolheu esta regra em 31/12/2026: cerca de 40 Dominion para uma frota só de Dominion, e uma frota mista preparada de cerca de 10 para incapacitar.
+
+O que a regra deixa como está ou piora:
+
+- **Planeta só com naves:** a Stargrave o ataca uma vez por hora. Com frota mista de nível 5, 30 Dominion a destroem; 28 caem. Antes, 16 bastavam. Sem tecnologia, nem 40 bastam; antes, 20.
+- **Energia:** quinze Horizon mandadas uma a uma, sem intervalo, ainda levam a energia de 10.000 ao piso, por 0,35 Dominion. Cada batalha custa um tiro e uma rodada de escudo.
+
+Esses dois pontos foram medidos com `siege` e com batalhas de uma nave, fora das tabelas do script.
 
 ## 5. Dependências
 

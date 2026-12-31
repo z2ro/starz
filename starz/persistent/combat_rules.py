@@ -24,6 +24,9 @@ STELLAR_RULES = {
     'armor': 2, 'gravitational_speed': 1, 'travel_energy_per_distance': 100,
     'bombard_energy': 2000, 'bombard_damage': 2000,
 }
+# What a shot of a Stargrave passes through: the damage that is left when it destroys one of these goes on to the
+# next of these (chosen on 31/12/2026, balance.md 4.9). Empty: each shot ends at its first target, as before.
+STELLAR_SHOT_PASSES = ('ship',)
 BOMBARD_PREPARATION = {'conservative': 86400, 'intermediate': 64800, 'elevated': 43200}
 
 

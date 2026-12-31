@@ -338,6 +338,9 @@ class PersistentStore:
         if payload != before:
             self.tell(session, other, empire, e.state.last_updated,
                       wording.diplomatic_act(empire.name, intent, before, before['proposal'] == str(empire.id)))
+        if before['status'] == 'war' and payload['status'] != 'war':
+            from .stargrave import end_war
+            end_war(self, session, empire, e, other)
         return payload
 
     def relation(self, session, a, b):

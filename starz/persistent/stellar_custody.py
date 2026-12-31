@@ -497,8 +497,8 @@ def unit_views(session, empire, engine):
         item = {'id': str(row.id), 'source_id': str(row.source_id), 'system_id': str(row.system_id),
                 'planet_id': str(row.planet_id) if row.planet_id else None, 'state': row.state}
         if row.state in ('operational', 'damaged', 'incapacitated', 'transit') and row.empire_id == empire.id:
-            from .stargrave import unit_view
-            item = unit_view(row, engine.state.last_updated)
+            from .stargrave import cancellable, unit_view
+            item = {**unit_view(row, engine.state.last_updated), 'cancellable': cancellable(session, row)}
         elif row.custodian_empire_id == empire.id:
             item.update(stocks=dict(row.stocks), custody_version=row.custody_version,
                         custodian_empire_id=str(empire.id),

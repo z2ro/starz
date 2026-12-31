@@ -40,7 +40,7 @@ function ArrivedOrders({ fleet, planetId, children }: { fleet: Fleet; planetId?:
 }
 const shipCount = (n: number) => `${n} nave${n === 1 ? '' : 's'}`;
 /** Fleet cards that leave room for the panel: fewer on a phone, down to one on a short phone. */
-const cardsPerPage = () => window.innerWidth > 700 ? 8 : window.innerHeight > 820 ? 4 : window.innerHeight > 760 ? 2 : 1;
+const cardsPerPage = () => window.innerHeight <= 500 ? 3 : window.innerWidth > 700 ? 8 : window.innerHeight > 820 ? 4 : window.innerHeight > 760 ? 2 : 1;
 
 export function FleetsView() {
   const { catalog, state,activePlanetId,setFeedback } = useOutletContext<ShellContext>();

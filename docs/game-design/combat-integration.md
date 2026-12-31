@@ -50,7 +50,7 @@ O fluxograma representa **dependências de design**, não chamadas de código ex
 
 ### 3.1. Invariantes de planejamento
 
-- Cada disparo tem **um atirador**, **um alvo pretendido**, **um alvo efetivo** e **um orçamento de dano/munição**.
+- Cada disparo tem **um atirador**, **um alvo pretendido**, **um alvo efetivo** e **um orçamento de dano/munição**. Exceção, de 31/12/2026: o tiro da Stargrave segue de nave em nave com o dano que sobra ([balanceamento 4.9](balance.md)).
 - Redirecionar não produz segundo disparo, não reexecuta a doutrina nem inicia uma cadeia de redirecionamentos.
 - O modificador de classe deve considerar o **alvo efetivo**, mas somente quando o contrato de redirecionamento se aplicar.
 - Na mesma salva, o estado de ambos os lados é derivado de snapshots **anteriores às perdas**; a escolta destruída por ataque inimigo ainda pode ter um redirecionamento já planejado.

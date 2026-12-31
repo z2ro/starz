@@ -32,7 +32,7 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 
 `PROPOSED`: núcleo de contenção, escudos estelares, arma principal, propulsão gravitacional e controle como subsistemas; capacidade energética compartilhada entre defesa, arma e movimento; reserva protegida e desligamento emergencial seguro. Casco, escudo, subsistemas, dano e energia foram aprovados depois (4.4).
 
-`PROPOSED`: batalha orbital antes do bombardeio; preparação detectável e interrompível; dano a infraestrutura, defesas e produção sem apagar instantaneamente planeta, colônia ou conta. Recuperação de destroços e ataques ao núcleo após ruptura externa dependem de regras futuras. A preparação de 12–24 h é hipótese de balanceamento.
+`PROPOSED`: batalha orbital antes do bombardeio; preparação detectável e interrompível; dano a infraestrutura, defesas e produção sem apagar instantaneamente planeta, colônia ou conta. Recuperação de destroços e ataques ao núcleo após ruptura externa dependem de regras futuras. A preparação de 12–24 h é hipótese de balanceamento; as regras dela em jogo estão em 4.5.
 
 `PROPOSED`: sistema que perde a estrela conserva identidades e coordenadas de planetas; transformação climática/energética gradual e habitats artificiais precisam de contratos próprios. Não alterar geração determinística atual para fingir captura.
 
@@ -57,6 +57,17 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 ## 4.4. Força aprovada (31/12/2026)
 
 `APPROVED` e `IMPLEMENTED`: o responsável escolheu o conjunto B, "fortaleza". Números, medição e contramedidas em [balanceamento 4.9](balance.md); valores executáveis em `STELLAR_RULES` ([combat_rules.py](../../starz/persistent/combat_rules.py)). A energia volta a 1 por segundo a 1× e segue `STARZ_SPEED`. Uma carga completa paga uma batalha inteira, um bombardeio e uma viagem de até 34 sistemas acima do piso de contenção.
+
+`APPROVED` e `IMPLEMENTED` (31/12/2026): o dano que sobra quando um tiro da Stargrave destrói uma nave segue para a próxima nave, nunca para estruturas. Regra completa, medição e o que resta em [balanceamento 4.9](balance.md); no código, `plans()` em [combat.py](../../starz/persistent/combat.py) e `STELLAR_SHOT_PASSES`.
+
+## 4.5. Preparação do bombardeio (31/12/2026)
+
+`APPROVED` e `IMPLEMENTED`, em [stargrave.py](../../starz/persistent/stargrave.py):
+
+- Dura 18 h a 1× (`BOMBARD_PREPARATION`) e segue `STARZ_SPEED`. Uma preparação em curso mantém o prazo recebido. As janelas de custódia continuam em tempo real.
+- O dono pode cancelá-la até o prazo. O que vence nesse instante acontece antes do cancelamento.
+- A paz entre os dois impérios a encerra na hora. Viagens e ataques em curso continuam.
+- Nos dois casos a unidade fica livre, a energia gasta não volta e os dois lados leem o motivo no diário.
 
 ## 5. Dependências
 

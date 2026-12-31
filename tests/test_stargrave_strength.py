@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from starz.db import models as m
@@ -34,19 +35,20 @@ class Battles(unittest.TestCase):
         rounds, lost, state, row, _ = self.probe.campaign({'dominion_hull': 1}, 6)
         self.assertEqual((rounds, lost, state, row.payload['hp']), (6, 1, 'operational', 160_000))
 
-    def test_a_prepared_mixed_fleet_of_ten_dominion_ends_it_in_six_battles(self):
+    def test_a_prepared_mixed_fleet_of_22_dominion_ends_it_in_four_battles_and_ten_are_lost(self):
         fleet = self.probe.HULLS['mista']
-        rounds, lost, state, row, crowded = self.probe.campaign(fleet, 10, prepared=True)
-        self.assertEqual((rounds, state, row.payload['subsystems']['containment'], crowded), (36, 'incapacitated', 0, ''))
-        self.assertAlmostEqual(lost, .17, delta=.005)
-        self.assertEqual(self.probe.campaign(fleet, 10)[1:3], (1, 'damaged'), 'without countermeasures the fleet is lost')
+        rounds, lost, state, row, crowded = self.probe.campaign(fleet, 22, prepared=True)
+        self.assertEqual((rounds, state, row.payload['subsystems']['containment'], crowded), (24, 'incapacitated', 0, ''))
+        self.assertAlmostEqual(lost * 22, 13.2, delta=.05)
+        self.assertEqual(self.probe.campaign(fleet, 10, prepared=True)[1:3], (1, 'operational'))
+        self.assertEqual(self.probe.campaign(fleet, 22)[1:3], (1, 'damaged'), 'without countermeasures the fleet is lost')
 
     def test_44_dominion_without_countermeasures_leave_a_sealed_wreck_and_30_are_lost(self):
         rounds, lost, state, row, crowded = self.probe.campaign({'dominion_hull': 1}, 44)
-        self.assertEqual((rounds, state, row.payload['hp'], crowded), (33, 'sealed_wreck', 0, ''))
-        self.assertAlmostEqual(lost * 44, 33)
+        self.assertEqual((rounds, state, row.payload['hp'], crowded), (34, 'sealed_wreck', 0, ''))
+        self.assertAlmostEqual(lost * 44, 35)
         rounds, lost, state, row, _ = self.probe.campaign({'dominion_hull': 1}, 30)
-        self.assertEqual((rounds, lost, state), (30, 1, 'damaged'))
+        self.assertEqual((rounds, lost, state), (29, 1, 'damaged'))
         self.assertGreater(row.payload['hp'], 80_000)
 
 
@@ -67,7 +69,8 @@ class StoredUnits(unittest.TestCase):
 
     def rows(self, *models):
         with self.db.connect() as connection:
-            return {model: sorted(map(repr, connection.execute(model.__table__.select()))) for model in models}
+            # The columns that the database has: an older revision has fewer than the model.
+            return {model: sorted(map(repr, connection.execute(text(f'SELECT * FROM {model.__tablename__}')))) for model in models}
 
     def store_old_units(self, template):
         """One more unit for each case, with its own star, in the universe of ``template``."""

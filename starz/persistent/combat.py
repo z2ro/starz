@@ -1,7 +1,7 @@
 """Deterministic, simultaneous salvos over actual persistent units (six rounds)."""
 from copy import deepcopy
 from ..progression import effect, level
-from .combat_rules import combat_config, ew_contest, experiment_rules, STELLAR_RULES
+from .combat_rules import combat_config, ew_contest, experiment_rules, STELLAR_RULES, STELLAR_SHOT_PASSES
 
 
 def berth(state,planet_id,x,y):
@@ -63,12 +63,15 @@ ESCORTS = {
 def plans(shooters,targets,ammo, *, doctrine='balanced', escorts=False, profile=(1,1), telemetry=None, aim=None):
     result=[];projected={t['id']:t['hp']+t['shield'] for t in targets};pool_left=sum(t.get('pool',0) for t in targets)
     enhanced=doctrine!='balanced' or escorts or profile!=(1,1) or bool(aim) or any(u['kind']=='stellar' for u in targets)
-    projection={t['id']:t for t in deepcopy(targets)} if enhanced else {}
-    used=set()
-    for source in shooters:
-        eligible=[t for t in targets if (projection[t['id']]['hp'] if enhanced else projected[t['id']])>0]
+    # A Stargrave needs the exact state of each ship: what one does not take goes on to the next.
+    projection={t['id']:t for t in deepcopy(targets)} if enhanced or any(u['kind']=='stellar' for u in shooters) else {}
+    used=set();shooters=list(shooters)
+    for index,source in enumerate(shooters):
+        stellar=source['kind']=='stellar';rest=source.get('_rest',False)
+        eligible=[t for t in targets if (projection[t['id']]['hp'] if enhanced or stellar else projected[t['id']])>0
+                  and (not rest or t['kind'] in STELLAR_SHOT_PASSES)]
         if source['damage']<=0 or not eligible:continue
-        if source['kind']=='stellar':
+        if stellar and not rest:
             from .stargrave import spend
             if not spend(source,source['_weapon_energy']):continue
         ammunition=source.get('ammunition')
@@ -81,7 +84,7 @@ def plans(shooters,targets,ammo, *, doctrine='balanced', escorts=False, profile=
             preferred=next(([t for t in eligible if t['class']==cls] for cls in ('capital','medium','light') if any(t['class']==cls for t in eligible)),[])
         target=max(preferred or eligible,key=lambda t:(source['modifiers'].get(t['class'],1),-t['hp'],t['id']))
         subsystem=None
-        if aim:
+        if aim and not rest:
             aimed=next((t for t in eligible if t['kind']=='stellar' and t['id']==aim['target_stellar_id']),None)
             if aimed:
                 state=projection[aimed['id']]
@@ -101,18 +104,27 @@ def plans(shooters,targets,ammo, *, doctrine='balanced', escorts=False, profile=
                 target=min(covering,key=lambda t:(('sentinel_hull','vanguard_hull','aegis_hull').index(t['type']),t['id']))
                 used.add(target['id'])
         damage=source['damage']*source['modifiers'].get(target['class'],1)
+        if stellar and target['kind'] in STELLAR_SHOT_PASSES:
+            state=projection[target['id']]
+            needed=(sum(t.get('pool',0) for t in projection.values())+state['shield'])/profile[0]+state['hp']*state['armor']/profile[1]
+            margin=needed*1e-9  # Rounding must not leave a trace of hull; the margin is not taken from the rest.
+            if damage>=needed-margin:
+                if damage>needed+margin and any(t is not target and t['kind'] in STELLAR_SHOT_PASSES for t in eligible):
+                    shooters.insert(index+1,{**source,'damage':damage-needed,'_rest':True});damage=needed
+                damage=max(damage,needed+margin)
         hit=(target,damage,subsystem) if subsystem else (target,damage)
         result.append(hit)
-        if telemetry is not None:
+        if telemetry is not None and rest:telemetry[-1]['also_hit']=telemetry[-1].get('also_hit',0)+1
+        elif telemetry is not None:
             telemetry.append({'source_id':source['id'],'intended_target_id':intended['id'],
                               'effective_target_id':target['id'],'redirected':target is not intended})
             if subsystem:telemetry[-1]['target_subsystem']=subsystem
             elif aim:telemetry[-1]['aimed_shot_fallback']='target_ineligible'
-        if enhanced:
+        if projection:
             projected_hit=(projection[target['id']],damage,subsystem) if subsystem else (projection[target['id']],damage)
             apply_hits([projected_hit],list(projection.values()),
                        [t for t in projection.values() if t.get('pool',0)>0],profile=profile)
-        else:
+        if not enhanced:
             absorbed=min(pool_left,damage);pool_left-=absorbed;projected[target['id']]-=(damage-absorbed)/target['armor']
     return result
 
@@ -158,6 +170,8 @@ def resolve_battle(attacker,ships,defender,planet_id, *, config=None, stellar_at
         ahits=plans(a,d,{},doctrine=effective,escorts=level(defender.state,'fleet_coordination')>0,profile=profile,telemetry=atelemetry,aim=aim)
         dhits=plans(d,a,ammo,escorts=level(attacker.state,'fleet_coordination')>0,telemetry=dtelemetry)
         received_d=apply_hits(ahits,d,[u for u in d if u.get('pool',0)>0],profile=profile);received_a=apply_hits(dhits,a,[])
+        # One entry for each shot; the shot of a Stargrave can be several hits.
+        received_d['shots']=len(atelemetry);received_a['shots']=len(dtelemetry)
         rounds.append({'round':turn,'attacker':received_a,'defender':received_d,
                        'targeting':{'attacker':{'doctrine':effective,'shots':atelemetry},
                                     'defender':{'doctrine':'balanced','shots':dtelemetry}}})
@@ -178,9 +192,11 @@ def resolve_battle(attacker,ships,defender,planet_id, *, config=None, stellar_at
     won=bool(a) and not d;loot={}
     if won and allow_loot:
         capacity=sum(attacker.catalog.get('ships',s['hull_id']).cargo_capacity for s in attacker.state.ships if s['id'] in {u['id'] for u in a})*(1+effect(attacker.catalog,attacker.state,'cargo'))
-        for r,n in sorted(defender.state.stocks.items()):
-            take=min(n*.25,capacity);defender.state.stocks[r]-=take;capacity-=take
-            if take:loot[r]=take
+        stocks=defender.state.stocks;offered=sum(n*.25 for n in stocks.values())
+        share=.25*min(1,capacity/offered) if offered else 0
+        for r,n in sorted(stocks.items()):
+            stocks[r]=n-n*share  # What is taken is exactly what is missing here, whatever the rounding.
+            if stocks[r]<n:loot[r]=n-stocks[r]
     report={'combat_config':{**config,'doctrine':doctrine,'weapon_profile':weapon_profile},'kind':'fleet','planet_id':planet_id,'at':attacker.state.last_updated,'attacking_fleet_before':[u for u in attacking_before if u['kind']=='ship'],'defending_fleet_before':[u for u in before if u['kind']=='ship'],'attacking_fleet_after':[u for u in a if u['kind']=='ship'],'defending_fleet_after':[u for u in d if u['kind']=='ship'],'outcome':'attacker' if won else 'defender' if not a and d else 'draw','rounds':rounds,'attacker_losses':sorted(lost_a),'defender_losses':sorted(lost_d),'defenses_before':[{k:u[k] for k in ('id','type','hp')} for u in before if u['kind']=='defense'],'defenses_after':deepcopy(defender.state.defenses['units']) if planet_defenses else [],'ammunition_before':ammo_before,'ammunition_consumed':{k:v-ammo.get(k,0) for k,v in ammo_before.items()},'ammunition_after':ammo,'technology':{'attacker':technology_snapshot(attacker,combat_effect_keys(attacker,attacking_before)),'defender':technology_snapshot(defender,combat_effect_keys(defender,before))},'economic_losses':{'attacker':loss_cost(attacker,attacking_before,a),'defender':loss_cost(defender,before,d)},'loot':loot}
 
     if stellar_attackers or stellar_defenders:

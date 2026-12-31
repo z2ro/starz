@@ -377,6 +377,10 @@ class Engine:
             raise DataValidationError('há uma obra em andamento nesta instalação')
         if district_id == 'civil_district' and level == 1:
             raise DataValidationError('o último distrito civil sustenta a colônia')
+        if district.last_level_stays and level == 1:
+            goods = ' e '.join(wording.name(self.catalog, key) for key in district.production)
+            raise DataValidationError(f'Este é o último {district.name} do planeta. Sem ele, o planeta não produz {goods}, '
+                                      'necessários para acolher habitantes e fabricar liga.')
         before = self.capacities()
         self.state.districts[district_id] = level - 1
         after = self.capacities()
