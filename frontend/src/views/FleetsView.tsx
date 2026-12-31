@@ -7,13 +7,14 @@ import { Icon } from '../components/ui/Icon';
 import { OperationsView } from '../universe/OperationsView';
 import { Link, useSearchParams } from 'react-router-dom';
 import { missionNames } from '../universe/experience';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { duration, fmt, label } from '../app/format';
 import { ShipPreview } from '../components/ships/ShipPreview';
 import { ShipThumb } from '../components/ships/ShipThumb';
 import type { ShellContext } from '../components/shell/AppShell';
 import type { Fleet } from '../types/game';
+import { CardPager, cardPages, useCardsPerPage } from './CardPages';
 
 export function FleetWorkspace(){
  const {state,activePlanetId}=useOutletContext<ShellContext>();const [params]=useSearchParams();
@@ -22,7 +23,8 @@ export function FleetWorkspace(){
 }
 
 const modeNames: Record<string, string> = { NORMAL: 'Normal', ECONOMY: 'Econômico', FORCED: 'Forçado' };
-const missionOf = (fleet: Fleet) => missionNames[fleet.operation ?? fleet.mission] ?? 'Missão';
+const missions: Record<string, string> = { ...missionNames, CORE_PICKUP: 'Coleta do núcleo', CORE_TRANSPORT: 'Transporte do núcleo', CORE_RETURN: 'Retorno do núcleo' };
+const missionOf = (fleet: Fleet) => missions[fleet.operation ?? fleet.mission] ?? 'Missão';
 const shipCount = (n: number) => `${n} nave${n === 1 ? '' : 's'}`;
 /** Fleet cards that leave room for the panel: the phone shows fewer, a short phone one. */
 const cardsPerPage = () => window.innerWidth > 700 ? 8 : window.innerHeight > 760 ? 4 : 1;
@@ -31,9 +33,7 @@ export function FleetsView() {
   const { catalog, state,activePlanetId,setFeedback } = useOutletContext<ShellContext>();
   const client=useQueryClient(),[recalling,setRecalling]=useState(false);
   async function recall(fleet_id:string){setRecalling(true);try{await apiRequest('/api/universe/recall',{method:'POST',body:JSON.stringify({planet_id:activePlanetId,fleet_id})});await Promise.all([client.invalidateQueries({queryKey:['state']}),client.invalidateQueries({queryKey:['universe']})]);setFeedback({kind:'success',message:'Retorno ordenado. Acompanhe a chegada à origem.'});}catch(e){setFeedback({kind:'error',message:(e as Error).message});}finally{setRecalling(false);}}
-  const [selectedId, select] = useState(''),[operation,setOperation]=useState(''),[page,setPage]=useState(0);
-  const [perPage,setPerPage]=useState(cardsPerPage);
-  useEffect(()=>{const update=()=>setPerPage(cardsPerPage());window.addEventListener('resize',update);return()=>window.removeEventListener('resize',update);},[]);
+  const [selectedId, select] = useState(''),[operation,setOperation]=useState(''),perPage=useCardsPerPage(cardsPerPage);
   const now = state.observed_at ?? Date.now() / 1000;
   const ships = [...new Map(state.ships.map(ship => [ship.id, ship])).values()];
   const attached = new Set(state.fleets.flatMap(fleet => fleet.ship_ids));
@@ -55,7 +55,8 @@ export function FleetsView() {
     ...state.fleets.map(item => ({ key: item.id, hull: hullOf(item.ship_ids[0]), title: missionOf(item), count: item.ship_ids.length, state: item.status === 'TRANSIT' ? 'transit' : 'arrived', text: item.status === 'TRANSIT' ? `Chega em ${duration(item.eta)}` : `Em ${item.x}:${item.y}`, progress: item.status === 'TRANSIT' ? progressOf(item) : undefined })),
     ...(free.length ? [{ key: 'free', hull: hullOf(free[0].id), title: 'Naves disponíveis', count: ready.length, state: ready.length ? 'ready' : 'waiting', text: ready.length < free.length ? `Mais ${free.length - ready.length} em montagem` : 'Prontas para missão', progress: undefined }] : []),
   ];
-  const pages = Math.max(1, Math.ceil(cards.length / perPage)), current = Math.min(page, pages - 1), selectedCard = fleet?.id ?? 'free';
+  const selectedCard = fleet?.id ?? 'free', choose = (key: string) => { setOperation(key); select(''); };
+  const { page, pages, visible, firstOf } = cardPages(cards, cards.find(card => card.key === selectedCard), perPage);
   const example = selected ? undefined : catalog.ships.find(item => item.id === 'scout_hull');
   const repair = <p className="fleet-note">Cascos danificados recuperam 2 HP/s por nível do estaleiro local, divididos entre as naves estacionadas e limitados por energia e trabalhadores.</p>;
 
@@ -63,19 +64,19 @@ export function FleetsView() {
     <div className="naval-fleets">
       <div className="ship-stage"><ShipPreview hull={hullOf(selected?.id) ?? example} detail={selected ? <span title={selected.id}>ID {selected.id.slice(0, 8)} · {label(catalog, selected.propulsion_id)} · {label(catalog, selected.fuel_id)}</span> : 'Sua primeira exploradora. Ainda não construída.'}/></div>
       <section className="fleet-list" aria-label="Frotas e naves" hidden={!cards.length}>
-        <div className="ship-strip" role="group" aria-label="Operações">{cards.slice(current * perPage, (current + 1) * perPage).map(card => <button type="button" className="ship-card" key={card.key} data-state={card.state} aria-pressed={card.key === selectedCard} aria-label={`${card.title}, ${shipCount(card.count)}, ${card.text}`} onClick={() => { setOperation(card.key); select(''); }}><ShipThumb hull={card.hull}/><strong>{card.title}</strong><small>{card.text}</small><em data-empty={!card.count || undefined}>{card.count}</em>{card.progress !== undefined && <Progress value={card.progress}/>}</button>)}</div>
-        {pages > 1 && <nav className="ship-pagination" aria-label="Paginação · Frotas"><button type="button" aria-label="Página anterior · Frotas" disabled={current === 0} onClick={() => setPage(current - 1)}>←</button><span aria-live="polite">{current + 1} / {pages}</span><button type="button" aria-label="Próxima página · Frotas" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>→</button></nav>}
+        <div className="ship-strip" role="group" aria-label="Operações">{visible.map(card => <button type="button" className="ship-card" key={card.key} data-state={card.state} aria-pressed={card.key === selectedCard} aria-label={`${card.title}, ${shipCount(card.count)}, ${card.text}`} onClick={() => choose(card.key)}><ShipThumb hull={card.hull}/><strong>{card.title}</strong><small>{card.text}</small><em data-empty={!card.count || undefined}>{card.count}</em>{card.progress !== undefined && <Progress value={card.progress}/>}</button>)}</div>
+        <CardPager label="Frotas" page={page} pages={pages} onPage={next => choose(firstOf(next).key)}/>
       </section>
       <section className="ux-inspector fleet-inspector" aria-label="Detalhe da frota">{fleet ? <>
         <div className="px-building-heading"><span className="installation-art"><ShipThumb hull={hullOf(fleet.ship_ids[0])}/></span><div><h2>{missionOf(fleet)}</h2><span className="eyebrow">{inTransit ? 'EM VIAGEM' : 'NO SISTEMA'} · {shipCount(fleet.ship_ids.length)}</span></div></div>
         <ContentPages label="Dados da frota" resetKey={fleet.id}>
-          <div className="fleet-route"><p><Icon name="fleets"/><strong>{fleet.x}:{fleet.y}</strong>{inTransit && <><span aria-label="para">→</span><strong>{fleet.destination_x}:{fleet.destination_y}</strong></>}</p>{inTransit && <Progress value={progressOf(fleet)} text="Progresso da viagem"/>}</div>
           <dl className="installation-stats" aria-label="Viagem"><div><dt>Chegada</dt><dd>{inTransit ? duration(fleet.eta) : 'Chegou'}</dd></div>{fleet.fuel_reserve !== undefined && <div><dt>Combustível</dt><dd>{fmt(fleet.fuel_reserve, 1)}</dd></div>}<div><dt>Modo</dt><dd>{modeNames[fleet.mode] ?? label(catalog, fleet.mode)}</dd></div></dl>
           <p>{label(catalog, fleet.propulsion)}</p>
           <div className="fleet-composition" aria-label="Composição da frota">{catalog.ships.map(hull => { const count = members.filter(id => hullOf(id)?.id === hull.id).length; return count ? <span key={hull.id}>{count} × {hull.name}</span> : null; })}</div>
           {members.map(row)}
           {repair}
         </ContentPages>
+        <div className="fleet-route" role="group" aria-label="Frota desta ordem"><p><Icon name="fleets"/><b>{missionOf(fleet)}</b><strong>{fleet.x}:{fleet.y}</strong>{inTransit && <><span aria-label="para">→</span><strong>{fleet.destination_x}:{fleet.destination_y}</strong></>}</p>{inTransit && <Progress value={progressOf(fleet)} text="Progresso da viagem"/>}</div>
         <div className="fleet-actions">{fleet.status==='ARRIVED'&&<Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}`}>Nova missão com esta frota</Link>}{committed && <p>{committed}</p>}<button type="button" disabled={recalling || !!committed} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>
       </> : free.length ? <>
         <div className="px-building-heading"><span className="installation-art"><ShipThumb hull={hullOf(selected?.id)}/></span><div><h2>Naves disponíveis</h2><span className="eyebrow">{ready.length} {ready.length === 1 ? 'PRONTA' : 'PRONTAS'}{ready.length < free.length && ` · ${free.length - ready.length} EM MONTAGEM`}</span></div></div>
