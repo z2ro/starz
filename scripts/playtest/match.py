@@ -1,8 +1,9 @@
 """Plays one match against a server that is already up and writes its record. run.sh starts both.
 
 Usage: python match.py HOST [--until stargrave|tier3] [--minutes 75] [--out DIR]
-``tier3`` ends when the three accounts have tier III and the first colony has a processor.
-Exit code 3: the limit of minutes passed before the Stargrave existed, or before the end of ``tier3``.
+``stargrave`` ends with the peace after the Stargrave attacked and was attacked. ``tier3`` ends when the accounts have tier III and the first
+colony has a processor. Exit code 3: the battle reports do not have the Stargrave as attacker and as defender, or the limit of minutes passed
+before the end of ``tier3``.
 """
 import argparse
 import json
@@ -12,8 +13,9 @@ import time
 import traceback
 from pathlib import Path
 
-from plans import Casual, Fleets, Straight
+from plans import GUARD, PREY, RAIDER, STAR, Casual, Fleets, Guard, Straight
 from record import report
+from war import fought
 
 
 def live(account, stop, errors):
@@ -41,7 +43,7 @@ def main():
     args = parser.parse_args()
     began, stop, errors = time.time(), threading.Event(), []
     with open(args.out / f'{args.host}.jsonl', 'w', buffering=1) as log:
-        accounts = [plan(args.host, name, log) for plan, name in ((Straight, 'direta'), (Fleets, 'frotas'), (Casual, 'casual'))]
+        accounts = [plan(args.host, name, log) for plan, name in ((Straight, STAR), (Fleets, RAIDER), (Casual, PREY), (Guard, GUARD))]
         threads = [threading.Thread(target=live, args=(a, stop, errors), daemon=True) for a in accounts]
         for thread in threads:
             thread.start()
@@ -55,12 +57,15 @@ def main():
         stop.set()
         for thread in threads:
             thread.join(120)
+        for account in accounts:
+            account.news()  # What the last battles left.
     text, data = report(accounts, time.time() - began, errors)
     (args.out / f'{args.host}.json').write_text(json.dumps(data, ensure_ascii=False, indent=1))
     (args.out / f'{args.host}.md').write_text(text)
     print(text, flush=True)
-    if not ended and 'Stargrave existe' not in accounts[0].marks:
-        print(f'O limite de {args.minutes:g} min passou antes de ' + ('a Stargrave existir.' if args.until == 'stargrave' else 'as contas chegarem ao fim.'), file=sys.stderr)
+    if not (fought(accounts) if args.until == 'stargrave' else ended):
+        print('Os relatórios de batalha não têm a Stargrave atacando e sendo atacada.' if args.until == 'stargrave' else
+              f'O limite de {args.minutes:g} min passou antes de as contas chegarem ao fim.', file=sys.stderr)
         sys.exit(3)
 
 
