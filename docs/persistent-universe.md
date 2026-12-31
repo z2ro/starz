@@ -249,12 +249,35 @@ Enquanto a ordem espera, fica preso o que ela usa:
 - **Contrato e mísseis:** nada é entregue nem devolvido.
 - **Sistema:** o destino de uma colonização ou de uma viagem de Stargrave posta de lado não aceita
   reserva da estrela.
+- **Limite de colônias:** uma colonização posta de lado continua contando.
 
 O jogador não recebe aviso. Um ataque posto de lado não disputa a órbita do alvo, e mísseis postos de
 lado não aparecem como salva em trânsito. Se o império é extinto, suas ordens terminam com ele.
 
 Um império que não pode ser avançado, por exemplo com um dado que o catálogo não conhece, gera um erro
-no log e o heartbeat o deixa de fora até o servidor reiniciar. As ordens que o tocam são postas de lado.
+no log e o heartbeat o deixa de fora até o servidor reiniciar. As ordens vencidas que o tocam são postas
+de lado, e as requisições do jogador dele são recusadas até o dado ser corrigido.
+
+#### Quando o alvo é extinto
+
+- **Ordem posta de lado de um império que pode ser avançado:** termina na extinção, como as outras. A
+  frota volta com a carga e a ordem sai da lista do administrador.
+- **Império que não pode ser avançado, ou com uma ordem que não consegue voltar:** a extinção acontece, e
+  as ordens dele contra o império extinto ficam com frota e carga. Cada uma é resolvida no vencimento, ou
+  quando o administrador a repete: a frota volta à origem com a carga, os mísseis se autodestroem e a
+  Stargrave conclui sem combate, mesmo que o planeta já tenha outro dono. Se o erro continua, a ordem é
+  posta de lado. O jogador que já consegue jogar também pode chamar a frota de volta.
+- **Ordem com alvo ilegível:** a extinção não mexe nela.
+- **Contrato:** a devolução para uma parte que não pode ser avançada vira uma ordem nova, posta de lado
+  até o administrador a repetir. Um contrato ilegível fica como está, salvo se a ordem é do império
+  extinto: aí termina com ele, sem devolução.
+
+#### Extinção que falha
+
+Se a própria extinção levanta um erro, seus efeitos são desfeitos por inteiro, o log recebe uma entrada
+com o id do império e o servidor segue sem ela. Ele tenta de novo depois de reiniciar. Até lá o império
+continua no universo. Se o jogador entra antes disso, encontra o império antigo, sem mensagem de
+extinção, e os 365 dias recomeçam. Uma falha do banco repete tudo no próximo heartbeat.
 
 Os geradores, modelos, shaders e paleta aprovados permanecem os mesmos. Planet View
 mantém IMAGE/PROCEDURAL e fallback. O console também tem imagem de fallback.
