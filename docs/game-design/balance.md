@@ -108,6 +108,19 @@ Resultado: Dominion empata com Leviathan por custo; capitais de linha eliminam A
 
 `OPEN`: a Stargrave custa cerca de 40 Dominion, mas em batalha tem 5.000 de estrutura, 2.000 de escudo e 300 de dano por salva — menos que dois Dominion de dano. Os parâmetros (`STELLAR_RULES`) não foram alterados: aguardam decisão do responsável. Tecnologias de combate, doutrinas, escoltas, mísseis estratégicos e saque não foram medidos.
 
+## 4.6. Sistemas com várias estrelas (`IMPLEMENTED`, sujeito a ajuste)
+
+Efeito nos planetas, em 10.201 sistemas por semente (coordenadas de −50 a 50). "Antes" é o mesmo gerador com uma estrela em cada sistema.
+
+| Semente | Estrelas | VIABLE | HOSTILE | UNINHABITABLE | Sistemas lidos para 200 mundos natais | Planeta VIABLE livre mais próximo: média / máximo |
+|---|---|---|---|---|---|---|
+| STARZ-PERSISTENT | uma (antes) | 53,5% | 24,8% | 21,7% | 388 | 0,22 / 1,41 |
+| STARZ-PERSISTENT | uma a três | 53,0% | 25,3% | 21,7% | 395 | 0,21 / 1,41 |
+| STARZ-SAMPLE-2 | uma (antes) | 52,7% | 25,1% | 22,2% | 382 | 0,21 / 1,00 |
+| STARZ-SAMPLE-2 | uma a três | 52,3% | 25,6% | 22,2% | 382 | 0,22 / 1,00 |
+
+Comando: `PYTHONPATH=tests .venv/bin/python -m tests.test_star_systems`. Sem afastar as órbitas, VIABLE cairia para 48,3% e 47,4%, e para 35% e 20% nos sistemas com duas e três estrelas. Por isso a órbita é multiplicada pela luminosidade total dividida pela da estrela principal.
+
 ## 5. Dependências
 
 Todas as especificações: [pesquisa](research.md), [economia](economy.md), [naves](ships.md), [defesas](defenses.md), [combate](combat.md), [Stargrave](stargrave.md) e [progressão](progression.md). Valores visuais não são dados de balanceamento militar.

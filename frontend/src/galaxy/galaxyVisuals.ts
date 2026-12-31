@@ -58,3 +58,11 @@ export function orbitalFrame(radius:number,bodyRadius:number,width:number,height
 }
 
 export const visualOrbitRadius=(starRadius:number,slot:number)=>starRadius+.72+.5+slot*1.85;
+
+/** Stars evenly spaced on a circle, .24 apart at the nearest; `radius` encloses them all. A single star stays at the centre. */
+export function starClusterLayout(radii:readonly number[]){
+ if(radii.length<2)return {points:[{x:0,y:0}],radius:radii[0]??0};
+ const widest=Math.max(...radii.flatMap((a,i)=>radii.slice(i+1).map(b=>a+b)));
+ const distance=(widest+.24)/(2*Math.sin(Math.PI/radii.length));
+ return {points:radii.map((_,i)=>{const angle=Math.PI*(.85+2*i/radii.length);return{x:Math.cos(angle)*distance,y:Math.sin(angle)*distance};}),radius:distance+Math.max(...radii)};
+}

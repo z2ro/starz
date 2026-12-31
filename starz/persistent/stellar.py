@@ -10,7 +10,7 @@ from ..db.store import utc, epoch
 from ..data import DataValidationError
 from ..progression import level
 from .. import pace
-from ..universe import generate_system
+from ..universe import star_count
 from .combat_rules import STELLAR_RULES
 
 # Experimental construction profile; not approved production balance.
@@ -96,9 +96,9 @@ def reserve(session, empire, engine, x, y, idempotency_key):
         return deepcopy(prior.payload['result'])
     _science(engine, 'stellar_extraction', 'megastructure_engineering')
     require(engine.knowledge_level(x, y) == 'SURVEYED', 'Requer levantamento do sistema.')
-    # The authoritative generator currently produces exactly one central Star.
-    require(generate_system(engine.state.seed, x, y, engine.catalog).star is not None,
-            'Sistema sem estrela elegível.')
+    # D08-D. After the survey check, so the refusal tells nothing about an unknown system.
+    require(star_count(engine.state.seed, x, y, engine.catalog) == 1,
+            'Sistema com várias estrelas não pode ser capturado: a captura exige uma estrela única.')
     system = session.scalar(select(m.StarSystem).where(m.StarSystem.universe_id == empire.universe_id,
                                                      m.StarSystem.x == x, m.StarSystem.y == y))
     if system:
@@ -331,7 +331,10 @@ def snapshot(session, empire, engine):
                 for unit in session.scalars(select(m.StellarUnit).join(m.Planet,m.Planet.id==m.StellarUnit.planet_id).where(
                     m.StellarUnit.universe_id==empire.universe_id,m.Planet.empire_id==empire.id,
                     m.StellarUnit.empire_id!=empire.id).order_by(m.StellarUnit.id))]
-    return {'projects': projects, 'modules': modules, 'units': units, 'contacts':contacts, 'profile': PROFILE,
+    surveyed = sorted(tuple(map(int, key.split(':'))) for key in engine.state.system_knowledge)
+    several = [{'x': x, 'y': y, 'stars': count} for x, y in surveyed
+               if (count := star_count(engine.state.seed, x, y, engine.catalog)) > 1]
+    return {'projects': projects, 'multiple_star_systems': several, 'modules': modules, 'units': units, 'contacts':contacts, 'profile': PROFILE,
             'experimental': True, 'module_cargo': MODULE_CARGO, 'module_cost': dict(MODULE_COST),
             'module_work': MODULE_WORK, 'phase_seconds': PHASE_SECONDS,
             'phases': [{'phase': index, 'module_kind': kind, 'research': list(gates)}

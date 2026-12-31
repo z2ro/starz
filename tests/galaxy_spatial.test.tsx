@@ -12,8 +12,8 @@ vi.mock('../frontend/src/api/queries', () => ({ useGalaxyQuery: () => query }));
 vi.mock('../frontend/src/universe/useUniverse', () => ({ useUniverse: () => ({ data: { players: [] } }) }));
 vi.mock('../frontend/src/galaxy/OrbitalSystemScene', () => ({ OrbitalSystemScene: ({ onPlanet }: { onPlanet: (index: number) => void }) => <button onClick={() => onPlanet(0)}>Planeta na cena</button> }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
-function mount() {
-  query.data = { systems: [known, unknown], home: [0, 0], center: [0, 0], radius: 2 };
+function mount(systems = [known, unknown]) {
+  query.data = { systems, home: [0, 0], center: [0, 0], radius: 2 };
   const state = planetSnapshot();
   render(<MemoryRouter><Routes><Route element={<Outlet context={{ state, catalog: planetCatalog, execute: vi.fn() }}/> }><Route path="/" element={<GalaxyView/>}/></Route></Routes></MemoryRouter>);
 }
@@ -96,4 +96,28 @@ it('counts only actual unique ship IDs in a fleet and preserves unknown hull ide
   const fleet={...state.fleets[0],ship_ids:['a','b','a','c','missing']};
   expect(fleetComposition(fleet,state,planetCatalog)).toEqual([{id:hull.id,name:hull.name,count:2},{id:'not-implemented',name:'Design não identificado',count:1}]);
   expect(fleet.ship_ids).toEqual(['a','b','a','c','missing']);
+});
+
+const companions = [{ stellar_class: 'M', luminosity: .8, activity: .3 }, { stellar_class: 'K', luminosity: .6, activity: .2 }];
+it.each([1, 2, 3])('shows a system with %i stars on the map and in the details', count => {
+  mount([{ ...known, companions: companions.slice(0, count - 1) }]);
+  const node = screen.getByRole('button', { name: /coordenadas 0:0/ });
+  expect(node.querySelectorAll('.stellar-symbol')).toHaveLength(count);
+  expect(node.getAttribute('aria-label')!.includes(`${count} estrelas`)).toBe(count > 1);
+  const list = screen.queryByRole('list', { name: 'Estrelas do sistema' });
+  expect(list?.querySelectorAll('li').length ?? 1).toBe(count);
+  expect(screen.queryByText(/Não pode ser capturado/) !== null).toBe(count > 1);
+  if (count > 1) { expect(list).toHaveTextContent('A · Classe G'); expect(list).toHaveTextContent('B · Classe MLuminosidade 0,8'); }
+});
+it('keeps the companions of a star that is gone', () => {
+  mount([{ ...known, star: { ...known.star!, present: false }, companions: companions.slice(0, 1) }]);
+  const node = screen.getByRole('button', { name: /astro confinado\/ausente, 2 estrelas/ });
+  expect(node.querySelectorAll('.absent-stellar-symbol')).toHaveLength(1); expect(node.querySelectorAll('.stellar-symbol')).toHaveLength(1);
+  expect(screen.getByRole('list', { name: 'Estrelas do sistema' })).toHaveTextContent('A · Classe GAusente');
+});
+it('shows no star of an unknown system, even if the API sent them', () => {
+  mount([known, { ...unknown, companions }]);
+  const node = screen.getByRole('button', { name: /coordenadas 1:0/ });
+  expect(node.querySelector('.stellar-symbol')).toBeNull(); expect(node.getAttribute('aria-label')).not.toContain('estrelas');
+  expect(authorizedSystem({ ...unknown, companions }).companions).toBeUndefined();
 });

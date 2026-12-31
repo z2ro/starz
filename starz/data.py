@@ -138,6 +138,17 @@ class StarArchetype(Archetype):
     age_range: tuple[NonNegative, NonNegative]
 
 
+class StarMultiplicity(Content):
+    """Share of the systems that have 2 or 3 stars; the others have one."""
+    shares: dict[Literal[2, 3], Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]]
+
+    @model_validator(mode='after')
+    def valid_total(self):
+        if sum(self.shares.values()) > 1:
+            raise ValueError('shares: a soma excede 1')
+        return self
+
+
 class PlanetArchetype(Archetype):
     star_archetypes: list[str] = Field(min_length=1)
     mass_range: tuple[Positive, Positive]
@@ -213,6 +224,7 @@ KINDS: dict[str, type[Content]] = {
     "ships": Hull,
     "defenses": Defense,
     "stars": StarArchetype,
+    "star_systems": StarMultiplicity,
     "planets": PlanetArchetype,
     "travel_modes": TravelMode,
     "colonization": Colonization,

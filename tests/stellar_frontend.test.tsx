@@ -68,3 +68,12 @@ it('shows only real fabrication and phase deadlines and blocks an already active
  fireEvent.click(within(screen.getByRole('tablist',{name:'Engenharia estelar'})).getByRole('tab',{name:'Módulos'}));
  expect(screen.getAllByText(/Fabricação ·/)).toHaveLength(1);
 });
+
+it('says why a system with several stars cannot be captured before the player tries',()=>{
+ mock.stellar.multiple_star_systems=[{x:4,y:-2,stars:3}];mount();
+ const reserve=screen.getByRole('button',{name:'Reservar estrela'});expect(reserve).toBeEnabled();
+ fireEvent.change(screen.getByLabelText('Coordenada X'),{target:{value:'4'}});expect(reserve).toBeEnabled();
+ fireEvent.change(screen.getByLabelText('Coordenada Y'),{target:{value:'-2'}});expect(reserve).toBeDisabled();
+ expect(screen.getByRole('status')).toHaveTextContent('O sistema 4:-2 tem 3 estrelas e não pode ser capturado');
+ fireEvent.click(reserve);expect(mock.api).not.toHaveBeenCalled();
+});

@@ -18,6 +18,8 @@ export function authorizedSystem(system: GalaxySystem): GalaxySystem {
   const { x, y, distance, home } = system;
   return { id: `${x}:${y}`, x, y, distance, home, knowledge_level: 'UNKNOWN' };
 }
+/** Main star first; empty while the system is not surveyed. */
+export const systemStars=(system:Pick<GalaxySystem,'star'|'companions'>)=>system.star?[system.star,...(system.companions??[])]:[];
 export function fleetVisualPosition(fleet: Fleet, observedAt: number | undefined) {
   const from = visualPosition(fleet);
   if (fleet.status !== 'TRANSIT') return from;

@@ -34,3 +34,5 @@
 }
 
 .pixel-game .stellar-command input[type=checkbox]{width:20px;height:20px;flex:none}.pixel-game .stellar-command label:has(input[type=checkbox]){min-height:44px;flex-direction:row;flex-wrap:nowrap;margin:0;align-items:center}
+
+.pixel-game .stellar-command .stellar-blocked{margin:8px 0;padding:8px;border-left:2px solid var(--master-amber)}
