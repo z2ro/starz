@@ -400,7 +400,7 @@ class PersistentStore:
         if stellar_shipment:
             require(stellar_shipment[4]<=capacity,'Módulos e suprimentos excedem a capacidade real da frota.')
             require(all(s.stocks.get(r,0)>=n for r,n in stellar_shipment[3].items()),'Estoque insuficiente para a remessa estelar.')
-        if mission=='EXPEDITION': require(capacity>0, 'Expedição exige capacidade de carga; use uma Odyssey científica.')
+        if mission=='EXPEDITION': require(capacity>0, 'Expedição exige capacidade de carga: leve uma Wayfarer na frota.')
         if data.get('preview'):
             return {'eta_seconds':duration,'fuel_id':ships[0]['fuel_id'],'fuel_cost':fuel,'launch_fuel':2*fuel if source or mission not in {'MOVE','REINFORCE','COLONIZE'} else fuel,'cargo_capacity':capacity,'ship_count':len(ships),'origin':list(origin),'destination':[tx,ty],'departure_at':s.last_updated,'arrival_at':s.last_updated+duration,'return_at':None if mission in {'MOVE','REINFORCE','COLONIZE'} else s.last_updated+2*duration,'combat':combat,'escort_enabled':level(s,'fleet_coordination')>=1,'threat':known_threat(s,str(target.id),s.last_updated) if target else {'status':'UNKNOWN','message':'Sem alvo planetário.'}}
         if mission=='COLONIZE':
@@ -547,7 +547,7 @@ class PersistentStore:
             stellar_delivery.deliver(session,order,e)
             p={**deepcopy(p),'cargo':{},'module_ids':[]}
         elif mission=='EXPEDITION':
-            reward=ceil(20*(1+effect(self.catalog,e.state,'expedition'))*(1+sum(self.catalog.get('ships',s['hull_id']).science_bonus for s in ships)))
+            reward=ceil(700*(1+effect(self.catalog,e.state,'expedition'))*(1+sum(self.catalog.get('ships',s['hull_id']).science_bonus for s in ships)))
             capacity=sum(self.catalog.get('ships',s['hull_id']).cargo_capacity for s in ships)*(1+effect(self.catalog,e.state,'cargo'))
             reward=min(reward,capacity/1.5)
             p=deepcopy(p);p['cargo']={'raw_ore':reward,'volatiles':reward/2}

@@ -691,8 +691,8 @@
   future_unlocks: []
 - id: expedition_science
   name: Ciência de expedições
-  description: 'Aumenta coleta por expedição, limitada à carga disponível das naves
-    científicas. Bônus por nível: 0.1.'
+  description: 'Aumenta coleta por expedição, limitada à carga de todas as naves da
+    frota. Bônus por nível: 0.1.'
   category: expansion
   cost:
     refined_alloy: 1225
