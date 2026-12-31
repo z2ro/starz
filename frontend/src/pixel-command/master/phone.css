@@ -98,6 +98,11 @@
  .master-ui .px-mission-destination .universe-fields:has(select) label{margin:0;gap:2px}
  .master-ui .px-mission-destination .universe-fields select{margin-top:0}
 }
+/* With the button of a development server the three buttons keep one line, without their pictures. */
+@media(max-width:700px){
+ .master-ui .px-header-actions:has(>:nth-child(3))>button{padding:4px 6px;font-size:12px;white-space:nowrap}
+ .master-ui .px-header-actions:has(>:nth-child(3)) .px-icon{display:none}
+}
 /* On a low phone the short names of the doctrines stand beside their label, so that the weapon profile stays on the page. */
 @media(max-width:700px) and (max-height:760px){
  .master-ui .px-mission-destination .universe-fields:has(select):not(:has(input)) label:first-child{flex-flow:row wrap;align-items:center;gap:0 8px}
