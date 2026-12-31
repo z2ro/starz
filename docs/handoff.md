@@ -304,9 +304,8 @@ A pasta `referencias/` está **não rastreada** e pertence ao responsável. Não
 1. Jogar com `STARZ_SPEED` alto e ajustar o ritmo pela experiência real.
 2. Decidir a força da Stargrave em batalha: custa cerca de 40 Dominion e causa menos dano por salva que dois (`STELLAR_RULES`).
 3. Defesas em voxels, na mesma linguagem das instalações.
-4. Escalar recrutamento e combustível de viagem, que ficaram fora do passe de ritmo.
-5. Continuar a análise visual, uma tela por vez: Estaleiro, Frotas, Diplomacia, Colônias, Mercado.
-6. Pendências pequenas: painel de detalhe da Produção no visual antigo; arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
+4. Continuar a análise visual, uma tela por vez: Estaleiro, Frotas, Diplomacia, Colônias, Mercado.
+5. Pendências pequenas: painel de detalhe da Produção no visual antigo; arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
 
 Decisões ainda sem resposta explícita do responsável: estaleiro como terminal em solo; visual vulcânico; defesas num ponto diferente do planeta (hoje usam o mesmo terreno da colônia); aparência por faixa de nível.
 
