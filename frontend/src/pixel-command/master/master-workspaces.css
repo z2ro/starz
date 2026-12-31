@@ -6,7 +6,7 @@
 .master-ui .system-workspace .workspace-header>div{min-width:12px}
 .master-ui .system-workspace :is(.eyebrow,.muted,small){color:var(--master-muted)}
 .master-ui .system-workspace :is(h2,h3){color:var(--master-text)}
-.master-ui .system-workspace :is(.panel,.ux-inspector,.research-inspector,.naval-inspector,.system-detail,.economy-processors,.economy-detail,.overview-section,.px-industry-recipe,.universe-row,.market-area,.px-mission-planner .mission-step){border-color:var(--master-line);background-color:var(--master-surface);color:var(--master-text)}
+.master-ui .system-workspace :is(.panel,.ux-inspector,.research-inspector,.naval-inspector,.system-detail,.economy-detail,.px-industry-recipe,.universe-row,.market-area,.px-mission-planner .mission-step){border-color:var(--master-line);background-color:var(--master-surface);color:var(--master-text)}
 .master-ui .system-workspace .pixel-panel{background-color:var(--master-space)}
 .master-ui .system-workspace :is(button,.button){color:var(--master-text);background-color:var(--master-raised);border-color:var(--master-line);font-family:var(--master-body)}
 .master-ui .system-workspace :is(button,.button):hover:not(:disabled){background-color:var(--master-hover);border-color:var(--master-cyan)}
@@ -24,8 +24,6 @@
 .master-ui .system-workspace :is(.tone-danger,[role=alert]){color:var(--master-danger)}
 /* Technology/map states retain their semantic colors; these are spatial controls, not buttons. */
 .master-ui .system-workspace .research-node{background-color:var(--master-space)}
-.master-ui .system-workspace .research-node.state-available{border-color:var(--master-cyan)}
-.master-ui .system-workspace .research-node.state-locked{border-color:var(--master-line-dim)}
 @media(max-width:700px){
  .master-ui .system-workspace .workspace-header{gap:8px;min-height:32px}
  .master-ui .system-workspace .workspace-header>.px-icon{width:24px;height:24px}
