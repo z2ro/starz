@@ -156,7 +156,12 @@ class World:
         self.elapsed = 0
         if self.reading:
             self.elapsed = self.now - self.reading['at']
-            odd, self.credit = unexplained(self.reading, reading, self.paid, self.credit)
+            odd, credit = unexplained(self.reading, reading, self.paid, self.credit)
+            if odd:  # A battle that was not read yet may tell: loot that came home, or loot that others took.
+                taken = self.account.looted(s['active_planet']['id'], self.reading['at'], self.now)
+                paid = {r: self.paid.get(r, 0) + taken.get(r, 0) for r in {*self.paid, *taken}}
+                odd, credit = unexplained(self.reading, reading, paid, self.credit)
+            self.credit = credit
             for r, n in odd.items():
                 self.account.odd(f'{r}: {n:+.1f} sem explicação no planeta {s["active_planet"]["id"][:8]}')
             self.budget += self.share * made.get('refined_alloy', 0) * self.elapsed
@@ -333,7 +338,7 @@ class Account:
 
     # Record ------------------------------------------------------------------------------------------------------
     def day(self, at=None):
-        return ((self.home.now if at is None else at) - self.start) * self.home.speed / DAY
+        return ((time.time() if at is None else at) - self.start) * self.home.speed / DAY
 
     def mark(self, name, at=None):
         if name not in self.marks:

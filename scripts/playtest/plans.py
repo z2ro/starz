@@ -1,9 +1,10 @@
-"""The three players: straight to the Stargrave, fleets and colonies, and a few orders every six hours."""
+"""The four players: straight to the Stargrave, fleets and colonies, a few orders every six hours, and a guard against the Stargrave."""
 import math
 import time
 from uuid import uuid4
 
 from bot import DOMAINS, Account, World, needed
+from war import War
 
 # The status counts only fleets that already flew; the mission accepts ships that are docked.
 NO_FLEET = 'Nenhuma frota disponível.'
@@ -12,9 +13,11 @@ TIERS = [[f'{d}_tier_{t}' for d in DOMAINS] for t in range(2, 6)]
 MODULE_GATES = ('precision_manufacturing', 'extreme_materials')
 DELIVERY_GATE = 'stellar_logistics'
 FIRST_INSTALLATIONS = ('ore_extractor', 'volatile_well', 'solar_field', 'processor')
+RAIDER, PREY, GUARD, STAR = 'frotas', 'casual', 'guarda', 'direta'
+FULL_ENERGY = 9000  # Of 10.000: a battle, a journey and a bombardment above the floor of the containment.
 
 
-class Commander(Account):
+class Commander(War, Account):
     """What the plans share about ships, maps and the other players."""
 
     def __init__(self, *args):
@@ -22,6 +25,36 @@ class Commander(Account):
         super().__init__(*args)
         system = self.home.state['system']
         self.at = (system['x'], system['y'])
+        self.arsenal, self.story = [], self.campaign()
+
+    def peace(self, *names):
+        """Proposes peace and waits for the answers."""
+        names = [name for name in names if self.look() and self.at_war(name)]
+        for name in names:
+            self.diplomacy(name, 'neutral', f'propõe paz a {name}')
+        if (yield from self.wait(lambda: self.look() and not any(self.at_war(name) for name in names), 90)) and names:
+            self.mark('Paz')
+
+    def campaign(self):
+        """The war of this account, as a generator: each ``yield`` waits for the next visit."""
+        yield from ()
+
+    def wait(self, ready, seconds=math.inf):
+        """Waits in the story until ``ready``; False when the real seconds ran out."""
+        end = time.time() + seconds
+        while not ready():
+            if time.time() > end:
+                return False
+            self.wake(1)
+            yield
+        return True
+
+    def fight(self):
+        """One visit to the war: the next step of the story, the damaged defences and what the arsenal lacks."""
+        next(self.story, None)
+        self.repair()
+        for kind, count in self.arsenal:
+            self.arm(kind, count)
 
     def docked(self, hull, drive=None):
         """Ships of a class, with this drive if one is given, ready at the home planet."""
@@ -99,6 +132,9 @@ class Commander(Account):
     def others(self):
         return [p for p in self.universe['players'] if not p['self']]
 
+    def willing(self, player):
+        return True
+
     def neighbourhood(self, every=30):
         """Offers and proposals of the others, read now and then."""
         if time.time() - self.looked < every:
@@ -106,8 +142,10 @@ class Commander(Account):
         self.looked = time.time()
         universe = self.look()
         for player in self.others():
-            if player['relation']['proposal'] == player['id'] and player['relation']['status'] != 'allied':
-                if self.home.order('/api/universe/diplomacy', {'target': player['id'], 'intent': 'accept'}):
+            if player['relation']['proposal'] == player['id'] and player['relation']['status'] != 'allied' and self.willing(player):
+                if player['relation']['status'] == 'war':
+                    self.diplomacy(player['name'], 'accept', f'aceita a paz de {player["name"]}')
+                elif self.home.order('/api/universe/diplomacy', {'target': player['id'], 'intent': 'accept'}):
                     self.mark('Aliança aceita')
         for offer in universe['market']:
             if offer['owner'] == self.empire or not self.level('logistics') or self.trades >= 3:
@@ -118,25 +156,24 @@ class Commander(Account):
                     self.home.credit[offer['give']] = self.home.credit.get(offer['give'], 0) + offer['give_amount'] * .9
                     self.mark('Primeiro comércio')
 
-    def defend(self, count=2):
-        have = len(self.home.state['defenses']['units']) + sum(j['count'] for j in self.home.state['defenses']['queue'])
-        gun = next(d for d in self.catalog['defenses'] if d['id'] == 'point_defense')
-        cost = gun['cost']
-        if have < count and self.home.slots > 0 and min(self.home.free, self.home.energy) >= 1 and self.home.affords(cost):
-            if self.home.order('/api/universe/defense', {'id': 'point_defense', 'count': 1}, cost):
-                self.home.slots -= 1
-                self.mark('Primeira defesa')
-
     def first_ship(self, hull, drive='chemical_drive'):
         if self.home.ship(hull, drive):
             self.mark('Primeira nave')
+
+
+def seen(report):
+    """What an observation told, in one line."""
+    if report is None:
+        return 'nada'
+    shown = {k: report[k]['value'] for k in ('ships', 'defenses', 'stocks', 'technology') if report[k]['value'] is not None}
+    return f'qualidade {report["quality"]}/3, {"detectado" if report["detected"] else "não detectado"}, {shown}'
 
 
 class Straight(Commander):
     """As straight as it can to the Stargrave: what the next phase needs comes first."""
 
     def __init__(self, *args):
-        self.snapshot, self.read_at, self.landing, self.asked, self.energy_wait, self.moving = None, 0, 0, None, None, None
+        self.snapshot, self.read_at, self.landing, self.unit = None, 0, 0, None
         super().__init__(*args)
         self.snapshot = self.api.get('/api/universe/stellar')
         # The first refusals tell what the state does not show.
@@ -199,39 +236,71 @@ class Straight(Commander):
             if delivered and self.known(*phase['research']):
                 self.stellar('phase', project_id=project['id'])
 
-    def endgame(self, unit):
-        """The Stargrave exists: move it home, then look for a fight."""
-        if unit['planet_id'] is None and self.moving is None:
-            energy = unit['payload'].get('energy', 0)
-            # The answer says only that it is not enough, so it asks again at each 100 more.
-            if self.asked is not None and energy < self.asked + 100:
-                return
-            self.asked = energy
-            home = self.home.state['active_planet']['id']
-            began = self.energy_wait = self.energy_wait or time.time()
-            self.moving = self.stellar_command(unit, 'move', home, probe=f'mover com {energy // 100 * 100:.0f} de energia')
-            if self.moving:
-                self.mark('Stargrave parte')
-                self.note(f'energia: {time.time() - began:.0f} s reais até a primeira partida, com {energy:.0f} de energia; custo {self.moving["energy_cost"]}')
-        elif unit['planet_id'] and unit['state'] in ('operational', 'damaged'):
-            self.mark('Stargrave chega')
-            self.fight(unit)
-            self.done = True
+    def stellar_command(self, what, action, planet):
+        calls = len(self.api.calls)
+        self.read_at = 0
+        order = self.home.order('/api/universe/stargrave', {'unit_id': self.unit['id'], 'action': action, 'target_planet_id': planet['id'],
+                                                           'idempotency_key': str(uuid4())})
+        self.tell(what, order and f'custa {order["energy_cost"]} de energia, conclui em {order["arrival_at"] - order["departure_at"]:.0f} s reais', calls)
+        if order and action == 'attack':
+            self.war[-1]['attack'] = (planet['id'], 'attacker', order['departure_at'])
+        if order:  # Until the next reading, which has what the order did.
+            self.unit['payload']['active_order_id'] = order['order_id']
+        return order
 
-    def stellar_command(self, unit, action, planet, probe=None):
-        return self.home.order('/api/universe/stargrave', {'unit_id': unit['id'], 'action': action, 'target_planet_id': planet,
-                                                           'idempotency_key': str(uuid4())}, probe=probe)
+    def able(self, energy=0):
+        """The Stargrave takes an order and has this energy."""
+        return self.unit['state'] in ('operational', 'damaged') and not self.unit['payload'].get('active_order_id') and self.unit['payload'].get('energy', 0) >= energy
 
-    def fight(self, unit):
-        self.look()
-        for player in self.others():
-            if player['protected_until']:
-                self.note(f'{player["name"]} está sob proteção por mais {(player["protected_until"] - self.home.now) / 86400:.2f} dias reais')
-            target = next(p['id'] for p in player['planets'] if p['home'])
-            if self.home.order('/api/universe/diplomacy', {'target': player['id'], 'intent': 'war'}, probe='guerra'):
-                self.mark('Guerra declarada')
-            if self.stellar_command(unit, 'attack', target, probe='ataque da Stargrave'):
-                self.mark('Stargrave ataca')
+    def condition(self, when):
+        payload = self.unit.get('payload')
+        self.note(f'Stargrave {when}: {self.unit["state"]}' + (f', casco {payload["hp"]:.0f}, escudo {payload["shield"]:.0f}, energia {payload.get("energy", 0):.0f}, '
+                  + ', '.join(f'{k} {v:.0f}' for k, v in payload['subsystems'].items()) if payload else ''))
+
+    def assault(self, name, battles):
+        """The Stargrave attacks the home planet of ``name`` until nothing is left there. True when it won."""
+        planet = self.capital(name)
+        for n in range(1, battles + 1):
+            if not (yield from self.wait(lambda: self.able(FULL_ENERGY), 90)):
+                return False
+            if not self.stellar_command(f'Stargrave ataca {name} ({n}ª batalha)', 'attack', planet):
+                return False
+            yield from self.wait(lambda: not self.unit.get('payload', {}).get('active_order_id'), 60)
+            self.news()
+            self.condition(f'depois de atacar {name}')
+            if [b['outcome'] for b in self.battles.values() if b['planet_id'] == planet['id'] and b['attacker'] == self.empire][-1:] == ['attacker']:
+                return True
+        return False
+
+    def campaign(self):
+        yield from self.wait(lambda: self.unit)
+        distance = math.dist(self.at, next((p['x'], p['y']) for p in self.snapshot['projects'] if p['status'] != 'cancelled'))
+        yield from self.wait(lambda: self.able(1000 + math.ceil(100 * distance)))
+        self.stellar_command('Stargrave parte para o planeta natal', 'move', self.home.state['active_planet'])
+        self.mark('Stargrave parte')
+        yield from self.wait(lambda: self.unit['planet_id'])
+        self.mark('Stargrave chega')
+        self.news()
+        for name in (GUARD, PREY):
+            self.diplomacy(name, 'war', f'declara guerra a {name}')
+        self.observe(GUARD, 'RECON', f'reconhecimento de {GUARD}', self.docked('scout_hull')[:1])
+        yield from self.wait(lambda: self.news() and self.intelligence(self.capital(GUARD)['id']), 20)
+        self.note(f'o que o reconhecimento viu: {seen(self.intelligence(self.capital(GUARD)["id"]))}')
+        yield from self.assault(GUARD, 1)
+        if (yield from self.assault(PREY, 6)) and (yield from self.wait(lambda: self.able(FULL_ENERGY), 90)):
+            if self.stellar_command(f'bombardeio de {PREY}', 'bombard', self.capital(PREY)):
+                self.mark('Bombardeio em preparação')
+                self.stellar_command('mover durante a preparação do bombardeio', 'move', self.home.state['active_planet'])
+        for state in ('incapacitated', 'sealed_wreck'):
+            while self.unit['state'] != state and self.unit['state'] != 'sealed_wreck':
+                known = len(self.battles)
+                if not (yield from self.wait(lambda: self.news() and len(self.battles) > known or self.unit['state'] == state, 120)):
+                    break
+            else:
+                self.mark({'incapacitated': 'Stargrave incapacitada', 'sealed_wreck': 'Stargrave destruída'}[self.unit['state']])
+            self.condition('no fim da espera')
+        yield from self.peace(GUARD, PREY)
+        self.done = True
 
     def ends(self):
         """When something of the project ends: a module, a phase or a delivery."""
@@ -251,10 +320,9 @@ class Straight(Commander):
         for end in self.ends():
             if end > self.home.now:
                 self.wake(end - self.home.now + .02)
-        if self.snapshot['units']:
-            unit = self.snapshot['units'][0]
+        self.unit = next(iter(self.snapshot['units']), None)
+        if self.unit:
             self.mark('Stargrave existe')
-            self.endgame(unit)
         if all(level(k) for k in (*self.wanted,)):
             self.mark('Ciência da Stargrave')
         self.project()
@@ -266,6 +334,7 @@ class Straight(Commander):
                 self.explore(lambda known: bool(self.single_stars(known)))
         if level('megastructure_engineering') and self.owned('wayfarer_hull') < 1:
             self.first_ship('wayfarer_hull')
+        self.fight()
         self.economy()
         self.neighbourhood()
 
@@ -310,12 +379,12 @@ class Colony(World):
 
 class Fleets(Commander):
     """Lives from fleets and colonies: maps, colonies fed by freighters, trade, diplomacy, defences, expeditions."""
-    goals = (['civil_tier_2', 'fundamental_tier_2', 'naval_doctrine', 'logistics'], ['astrophysics', 'military_tier_2'],
+    goals = (['civil_tier_2', 'fundamental_tier_2', 'naval_doctrine', 'logistics'], ['astrophysics', 'military_tier_2', ('weapons', 2), 'sensor_array'],
              [*TIERS[1], 'nuclear_propulsion', 'survey_network', 'intelligence', ('astrophysics', 2), ('logistics', 3)],
              ['fundamental_tier_4', 'expedition_science', 'fuel_efficiency'], ['civil_tier_4', 'military_tier_4', ('astrophysics', 3)], TIERS[3])
 
     def __init__(self, *args):
-        self.colonies, self.turn, self.observed, self.expeditions, self.offers = [], 0, set(), [], 0
+        self.colonies, self.turn, self.observed, self.expeditions, self.offers, self.escort, self.freight = [], 0, set(), [], 0, 0, 0
         super().__init__(*args)
         self.look()
         for player in self.others():
@@ -404,10 +473,64 @@ class Fleets(Commander):
                         self.observed.add((mission, player['id']))
                         self.mark({'RECON': 'Primeiro reconhecimento', 'ESPIONAGE': 'Primeira espionagem'}[mission])
                         ships = ships[1:]
-            if ships and ('ATTACK', player['id']) not in self.observed and not player['protected_until']:
-                self.observed.add(('ATTACK', player['id']))
-                self.home.order('/api/universe/diplomacy', {'target': player['id'], 'intent': 'war'}, probe='guerra')
-                self.send('ATTACK', ships[:1], (home['x'], home['y']), probe='ataque de frota', target_planet_id=home['id'])
+
+    def raid(self, what, name, guns, freighters=5):
+        """Vanguards and the freighters that are free attack the home planet of ``name``. Waits until the fleet is home."""
+        fleet = None
+        def leaves():
+            nonlocal fleet
+            escort = self.docked('vanguard_hull', 'chemical_drive')
+            holds = self.docked('wayfarer_hull', 'chemical_drive')[:freighters]
+            if len(escort) >= guns and (holds or not freighters):
+                fleet = self.strike(what, [*escort[:guns], *holds], self.capital(name))
+            return fleet
+        if (yield from self.wait(leaves, 600)):
+            yield from self.wait(lambda: time.time() > fleet['home_at'] + .5)
+            self.news()
+
+    def campaign(self):
+        """Raids on a planet without a guard, on the guard and on a planet that armed itself; then missiles, then peace."""
+        yield from self.wait(lambda: self.level('military_tier_2'))
+        self.escort, self.freight = 2, 2
+        yield from self.wait(lambda: self.docked('vanguard_hull'))
+        self.diplomacy(PREY, 'war', f'declara guerra a {PREY}')
+        yield from self.wait(lambda: not any(p['protected_until'] for p in self.others()))
+        for name in (PREY, GUARD):
+            if not self.at_war(name):
+                self.diplomacy(name, 'war', f'declara guerra a {name}')
+        yield from self.scout(PREY)
+        yield from self.raid(f'saque de {PREY}, sem guarda', PREY, 2)
+        yield from self.scout(GUARD)
+        yield from self.raid(f'ataque fraco a {GUARD}', GUARD, 2, 0)
+        yield from self.scout(PREY, armed=True)
+        yield from self.raid(f'ataque fraco a {PREY}, já com guarda', PREY, 2, 0)
+        self.escort = 8
+        self.arsenal = [('orbital_missile_battery', 1), ('strategic_missile', 20)]
+        yield from self.wait(lambda: len(self.docked('vanguard_hull')) >= 8, 900)
+        yield from self.scout(PREY, armed=True)
+        yield from self.raid(f'saque de {PREY}, com guarda', PREY, 8)
+        if (yield from self.wait(lambda: self.stock('strategic_missile') >= 20, 900)):
+            self.arsenal = []
+            yield from self.scout(PREY, armed=True)
+            for name in (PREY, GUARD):
+                self.launch(f'salva contra {name}', name, 10)
+            known = len(self.battles)
+            yield from self.wait(lambda: self.news() and len(self.battles) >= known + 2, 60)
+        yield from self.wait(lambda: any(b['attacker'] == self.player(GUARD)['id'] for b in self.news() and self.battles.values()), 300)
+        yield from self.peace(PREY, GUARD)
+
+    def scout(self, name, armed=False):
+        """A reconnaissance right before the attack, read when it arrives; ``armed``: again until it sees defences, up to two real minutes."""
+        end, planet, report = time.time() + 120, self.capital(name)['id'], None
+        while report is None or armed and not report['defenses']['value'] and time.time() < end:
+            began = time.time()
+            if not (yield from self.wait(lambda: self.observe(name, 'RECON', f'reconhecimento de {name}', self.docked('scout_hull')[:1]), 120)):
+                return
+            if (yield from self.wait(lambda: self.news() and self.intelligence(planet, began), 30)):
+                report = self.intelligence(planet)
+                self.note(f'o que o reconhecimento de {name} viu: {seen(report)}')
+            if armed and not (report and report['defenses']['value']):
+                yield from self.wait(lambda: time.time() > began + 15)
 
     def expedition(self):
         """Up to three expeditions, each with a Wayfarer: the hold of an Odyssey is too small for what it finds.
@@ -453,11 +576,13 @@ class Fleets(Commander):
         if self.colonies:
             self.turn += 1
             self.colonies[self.turn % len(self.colonies)].step()
-        if self.owned('wayfarer_hull') < (5 if self.colonies or self.colonists else 0):
+        if self.owned('wayfarer_hull') < max(self.freight, 5 if self.colonies or self.colonists else 0):
             self.first_ship('wayfarer_hull')
+        if self.owned('vanguard_hull') < self.escort:
+            self.home.ship('vanguard_hull')
+        self.fight()
         self.supply()
-        if self.level('naval_doctrine'):
-            self.defend()
+        self.arm('point_defense', 2)
         self.expedition()
         if self.day() > 1.5:
             self.watch_others()
@@ -468,7 +593,7 @@ class Fleets(Commander):
 
 
 class Casual(Commander):
-    """Comes back every six hours of the designed pace and gives the orders that are possible then."""
+    """Comes back every six hours of the designed pace and gives the orders that are possible then. Builds defences only after an attack."""
     goals = TIERS
     pause = 6 * 3600
 
@@ -476,12 +601,166 @@ class Casual(Commander):
         super().__init__(*args)
         self.look()
 
+    def campaign(self):
+        while True:
+            self.news()
+            yield
+
     def play(self):
         self.research()
-        if self.level('naval_doctrine'):
-            self.defend(1)
+        if any(b['defender'] == self.empire for b in self.battles.values()):
+            self.arsenal = [('point_defense', 6)]
+        self.fight()
         if self.owned('scout_hull') < 1 and self.day() > 1:
             self.first_ship('scout_hull')
         self.explore()
+        self.economy()
+        self.neighbourhood()
+
+
+class Guard(Commander):
+    """Arms itself: defences of each kind, one raid of its own, and a fleet with the countermeasures against a Stargrave."""
+    goals = (['civil_tier_2', 'fundamental_tier_2', 'naval_doctrine'], [*TIERS[1], ('weapons', 2), 'armor', 'shields', ('computing', 2)],
+             [('weapons', 3), ('armor', 3), ('shields', 3), 'fleet_coordination', 'intelligence', ('sensor_array', 3), ('nuclear_propulsion', 2), ('habitation', 3)],
+             ['military_tier_4', 'fundamental_tier_4'], ['containment_warfare', ('habitation', 6)],
+             [('weapons', 5), ('armor', 5), ('shields', 5), ('habitation', 8), ('orbital_engineering', 5), ('capital_architecture', 2)])
+    # Shares of the value of the fleet. No Dominion: Military V costs as much as 22 of them.
+    FLEET = {'leviathan_hull': .5, 'aegis_hull': .25, 'vanguard_hull': .25}
+    LIMIT = 15 * 35700  # Alloy and components in the fleet; a quarter of it before Military IV, so that the ships fit in one mission.
+
+    def __init__(self, *args):
+        self.purse, self.avenged, self.looked_at = 0, False, 0
+        super().__init__(*args)
+        self.look()
+        self.infra['orbital_shipyard'] = 5
+        self.infra['fuel_refinery'] = 7
+        self.worth = {k: h['cost']['refined_alloy'] + h['cost']['components'] for k, h in self.hulls.items()}
+
+    def willing(self, player):
+        return self.avenged or player['name'] != RAIDER
+
+    def warships(self):
+        return [s for hull in self.FLEET for s in self.docked(hull, 'nuclear_drive')]
+
+    def muster(self):
+        """Builds the ship that the fleet lacks most, from a share of the income."""
+        home = self.home
+        if not self.level('nuclear_propulsion'):
+            return
+        self.purse += (.7 if self.level('containment_warfare') else .2) * home.made.get('refined_alloy', 0) * home.elapsed
+        open_hulls = [k for k in self.FLEET if all(self.level(r) or home.levels.get(r) for r in self.hulls[k]['requires'])]
+        worth, limit = {k: self.owned(k) * self.worth[k] for k in self.FLEET}, self.LIMIT / (1 if self.level('military_tier_4') else 4)
+        while open_hulls and sum(worth.values()) < limit and home.state['capacities']['shipyard_slots_available'] > 0:
+            hull = max(open_hulls, key=lambda k: self.FLEET[k] * (sum(worth.values()) + 1) - worth[k])
+            cost = self.hulls[hull]['cost']['refined_alloy']
+            if self.purse < cost:
+                return
+            people = home.state['population']
+            if home.free < self.hulls[hull]['crew'] and people['capacity'] - people['total'] < self.hulls[hull]['crew']:
+                if 'civil_district' not in home.queue:
+                    home.build('civil_district')
+                return
+            if not home.ship(hull, 'nuclear_drive'):
+                return
+            home.state['ships'].append({'id': None, 'hull_id': hull, 'propulsion_id': 'nuclear_drive', 'ready_at': math.inf})
+            self.purse -= cost
+            worth[hull] += self.worth[hull]
+
+    def star_battle(self):
+        """The last battle with a Stargrave against this account."""
+        return next((b for b in reversed(self.battles.values()) if b['attacker_star'][0] and b['defender'] == self.empire), None)
+
+    def campaign(self):
+        raider = self.player(RAIDER)['id']
+        raided = lambda: any(b['attacker'] == raider for b in self.battles.values())
+        yield from self.wait(lambda: self.reading() and (self.star_battle() or raided() and self.at_war(RAIDER) and len(self.docked('vanguard_hull', 'nuclear_drive')) >= 6))
+        if not self.star_battle():
+            planet = self.capital(RAIDER)
+            fleet = None
+            def leaves():
+                nonlocal fleet
+                holds = self.docked('wayfarer_hull', 'nuclear_drive')
+                fleet = self.strike(f'resposta a {RAIDER}', [*self.docked('vanguard_hull', 'nuclear_drive'), *holds], planet) if holds else None
+                return fleet
+            if (yield from self.wait(leaves, 300)):
+                yield from self.wait(lambda: time.time() > fleet['home_at'] + .5)
+                self.news()
+                self.note(f'a frota voltou: {len(self.docked("vanguard_hull", "nuclear_drive"))} Vanguard no planeta natal')
+            self.avenged = True
+        yield from self.wait(lambda: self.reading() and self.star_battle())
+        yield from self.hunt()
+
+    def reading(self):
+        """Reads the battles every five seconds, from the end of the protection on."""
+        if self.day() > 7 and time.time() - self.looked_at > 5:
+            self.looked_at = time.time()
+            self.news()
+        return True
+
+    def locate(self, unit):
+        """The planet that the Stargrave orbits: the own one shows it; the orbits of others only answer whether it is there."""
+        contacts = self.api.get('/api/universe/stellar')['contacts']
+        near = next((c['planet_id'] for c in contacts if c['id'] == unit), None)
+        if near:
+            return next(p for p in self.home.state['planets'] if p['id'] == near)
+        ships = self.docked('odyssey_hull')[:1]
+        for name in (PREY, STAR):
+            if ships and self.observe(name, 'ESPIONAGE', f'procura a Stargrave na órbita de {name}', ships, target_stellar_id=unit):
+                return self.capital(name)
+
+    def hunt(self):
+        """Attacks the Stargrave wherever it is: armament, then containment, then hull, while there is a fleet."""
+        unit = self.star_battle()['attacker_star'][0]['id']
+        hurt, orbit, blind = {'weapons': 0, 'containment': 0}, None, False
+        full = 12000
+        while self.owned('leviathan_hull') + self.owned('aegis_hull') + self.owned('vanguard_hull'):
+            ships = self.warships()
+            if orbit is None or not ships:
+                orbit = self.locate(unit)
+                self.wake(1)
+                yield
+                continue
+            confirmed = any(unit in (r['stellar_units']['value'] or {}) for r in self.look()['intelligence'] if r['status'] == 'CURRENT')
+            if not confirmed and not blind and self.level('containment_warfare'):
+                spy = self.docked('odyssey_hull')[:1]
+                planet = orbit
+                if spy:
+                    calls = len(self.api.calls)
+                    self.send('ESPIONAGE', spy, (planet['x'], planet['y']), target_planet_id=planet['id'], target_stellar_id=unit)
+                    self.tell('espionagem da Stargrave', 'aceita', calls)
+                blind = not (yield from self.wait(lambda: any(unit in (r['stellar_units']['value'] or {}) for r in self.look()['intelligence']), 20))
+                continue
+            aim = {'target_stellar_id': unit}
+            part = next((k for k, n in hurt.items() if n < full - 1), None)
+            if part and confirmed:
+                aim['target_subsystem'] = part
+            fleet = self.strike(f'ataque à Stargrave ({part or "casco"})', ships, orbit, **aim)
+            if not fleet:
+                detail = str(self.api.calls[-1].get('detail'))
+                if 'Contenção ainda protegida' in detail:
+                    fleet = self.strike('ataque à Stargrave (escudo)', ships, orbit, target_stellar_id=unit)
+                elif 'indisponível nesta órbita' in detail:
+                    orbit = None
+            if fleet:
+                known = len(self.battles)
+                yield from self.wait(lambda: time.time() > fleet['home_at'] + .3)
+                self.news()
+                for battle in list(self.battles.values())[known:]:
+                    if battle['defender_star'][0] and battle['combat_config'].get('target_subsystem'):
+                        hurt[battle['combat_config']['target_subsystem']] += battle['subsystem_damage']
+                    if battle['defender_star'][1] and battle['defender_star'][1]['hp'] <= 0:
+                        return
+            yield
+
+    def play(self):
+        self.research()
+        if self.level('naval_doctrine'):
+            self.arsenal = [('point_defense', 4), ('heavy_em_cannon', 3), ('missile_interceptor', 2), ('interceptor_missile', 24), ('planetary_shield', 3)]
+        self.fight()
+        if self.level('nuclear_propulsion') and self.owned('wayfarer_hull') < 1:
+            self.home.ship('wayfarer_hull', 'nuclear_drive')
+        if self.level('fundamental_tier_3') and self.owned('odyssey_hull') < 1:
+            self.home.ship('odyssey_hull', 'nuclear_drive')
+        self.muster()
         self.economy()
         self.neighbourhood()
