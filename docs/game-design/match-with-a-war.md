@@ -6,6 +6,8 @@ Quatro contas jogadas por um programa, só pela API pública, em 31/12/2026, no 
 scripts/playtest/run.sh   # a 1500×, de um banco vazio até a paz depois da luta (39 min); sai com 0 só se a Stargrave atacou e foi atacada
 ```
 
+> **Nota de 31/12/2026, depois da partida:** o tiro da Stargrave agora segue de nave em nave ([balanceamento 4.9](balance.md)). Este registro fica como foi jogado, com um alvo por tiro. `python scripts/balance/fortress.py --check` repete os números da luta com a regra daquele dia.
+
 Contas: **direta** (o caminho mais curto para a Stargrave), **frotas** (mapas, uma colônia, saques), **casual** (ordens a cada 6 h do ritmo projetado; só arma defesas depois do primeiro ataque) e **guarda** (defesas desde o começo e uma frota contra a Stargrave). Os tempos são dias do ritmo projetado. Perdas e saques são unidades de recurso; as perdas somam Liga, Componentes e Voláteis, e 1 Dominion custa 35.700.
 
 ## Resultado

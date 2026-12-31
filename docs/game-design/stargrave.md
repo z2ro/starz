@@ -58,6 +58,8 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 
 `APPROVED` e `IMPLEMENTED`: o responsável escolheu o conjunto B, "fortaleza". Números, medição e contramedidas em [balanceamento 4.9](balance.md); valores executáveis em `STELLAR_RULES` ([combat_rules.py](../../starz/persistent/combat_rules.py)). A energia volta a 1 por segundo a 1× e segue `STARZ_SPEED`. Uma carga completa paga uma batalha inteira, um bombardeio e uma viagem de até 34 sistemas acima do piso de contenção.
 
+`APPROVED` e `IMPLEMENTED` (31/12/2026): o dano que sobra quando um tiro da Stargrave destrói uma nave segue para a próxima nave, nunca para estruturas. Regra completa, medição e o que resta em [balanceamento 4.9](balance.md); no código, `plans()` em [combat.py](../../starz/persistent/combat.py) e `STELLAR_SHOT_PASSES`.
+
 ## 5. Dependências
 
 [Pesquisa](research.md): separar ciência estelar e comissionamento militar. [Economia](economy.md): indústria/logística estelar. [Naves](ships.md): escoltas e contrajogo convencional. [Defesas](defenses.md) e [combate](combat.md): interação com módulos e bombardeio. [Balanceamento](balance.md): validar custo de oportunidade, vulnerabilidades e recuperação.
