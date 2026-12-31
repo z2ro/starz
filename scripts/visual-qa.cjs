@@ -113,9 +113,9 @@ async function main(){
    }catch(e){errors.push('Phone walk: '+e.message);}
    results.push({view:profile.id,state:stateName,viewport:{width,height},findings:[],navigation:reach?[reach]:[],errors,screenshot,ms:Date.now()-started});await context?.close();
   };
-  // The phone walks move the clock of their page by hand and run side by side in one browser; the captures run one after the other.
+  // The phone walks move the clock of their page by hand and run side by side in one browser, fewer of them when other parts run too: a crowded machine answers a tap too late. The captures run one after the other.
   const walks=runCases.filter(c=>c.profile.view),captures=runCases.filter(c=>!c.profile.view);
-  if(walks.length){browser=await launch(['--disable-gpu-compositing','--disable-gpu-rasterization']);const queue=[...walks];await Promise.all(Array.from({length:6},async()=>{for(let next;!security.length&&(next=queue.shift());)await walk(next);}));await browser.close();browser=undefined;if(security.length)throw Error('Security boundary triggered; stopped. Inspect sanitized security findings.');}
+  if(walks.length){browser=await launch(['--disable-gpu-compositing','--disable-gpu-rasterization']);const queue=[...walks];await Promise.all(Array.from({length:shards>1?4:6},async()=>{for(let next;!security.length&&(next=queue.shift());)await walk(next);}));await browser.close();browser=undefined;if(security.length)throw Error('Security boundary triggered; stopped. Inspect sanitized security findings.');}
   if(captures.length)browser=await launch();
   for(const {stateName,width,height,profile} of captures){
    const hit=reusable.get(caseKey({stateName,width,height,profile}));if(hit){results.push(copyCase(hit,output));continue;}
