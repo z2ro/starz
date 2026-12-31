@@ -61,9 +61,11 @@ class OrderMigrationHistory(unittest.TestCase):
                 session.flush()
                 session.add(m.StarSystem(id=system_id, universe_id=universe_id, x=0, y=0, created_at=utc(1000)))
                 session.flush()
-                session.add(m.Empire(id=empire_id, universe_id=universe_id, home_system_id=system_id,
-                                     name='test-' + uuid4().hex, created_at=utc(1000), last_updated=utc(1000)))
-                session.flush()
+                # Only the columns that the oldest revision of these tests has.
+                session.execute(text('INSERT INTO empire (id, universe_id, home_system_id, name, created_at, last_updated)'
+                                     ' VALUES (:id, :universe, :system, :name, :now, :now)'),
+                                {'id': empire_id, 'universe': universe_id, 'system': system_id,
+                                 'name': 'test-' + uuid4().hex, 'now': utc(1000)})
                 session.add(m.UniverseOrder(id=uuid4(), universe_id=universe_id, empire_id=empire_id,
                             kind='migration_test', payload={'index': index}, due_at=utc(1500 + index),
                             resolved=bool(index)))

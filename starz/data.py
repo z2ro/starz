@@ -197,6 +197,13 @@ class Colonization(Content):
         return self
 
 
+
+class Lifecycle(Content):
+    """Real days on the server clock; the universe speed does not shorten them."""
+    protection_days: Positive
+    extinction_days: Positive
+
+
 KINDS: dict[str, type[Content]] = {
     "resources": Resource,
     "fuels": Fuel,
@@ -209,6 +216,7 @@ KINDS: dict[str, type[Content]] = {
     "planets": PlanetArchetype,
     "travel_modes": TravelMode,
     "colonization": Colonization,
+    "lifecycle": Lifecycle,
 }
 
 

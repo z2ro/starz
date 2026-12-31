@@ -1,0 +1,6 @@
+id: empire_lifecycle
+name: Ciclo de vida do império
+description: Proteção de quem começa e extinção por inatividade, em dias reais do relógio do servidor.
+category: lifecycle
+protection_days: 7
+extinction_days: 365
