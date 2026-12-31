@@ -73,7 +73,7 @@ async def account_context(request: Request, call_next):
         origin = request.headers.get('origin')
         if request.headers.get('x-starz-request') != '1' or (origin and origin != f'{request.url.scheme}://{request.headers.get("host")}'):
             return JSONResponse({'detail':'Origem ou proteção CSRF inválida.'},status_code=403)
-    public = {'/api/catalog','/api/auth/login','/api/auth/register'}
+    public = {'/api/catalog','/api/auth/login','/api/auth/register','/api/auth/recover'}
     if path in public:
         return await call_next(request)
     with Session(app.state.store.database) as session:
