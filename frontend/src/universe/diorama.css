@@ -1,0 +1,19 @@
+/* The scene fills its panel; the controls lie over the ground at the bottom instead of taking rows from it. */
+.pixel-game .planet-diorama.planet-diorama{padding:0;margin:0;overflow:hidden}
+.pixel-game .planet-diorama>.planet-diorama-controls{position:absolute;left:0;right:0;bottom:0;padding:6px;flex-wrap:nowrap;background:none;pointer-events:none}
+.pixel-game .planet-diorama>.planet-diorama-controls button{pointer-events:auto}
+.pixel-game .planet-diorama>.planet-diorama-controls :is(span,strong){padding:3px 6px;background:#081a27d9;color:#f1f1df;font:12px/1.3 system-ui}
+.pixel-game .planet-diorama>.planet-diorama-controls strong{display:none}
+@media(max-width:700px){
+ /* Phone: two rows of picture tiles leave room for the scene; the name of the selected one is written over it. */
+ .pixel-game .planet-diorama>.planet-diorama-controls{top:0;align-items:flex-end}
+ .pixel-game .planet-diorama>.planet-diorama-controls button{position:absolute;top:4px;right:4px;font-size:12px}
+ .pixel-game .planet-diorama>.planet-diorama-controls strong{display:block;font-weight:700}
+ .pixel-game .ux-development .ux-choice-layout .ux-surface{min-height:0}
+ .pixel-game .ux-development .ux-surface>.installation-strip.installation-strip{grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding:4px}
+ .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-art{height:44px}
+ .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-art :is(img,.px-icon){width:42px;height:42px}
+ .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-label{min-height:0;padding:0;border:0}
+ .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-label>b{display:none}
+ .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-label>em{top:auto;bottom:0;right:0}
+}

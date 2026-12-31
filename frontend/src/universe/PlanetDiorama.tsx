@@ -9,6 +9,8 @@ import {planetSurfaceColor,samplePlanet,seedNumber,type PlanetBiome,type PlanetG
 import {PLANET_PRESETS} from '../planetlab/planetLabTypes';
 import type {Catalog,Planet,State} from '../types/game';
 import {createVisualDescriptor} from '../visual-state/VisualStateAdapter';
+import {FRAME,STATION,VIEW,createSky,onView,overLimb,viewOf} from './orbit';
+import './diorama.css';
 import civil from '../../assets/buildings/concepts/civil_district.webp';
 import ferrite from '../../assets/buildings/concepts/ferrite_extractor.webp';
 import refinery from '../../assets/buildings/concepts/fuel_refinery.webp';
@@ -34,11 +36,11 @@ const buildings = [
   {id:'planetary_shield', name:'Gerador de escudo planetário'},
   {id:'orbital_platform', name:'Plataforma orbital de defesa'},
 ] as const;
-// Fixed sectors: industry along the front row, civil core, energy and the orbital terminal in the
-// middle row, science on the back row. A sector stays natural ground until its installation exists.
+// Fixed sectors: industry along the front row, civil core and energy in the middle row, science on the
+// back row. A sector stays natural ground until its installation exists. The orbital shipyard has no sector.
 const sites:Record<string,readonly [number,number]> = {
   civil_district:[-1.9,-1.9],ore_extractor:[-2.1,2],fuel_refinery:[2,-2.1],
-  processor:[2,2],volatile_well:[-5.9,2],manufacturing:[5.8,2],solar_field:[5.8,-2],orbital_shipyard:[-5.9,-2],
+  processor:[2,2],volatile_well:[-5.9,2],manufacturing:[5.8,2],solar_field:[5.8,-2],
   civil_lab:[-5.9,-5.7],research_lab:[-2,-5.7],fundamental_lab:[2,-5.7],military_lab:[5.8,-5.7],
   storage_depot:[9.7,2],
   // Defences have their own scene (the Defesas screen), so they reuse the central sectors: shield in the middle, guns around it.
@@ -74,18 +76,35 @@ export function terrainSample(seed:string, x:number, z:number) {
 }
 export function dioramaBuildings(planetId:string, levels:Record<string,number>) {
   return buildings.map(building=>{
+    const orbit=building.id==='orbital_shipyard',level=levels[building.id]??0;
+    if(orbit){const station=onView(STATION.u,STATION.v,STATION.toward);return {...building,level,orbit,position:[station.x+.75,station.z+.75] as const};}
     const site=sites[building.id];
     const jitter=(axis:string)=>(terrainHash(`${planetId}:${building.id}:${axis}`)/4294967295-.5)*.16;
-    return {...building,level:levels[building.id] ?? 0,position:[site[0]+jitter('x'),site[1]+jitter('z')] as const};
+    return {...building,level,orbit,position:[site[0]+jitter('x'),site[1]+jitter('z')] as const};
   }).filter(building=>building.level>0);
 }
 type Site = ReturnType<typeof dioramaBuildings>[number];
+/** Lots and service roads of the structures that stand on the ground. What is in orbit has neither. */
+export function groundPlan(list:Site[]) {
+  const lots=list.filter(b=>!b.orbit).map(b=>({id:b.id,x:b.position[0]-.75,z:b.position[1]-.75}));
+  const roads:[number,number,number,number][]=[];
+  if(lots.length>1){
+    let rear=false,front=false;
+    for(const {x,z} of lots){const lane=z<REAR?REAR:z>FRONT?FRONT:SPINE;rear=rear||lane===REAR;front=front||lane===FRONT;roads.push([x,z,x,lane],[x,lane,LINK,lane]);}
+    if(rear)roads.push([LINK,REAR,LINK,SPINE]);
+    if(front)roads.push([LINK,FRONT,LINK,SPINE]);
+    roads.push([LINK,SPINE,0,SPINE]);
+  }
+  return {lots,roads};
+}
 type Scene = {update:(sites:Site[], selected:string|null)=>void; reset:()=>void; dispose:()=>void};
 
 // The colony stands on a patch of the planet's own generated surface, sampled with the same
 // generator and seed as the globe. CELL is the voxel size, REACH the half-width of the patch
 // and SPAN how much of the globe one scene unit covers, in radians.
 const CX=-.75,CZ=-.75,CELL=.25,REACH=20,SPAN=.017;
+// Normal framing of the defence scene: all six lots with their tallest models.
+const DEFENSE_FRAME={u:1.2,v:1.45,extent:4.1,reach:6.3};
 type Ground={top:number;colour:THREE.Color;biome:PlanetBiome|'water'};
 // Scenery tones taken from the generator's biome colours and the approved pixel palette.
 const TONES={
@@ -93,7 +112,7 @@ const TONES={
   tuft:['#cf9450','#e8c170'],rock:['#4a5a68','#8d8b8a','#6b6a6e'],mineral:['#7a4638','#a8683c','#8a6fd1'],ice:['#d6eff5','#9fd4ea','#ffffff'],
 } as const;
 
-function createScene(host:HTMLDivElement, planetId:string, planet:Planet, generation:PlanetGenerationSettings|null, onSelect:(id:string)=>void, onError:()=>void):Scene {
+function createScene(host:HTMLDivElement, planetId:string, planet:Planet, generation:PlanetGenerationSettings|null, orbit:boolean, onSelect:(id:string)=>void, onError:()=>void):Scene {
   const renderer=new THREE.WebGLRenderer({antialias:false,alpha:false});
   renderer.setPixelRatio(1);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.BasicShadowMap;
   host.appendChild(renderer.domElement);
@@ -104,7 +123,9 @@ function createScene(host:HTMLDivElement, planetId:string, planet:Planet, genera
   const world:PlanetGenerationSettings=generation??{seed:planetId,family,...PLANET_PRESETS[family].parameters};
   const scene=new THREE.Scene();scene.background=new THREE.Color('#0c1224');
   // Fixed 2:1 dimetric view: azimuth 45 degrees, elevation 30 degrees.
-  const home=new THREE.Vector3(CX,.4,CZ),offset=new THREE.Vector3(14.7,12,14.7);
+  // With the orbit in frame the view backs away along the ground, up and to the left, until the limb shows.
+  const frame=orbit?FRAME:DEFENSE_FRAME;
+  const home=new THREE.Vector3(CX+(frame.u-2*frame.v)*Math.SQRT1_2,.4,CZ-(frame.u+2*frame.v)*Math.SQRT1_2),offset=new THREE.Vector3(14.7,12,14.7);
   const camera=new THREE.OrthographicCamera(-5,5,5,-5,2,46);
   camera.position.copy(home).add(offset);camera.lookAt(home);
   const controls=new OrbitControls(camera,renderer.domElement);
@@ -142,20 +163,26 @@ function createScene(host:HTMLDivElement, planetId:string, planet:Planet, genera
 
   // ---- terrain: voxel columns coloured by the planet generator, flat under the colony, terraced toward the horizon ----
   const N=Math.round(REACH/CELL),SIZE=2*N+1;
-  const grid:Ground[]=new Array(SIZE*SIZE);
+  const air=new THREE.Color(PLANET_PRESETS[family].atmosphereColor);
+  // Cells past the limb do not exist: there the ground gives way to space.
+  const grid:(Ground|undefined)[]=new Array(SIZE*SIZE);
   const groundAt=(x:number,z:number):Ground|undefined=>{const i=Math.round((x-CX)/CELL),j=Math.round((z-CZ)/CELL);return Math.abs(i)>N||Math.abs(j)>N?undefined:grid[(i+N)*SIZE+j+N];};
   for(let i=-N;i<=N;i++)for(let j=-N;j<=N;j++){
     const x=CX+i*CELL,z=CZ+j*CELL,distance=Math.hypot(i,j)*CELL;
+    const flat=viewOf(new THREE.Vector3(x,0,z)),depth=orbit?-overLimb(flat.u,flat.v):Infinity;if(depth<.1)continue;
     let sample=samplePlanet(directionAt(x,z),world);
     // The settlement footprint is always dry land, with an irregular edge.
     if(!sample.land&&distance<12.5+terrainSample(planetId,x/2+40,z/2+40)*3)sample=centre;
     const open=THREE.MathUtils.smoothstep(distance,12,16.5);
     // Relief stays low between the camera and the colony so it never hides a building.
-    const cap=THREE.MathUtils.lerp(3.5,.5,THREE.MathUtils.smoothstep((i+j)*CELL/Math.SQRT2,-2,3));
+    // It also sinks toward the limb, so the horizon stays a clean curve.
+    const cap=Math.min(THREE.MathUtils.lerp(3.5,.5,THREE.MathUtils.smoothstep((i+j)*CELL/Math.SQRT2,-2,3)),Math.floor(depth*.5/CELL)*CELL);
     const top=sample.land?Math.min(cap,Math.round(Math.max(0,sample.elevation-centre.elevation)*7*open/CELL)*CELL):sample.ice?-.1:-.25;
     const [r,g,b]=planetSurfaceColor(sample),jitter=(noise(i,j)-.5)*8,fade=(1-.65*THREE.MathUtils.smoothstep(distance,14.5,REACH))/255;
     const channel=(value:number)=>Math.max(0,Math.min(1,(value+jitter)*fade));
-    grid[(i+N)*SIZE+j+N]={top,colour:new THREE.Color().setRGB(channel(r),channel(g),channel(b),THREE.SRGBColorSpace),biome:sample.land?sample.biome:'water'};
+    // The air thickens toward the limb and joins the ground to the glow behind it.
+    const colour=new THREE.Color().setRGB(channel(r),channel(g),channel(b),THREE.SRGBColorSpace).lerp(air,.6*(1-THREE.MathUtils.smoothstep(depth,0,1.5)));
+    grid[(i+N)*SIZE+j+N]={top,colour,biome:sample.land?sample.biome:'water'};
   }
   const positions:number[]=[],colours:number[]=[];
   // Exposed walls darken toward violet instead of plain black: the shadow shifts hue as well as value.
@@ -166,11 +193,12 @@ function createScene(host:HTMLDivElement, planetId:string, planet:Planet, genera
   };
   const half=CELL/2;
   for(let i=-N;i<=N;i++)for(let j=-N;j<=N;j++){
-    const cell=grid[(i+N)*SIZE+j+N],x=CX+i*CELL,z=CZ+j*CELL,x0=x-half,x1=x+half,z0=z-half,z1=z+half,y=cell.top;
+    const cell=grid[(i+N)*SIZE+j+N];if(!cell)continue;
+    const x=CX+i*CELL,z=CZ+j*CELL,x0=x-half,x1=x+half,z0=z-half,z1=z+half,y=cell.top;
     quad([x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0],cell.colour,1);
     for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
       if(Math.abs(i+di)>N||Math.abs(j+dj)>N)continue;
-      const low=grid[(i+di+N)*SIZE+j+dj+N].top;if(low>=y)continue;
+      const low=grid[(i+di+N)*SIZE+j+dj+N]?.top;if(low===undefined||low>=y)continue;
       // Exposed soil under the surface colour, darker rock below.
       for(let hi=y;hi>low+1e-3;hi-=CELL){
         const lo=Math.max(low,hi-CELL),shade=hi===y?.62:.42;
@@ -194,9 +222,11 @@ function createScene(host:HTMLDivElement, planetId:string, planet:Planet, genera
   const shape=(geometry:number,hex:string,w:number,h:number,d:number,x:number,y:number,z:number)=>{
     const m=new THREE.Mesh(geometries[geometry],matte(hex));m.scale.set(w,h,d);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scenery.add(m);return m;
   };
+  const sky=orbit?createSky(world.seed,air):null;if(sky)scene.add(sky.mesh);
+  const sectors=Object.entries(sites).filter(([id])=>(DEFENSE_SITES as readonly string[]).includes(id)!==orbit).map(([,site])=>site);
   // Nothing natural stands on a sector, in front of it, on a road or on the junction.
   const blocked=(x:number,z:number)=>
-    Object.values(sites).some(([sx,sz])=>x-sx+.75>-1.8&&x-sx+.75<3&&z-sz+.75>-1.6&&z-sz+.75<2.8)
+    sectors.some(([sx,sz])=>x-sx+.75>-1.8&&x-sx+.75<3&&z-sz+.75>-1.6&&z-sz+.75<2.8)
     ||((Math.abs(z-SPINE)<.7||Math.abs(z-REAR)<.7||Math.abs(z-FRONT)<.7)&&x>-11.4&&x<10)||(Math.abs(x-LINK)<.7&&z>REAR-.6&&z<FRONT+.6)||Math.hypot(x,z)<1.4;
   const rock=(tones:readonly string[],x:number,y:number,z:number,s:number)=>{shape(1,pick(tones),s,s*.7,s,x,y+s*.3,z).rotation.set(rnd()*3,rnd()*3,0);};
   const bush=(tones:readonly string[],x:number,y:number,z:number)=>{const w=.2+rnd()*.2,h=.12+rnd()*.12;shape(0,pick(tones),w,h,w,x,y+h/2,z);};
@@ -224,18 +254,18 @@ function createScene(host:HTMLDivElement, planetId:string, planet:Planet, genera
   const objects=new THREE.Group();scene.add(objects);
   const infrastructure=new THREE.Group();scene.add(infrastructure);
   let models:ReturnType<typeof createColonyBuilding>[]=[];
-  let beacon:THREE.Mesh|null=null;
+  let beacon:THREE.Mesh|null=null,station:string|null=null;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let frame=0,disposed=false;
-  const render=()=>{if(!disposed&&!frame)frame=requestAnimationFrame(tick);};
+  let request=0,disposed=false;
+  const render=()=>{if(!disposed&&!request)request=requestAnimationFrame(tick);};
   function tick(time:number){
-    frame=0;if(disposed)return;
+    request=0;if(disposed)return;
     const animated=!motion.matches&&!document.hidden&&models.length>0;
     if(animated){models.forEach(m=>m.animate(time/1000));if(beacon)beacon.visible=time/1000%1.6<1;}
     pipeline.render(renderer,scene,camera,settings);
     if(animated)render();
   }
-  const wake=()=>{cancelAnimationFrame(frame);frame=0;render();};
+  const wake=()=>{cancelAnimationFrame(request);request=0;render();};
   motion.addEventListener('change',wake);document.addEventListener('visibilitychange',wake);
   const clear=()=>{models.forEach(m=>{objects.remove(m.group);m.dispose();});models=[];};
   const clearInfrastructure=()=>{beacon=null;for(const object of [...infrastructure.children]){infrastructure.remove(object);if(object instanceof THREE.Mesh){object.geometry.dispose();(object.material as THREE.Material).dispose();}}};
@@ -253,50 +283,59 @@ function createScene(host:HTMLDivElement, planetId:string, planet:Planet, genera
     plane(length+.5,.5,0x2a3340,.022,(ax+bx)/2,(az+bz)/2);
     for(let d=.3;d<length-.1;d+=.5)plane(.18,.04,0xffd166,.028,ax+(bx-ax)*d/length,az+(bz-az)*d/length);
   };
-  if(list.length>1){
-    let rear=false,front=false;
-    for(const b of list){const px=b.position[0]-.75,pz=b.position[1]-.75,lane=pz<REAR?REAR:pz>FRONT?FRONT:SPINE;rear=rear||lane===REAR;front=front||lane===FRONT;road(px,pz,px,lane);road(px,lane,LINK,lane);}
-    if(rear)road(LINK,REAR,LINK,SPINE);
-    if(front)road(LINK,FRONT,LINK,SPINE);
-    road(LINK,SPINE,0,SPINE);
+  const {lots,roads}=groundPlan(list);
+  for(const [ax,az,bx,bz] of roads)road(ax,az,bx,bz);
+  if(roads.length){
     // The junction is a small plaza with a signal mast.
     const plaza=new THREE.Mesh(new THREE.CylinderGeometry(.85,.85,.06,8),new THREE.MeshLambertMaterial({color:0x7d909b,flatShading:true}));plaza.position.set(0,.03,0);plaza.receiveShadow=true;infrastructure.add(plaza);
     slab(.5,.04,.5,0x2a3340,0,.07,0);slab(.07,1.1,.07,0x16294a,0,.6,0).castShadow=true;
     beacon=slab(.13,.13,.13,0xffc465,0,1.2,0,false);
   }
-  for(const b of list){
-    const x=b.position[0]-.75,z=b.position[1]-.75;
+  const add=(id:string,level:number,x:number,y:number,z:number)=>{const model=createColonyBuilding(id,id===selected,level);model.group.position.set(x,y,z);models.push(model);objects.add(model.group);};
+  for(const {id,x,z} of lots){
     slab(3.1,.04,2.7,0x4a5a68,x,.02,z);slab(2.9,.02,2.5,0x7d909b,x,.045,z);
-    if(b.id===selected)for(const [w,d,ox,oz] of [[3.3,.07,0,1.42],[3.3,.07,0,-1.42],[.07,2.9,1.62,0],[.07,2.9,-1.62,0]])slab(w,.07,d,0x83e5e5,x+ox,.06,z+oz,false);
-    const model=createColonyBuilding(b.id,b.id===selected,b.level);model.group.position.set(x,.05,z);models.push(model);objects.add(model.group);
+    if(id===selected)for(const [w,d,ox,oz] of [[3.3,.07,0,1.42],[3.3,.07,0,-1.42],[.07,2.9,1.62,0],[.07,2.9,-1.62,0]])slab(w,.07,d,0x83e5e5,x+ox,.06,z+oz,false);
+    add(id,list.find(b=>b.id===id)!.level,x,.05,z);
+  }
+  station=null;
+  for(const b of list.filter(b=>b.orbit)){
+    station=b.id;
+    const centre=onView(STATION.u,STATION.v,STATION.toward);add(b.id,b.level,centre.x,centre.y-STATION.height/2,centre.z);
+    // In space the frame is a targeting reticle: four corners that face the viewer.
+    if(b.id===selected)for(const su of [-1,1])for(const sv of [-1,1])for(const [w,h] of [[.62,.09],[.09,.62]]){
+      const bar=slab(w,h,.02,0x83e5e5,0,0,0,false);bar.position.copy(centre).addScaledVector(VIEW.right,su*(STATION.halfWidth-w/2)).addScaledVector(VIEW.up,sv*(STATION.halfHeight-h/2));bar.quaternion.copy(camera.quaternion);
+    }
   }render();};
   const resize=()=>{
     const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
-    const aspect=w/h,extent=Math.max(4,5.6/aspect);
+    const aspect=w/h,extent=Math.max(frame.extent,frame.reach/aspect);
     camera.left=-extent*aspect;camera.right=extent*aspect;camera.top=extent;camera.bottom=-extent;camera.updateProjectionMatrix();
-    // Aim for roughly 240 low-resolution rows whatever the panel size.
-    settings.pixelSize=Math.max(1,Math.min(4,Math.round(h/240)));renderer.setSize(w,h,false);pipeline.resize(w,h,settings);render();
+    // Aim for roughly 60 low-resolution rows per unit of normal half height, whatever the panel size.
+    settings.pixelSize=Math.max(1,Math.min(4,Math.round(h/60/frame.extent)));renderer.setSize(w,h,false);pipeline.resize(w,h,settings);render();
   };
   const observer=new ResizeObserver(resize);observer.observe(host);resize();
   const change=()=>{const x=THREE.MathUtils.clamp(controls.target.x,CX-8,CX+8),z=THREE.MathUtils.clamp(controls.target.z,CZ-8,CZ+8);camera.position.x+=x-controls.target.x;camera.position.z+=z-controls.target.z;controls.target.x=x;controls.target.z=z;render();};
   controls.addEventListener('change',change);controls.update();
   let down:{x:number;y:number}|null=null;
   const pointerDown=(e:PointerEvent)=>{down={x:e.clientX,y:e.clientY};};
-  const pointerUp=(e:PointerEvent)=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>7){down=null;return;}down=null;const rect=renderer.domElement.getBoundingClientRect();const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);const hit=ray.intersectObjects(objects.children,true).find(item=>item.object.userData.id);if(hit)onSelect(hit.object.userData.id as string);};
+  const pointerUp=(e:PointerEvent)=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>7){down=null;return;}down=null;const rect=renderer.domElement.getBoundingClientRect();const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),camera);const hit=ray.intersectObjects(objects.children,true).find(item=>item.object.userData.id);if(hit){onSelect(hit.object.userData.id as string);return;}
+    // The station is open lattice, so the whole reticle area answers a click or a finger.
+    const {u,v}=viewOf(ray.ray.origin);if(station&&Math.abs(u-STATION.u)<STATION.halfWidth&&Math.abs(v-STATION.v)<STATION.halfHeight)onSelect(station);};
   const contextLost=(event:Event)=>{event.preventDefault();onError();};
   renderer.domElement.addEventListener('webglcontextlost',contextLost);
   renderer.domElement.addEventListener('pointerdown',pointerDown);renderer.domElement.addEventListener('pointerup',pointerUp);
   const reset=()=>{controls.target.copy(home);camera.position.copy(home).add(offset);camera.zoom=1;camera.updateProjectionMatrix();controls.update();render();};
-  return {update,reset,dispose:()=>{disposed=true;cancelAnimationFrame(frame);observer.disconnect();controls.removeEventListener('change',change);controls.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('pointerdown',pointerDown);renderer.domElement.removeEventListener('pointerup',pointerUp);clear();clearInfrastructure();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());terrainGeometry.dispose();terrainMaterial.dispose();pipeline.dispose();motion.removeEventListener('change',wake);document.removeEventListener('visibilitychange',wake);light.shadow.map?.dispose();renderer.dispose();renderer.domElement.remove();}};
+  return {update,reset,dispose:()=>{disposed=true;cancelAnimationFrame(request);observer.disconnect();controls.removeEventListener('change',change);controls.dispose();renderer.domElement.removeEventListener('webglcontextlost',contextLost);renderer.domElement.removeEventListener('pointerdown',pointerDown);renderer.domElement.removeEventListener('pointerup',pointerUp);clear();clearInfrastructure();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());terrainGeometry.dispose();terrainMaterial.dispose();sky?.dispose();pipeline.dispose();motion.removeEventListener('change',wake);document.removeEventListener('visibilitychange',wake);light.shadow.map?.dispose();renderer.dispose();renderer.domElement.remove();}};
 }
 
-export function PlanetDiorama({planetId,planet,generation=null,levels,selected,onSelect,onFallback}:{planetId:string;planet:Planet;generation?:PlanetGenerationSettings|null;levels:Record<string,number>;selected:string|null;onSelect:(id:string)=>void;onFallback:()=>void}) {
+export function PlanetDiorama({planetId,planet,generation=null,levels,selected,orbit=false,onSelect,onFallback}:{planetId:string;planet:Planet;generation?:PlanetGenerationSettings|null;levels:Record<string,number>;selected:string|null;orbit?:boolean;onSelect:(id:string)=>void;onFallback:()=>void}) {
   const host=useRef<HTMLDivElement>(null);const scene=useRef<Scene|null>(null);
   const select=useRef(onSelect);select.current=onSelect;const fallback=useRef(onFallback);fallback.current=onFallback;
   const list=useMemo(()=>dioramaBuildings(planetId,levels),[planetId,levels]);
+  const name=buildings.find(building=>building.id===selected)?.name;
   // Without WebGL the caller falls back to the installation grid.
-  useEffect(()=>{if(!host.current)return;try{scene.current=createScene(host.current,planetId,planet,generation,id=>select.current(id),()=>fallback.current());}catch{fallback.current();return;}return()=>{scene.current?.dispose();scene.current=null;};},[planetId,generation?.seed,generation?.family]);
+  useEffect(()=>{if(!host.current)return;try{scene.current=createScene(host.current,planetId,planet,generation,orbit,id=>select.current(id),()=>fallback.current());}catch{fallback.current();return;}return()=>{scene.current?.dispose();scene.current=null;};},[planetId,generation?.seed,generation?.family,orbit]);
   // Re-applied whenever the scene itself is rebuilt, so a new scene never starts empty.
-  useEffect(()=>{scene.current?.update(list,selected);},[list,selected,planetId,generation?.seed,generation?.family]);
-  return <section className="planet-diorama" aria-label="Superfície planetária"><div ref={host} className="planet-diorama-canvas"/><div className="planet-diorama-controls"><button onClick={()=>scene.current?.reset()}>Restaurar visão</button><span>Arraste para mover · roda ou pinça para aproximar · clique em uma construção</span>{!list.length&&<span>{planetId.endsWith(':defense')?'Nenhuma defesa instalada neste planeta.':'Nenhuma instalação construída neste planeta ainda.'}</span>}</div></section>;
+  useEffect(()=>{scene.current?.update(list,selected);},[list,selected,planetId,generation?.seed,generation?.family,orbit]);
+  return <section className="planet-diorama" aria-label={orbit?'Superfície e órbita do planeta':'Superfície planetária'}><div ref={host} className="planet-diorama-canvas"/><div className="planet-diorama-controls"><button onClick={()=>scene.current?.reset()}>Restaurar visão</button>{name&&<strong>{name}</strong>}<span>Arraste: mover · roda ou pinça: zoom · clique: selecionar</span>{!list.length&&<span>{planetId.endsWith(':defense')?'Nenhuma defesa instalada neste planeta.':'Nenhuma instalação construída neste planeta ainda.'}</span>}</div></section>;
 }
