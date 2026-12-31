@@ -181,8 +181,10 @@ escolha de correção para a escala local, não arquitetura de MMO de alta conco
 
 Um heartbeat a cada 2 segundos resolve as ordens vencidas de todo o universo mesmo sem
 navegador aberto. Indústria e pesquisa avançam no império que faz a requisição, no
-alvo de um bombardeio pedido e nos que uma ordem vencida ou uma extinção toca, até o
-instante dela. Para os outros, o heartbeat avança um império por vez, o mais atrasado.
+alvo de um bombardeio pedido e nos que uma ordem vencida toca ou que têm transporte, ataque,
+espionagem, reconhecimento, míssil ou Stargrave a caminho de um império extinto, até o
+instante da ordem ou da extinção. Para os outros, o heartbeat avança um império por vez, o
+mais atrasado.
 Uma troca de `STARZ_SPEED` ou de catálogo vale também para o tempo que um império ainda
 não avançou, e para a energia que uma Stargrave ainda não recebeu, até a capacidade.
 Se o servidor ficar desligado, o próximo tick/requisição reconcilia
