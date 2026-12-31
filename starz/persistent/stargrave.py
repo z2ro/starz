@@ -293,6 +293,21 @@ def bombard(store, session, empire, e, unit_id, targetplanet, key, experiment='i
         'idempotency_key': key, 'experiment': experiment})
 
 
+def _tell_target(store, session, order, engines, cause):
+    """The owner of the planet read of the preparation, so it reads that the bombardment did not come."""
+    p = order.payload
+    target = session.get(m.Planet, identifier(p['target_planet_id']))
+    # The mission becomes a move when the empire that read of the preparation is extinct.
+    if p['mission'] != 'bombard' or target is None or target.empire_id in (None, order.empire_id):
+        return
+    owner = session.get(m.Empire, target.empire_id)
+    local = Engine(store.catalog, load(session, owner, planet_id=target.id, catalog=store.catalog))
+    store.report(local, f'O bombardeio estelar detectado não aconteceu, porque {wording.BOMBARDMENT_CANCELLED[cause]}.')
+    store.save(session, owner.id, local)
+    session.flush()
+    engines[str(owner.id)] = Engine(store.catalog, load(session, owner, catalog=store.catalog))
+
+
 def complete(store, session, order, engines):
     if order.kind not in ('stargrave_travel', 'stargrave_bombard'):
         return False
@@ -307,6 +322,11 @@ def complete(store, session, order, engines):
     row = _unit(session, empire, p['unit_id'])
     if str(order.id) in row.payload.get('cancelled_operations', []):
         order.payload = {**p, 'applied': True, 'completion': 'capability_lost'}
+        text = wording.BOMBARDMENT_INTERRUPTED if order.kind == 'stargrave_bombard' else wording.OPERATIONS['capability_lost']
+        store.report(e, f'Operação Stargrave: {text}.')
+        store.save(session, empire.id, e)
+        session.flush()
+        _tell_target(store, session, order, engines, 'capability_lost')
         return True
     require(row.payload.get('active_order_id') == str(order.id), 'Operação estelar inconsistente.')
     target = session.get(m.Planet, identifier(p['target_planet_id']))
@@ -362,7 +382,8 @@ def complete(store, session, order, engines):
                     from .combat import strategic_damage
                     battle = strategic_damage(e, local, STELLAR_RULES['bombard_damage'])
                     battle.update(kind='stellar_bombardment', attacker=str(empire.id), defender=str(owner.id))
-                    store.battle_report(e, battle, str(empire.id)); store.battle_report(local, battle, str(owner.id))
+                    place = local.system().planet.name
+                    store.battle_report(e, battle, str(empire.id), place); store.battle_report(local, battle, str(owner.id), place)
                 else:
                     reason = 'orbital_superiority_lost'
             store.save(session, owner.id, local)
@@ -375,4 +396,7 @@ def complete(store, session, order, engines):
     store.report(e, f'Operação Stargrave: {wording.OPERATIONS[reason]}.')
     store.save(session, empire.id, e)
     session.flush()
+    if order.kind == 'stargrave_bombard' and reason != 'completed':
+        _tell_target(store, session, order, engines, reason if reason == 'orbital_superiority_lost'
+                     else 'capability_lost' if hostile else 'war_over')
     return True
