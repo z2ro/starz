@@ -13,6 +13,8 @@ from starz.settings import Settings
 from starz.universe import colonization_viability, generate_system
 from tests import test_postgres as sql
 
+NO_SHIP = {'eligible': False, 'reason': 'Nenhuma nave de exploração ou logística pronta em um planeta seu.'}
+
 
 @unittest.skipUnless(Settings.from_env().test_database_url, 'TEST_DATABASE_URL required for PostgreSQL integration tests')
 class OrdersAfterColony(unittest.TestCase):
@@ -62,6 +64,16 @@ class OrdersAfterColony(unittest.TestCase):
 
     def fleet(self, fleet_id):
         return next(f for f in self.snapshot()['fleets'] if f['id'] == fleet_id)
+
+    def on_the_map(self, x, y, index):
+        def read(e):
+            s = e.state
+            before = list(s.fleets)
+            sky = galaxy_snapshot(e, (s.system_x, s.system_y), 2)
+            self.assertEqual(s.fleets, before)
+            planets = next(system['planets'] for system in sky['systems'] if (system['x'], system['y']) == (x, y))
+            return {k: planets[index]['colonization'][k] for k in ('eligible', 'reason')}
+        return self.run_engine(read)
 
     def test_the_rest_of_the_fleet_goes_home(self):
         ship, fleet, _ = self.found()
@@ -170,31 +182,47 @@ class OrdersAfterColony(unittest.TestCase):
 
     def test_the_map_looks_at_the_ready_ships_as_the_order_does(self):
         x, y, index = self.viable_target()
-        def on_the_map():
-            def read(e):
-                s = e.state
-                before = list(s.fleets)
-                sky = galaxy_snapshot(e, (s.system_x, s.system_y), 2)
-                self.assertEqual(s.fleets, before)
-                planets = next(system['planets'] for system in sky['systems'] if (system['x'], system['y']) == (x, y))
-                return {k: planets[index]['colonization'][k] for k in ('eligible', 'reason')}
-            return self.run_engine(read)
-        nothing = {'eligible': False, 'reason': 'Nenhuma nave de exploração ou logística pronta em um planeta seu.'}
         def prepare(e):
             e.state.universe['levels']['astrophysics'] = 1
             e._survey(x, y, e.state.last_updated)
             return e.build_ship(now=e.state.last_updated)
         ship = self.run_engine(prepare)
-        self.assertEqual(on_the_map(), nothing)  # Still in the shipyard.
+        self.assertEqual(self.on_the_map(x, y, index), NO_SHIP)  # Still in the shipyard.
         self.settle(ship['ready_at'] + 1)
         self.assertEqual(self.snapshot()['fleets'], [])
-        self.assertEqual(on_the_map(), {'eligible': True, 'reason': None})
+        self.assertEqual(self.on_the_map(x, y, index), {'eligible': True, 'reason': None})
         self.assertIn('eta_seconds', self.dispatch(ship['id'], x, y, 'COLONIZE', planet_id=self.home, planet_index=index, preview=True))
         move = self.dispatch(ship['id'], x + 1, y, planet_id=self.home)
         self.settle(move['arrival_at'])
-        self.assertEqual(on_the_map(), nothing)  # Arrived, but on no planet: the order is refused too.
+        self.assertEqual(self.on_the_map(x, y, index), NO_SHIP)  # Arrived, but on no planet: the order is refused too.
         with self.assertRaisesRegex(DataValidationError, 'deve partir do mundo próprio'):
             self.dispatch(ship['id'], x, y, 'COLONIZE', planet_id=self.home, planet_index=index)
+
+    def test_the_map_does_not_count_a_ship_that_may_not_found_a_colony(self):
+        x, y, index = self.viable_target()
+        def research(e):
+            for technology in ('orbital_engineering', 'military_tier_2'):
+                e.state.research['completed'].append(technology)
+                e.state.research['completed_at'][technology] = e.state.last_updated
+        self.run_engine(research)
+        ship = self.ready_ship('vanguard_hull')
+        self.run_engine(lambda e: e._survey(x, y, e.state.last_updated))
+        self.assertEqual([s['id'] for s in self.snapshot()['ships']], [ship])
+        self.assertEqual(self.on_the_map(x, y, index), NO_SHIP)
+        with self.assertRaisesRegex(DataValidationError, 'exige exploração ou logística'):
+            self.dispatch(ship, x, y, 'COLONIZE', planet_id=self.home, planet_index=index)
+
+    def test_the_map_counts_a_ship_that_stands_on_a_colony(self):
+        ship, _, colony = self.found()
+        x, y, index = self.second_world_at_home()
+        def supply(e):
+            e.state.population_total = 100
+            e.state.stocks.update(refined_alloy=5000, components=5000, volatiles=5000, ion_fuel=1000)
+        self.run_engine(supply, colony['id'])
+        self.assertEqual([s['id'] for s in self.snapshot()['ships']], [ship])
+        self.assertEqual(self.on_the_map(x, y, index), {'eligible': True, 'reason': None})
+        preview = self.dispatch(ship, x, y, 'COLONIZE', planet_id=colony['id'], planet_index=index, preview=True)
+        self.assertEqual(preview['origin'], [colony['x'], colony['y']])
 
 
 if __name__ == '__main__':
