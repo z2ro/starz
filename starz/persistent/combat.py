@@ -65,10 +65,11 @@ def plans(shooters,targets,ammo, *, doctrine='balanced', escorts=False, profile=
     enhanced=doctrine!='balanced' or escorts or profile!=(1,1) or bool(aim) or any(u['kind']=='stellar' for u in targets)
     # A Stargrave needs the exact state of each ship: what one does not take goes on to the next.
     projection={t['id']:t for t in deepcopy(targets)} if enhanced or any(u['kind']=='stellar' for u in shooters) else {}
-    used=set();shooters=list(shooters)
+    used=set();shooters=list(shooters);exact=enhanced
     for index,source in enumerate(shooters):
         stellar=source['kind']=='stellar';rest=source.get('_rest',False)
-        eligible=[t for t in targets if (projection[t['id']]['hp'] if enhanced or stellar else projected[t['id']])>0
+        exact=exact or stellar  # Also for a ship that shoots after a Stargrave.
+        eligible=[t for t in targets if (projection[t['id']]['hp'] if exact else projected[t['id']])>0
                   and (not rest or t['kind'] in STELLAR_SHOT_PASSES)]
         if source['damage']<=0 or not eligible:continue
         if stellar and not rest:
