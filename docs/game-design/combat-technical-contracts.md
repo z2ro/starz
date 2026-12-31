@@ -230,7 +230,7 @@ Os cenários **T01–T16** estão **`APPROVED` como critérios de aceitação t�
 | **D07-G** | Alvo excepcional móvel via adaptador de combate, sem criar `hull` fictício ou alterar missões legadas |
 | **D07-H** | Estratégia de migração/versionamento/rollback e cenários T01–T16 antes de qualquer rollout |
 
-**`APPROVED`:** D07-A–H e os cenários T01–T16 foram aprovados expressamente em 08/11/2026. **`OPEN` após a aprovação:** schema e nomes finais, origem de identidade em sistemas binários, coeficientes EW/escudos/interdição, duração e custos, propriedade de destroços, possibilidade de resgate, efeitos estelares no planeta, limites por império e testes quantitativos.
+**`APPROVED`:** D07-A–H e os cenários T01–T16 foram aprovados expressamente em 08/11/2026. **`OPEN` após a aprovação:** schema e nomes finais, ID persistente das estrelas companheiras, coeficientes EW/escudos/interdição, duração e custos, propriedade de destroços, possibilidade de resgate, efeitos estelares no planeta, limites por império e testes quantitativos.
 
 ## 12. Referências e separação de responsabilidades
 

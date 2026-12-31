@@ -67,7 +67,9 @@
 
 **O universo mantém IDs e coordenadas dos sistemas e planetas.** Captura altera estado estelar persistente, não remove/renumera objetos procedurais. Uma estrela não pode estar vinculada simultaneamente a dois projetos/Stargraves.
 
-**`OPEN`:** elegibilidade em sistemas com múltiplas estrelas, localização da montagem, custos, fase que de fato retira a estrela da fonte, relação de propriedade, destino de sistemas sem estrela e limitação inicial por império. O limite **uma Stargrave operacional ou em construção** é candidato a confirmar por simulação, não uma restrição implícita de banco aprovada como número definitivo.
+Sistemas com várias estrelas não são elegíveis ([D08-D](combat-stellar-disposition.md)).
+
+**`OPEN`:** localização da montagem, custos, fase que de fato retira a estrela da fonte, relação de propriedade, destino de sistemas sem estrela e limitação inicial por império. O limite **uma Stargrave operacional ou em construção** é candidato a confirmar por simulação, não uma restrição implícita de banco aprovada como número definitivo.
 
 ## 6. D06-G: subsistemas, derrota e destino estelar
 

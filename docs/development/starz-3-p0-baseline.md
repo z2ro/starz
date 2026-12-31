@@ -59,7 +59,9 @@
 | P5 Custódia | Destócio, localização/âncora, contratos D09–D11 | Modelo atual não representa controle militar geral de espaço profundo |
 | P6 Balanceamento | Mecânicas implementadas e dados mensurados | Nenhum cenário B/T foi executado; números D08 são experimentais |
 
-**Decisão arquitetural preservada:** o modelo atual de `StarSystem` possui um `star`; portanto, o rollout inicial de captura em estrela única é compatível com a estrutura procedural atual. Não declarar o sistema apto à captura sem verificar simultaneamente descoberta, origem, colônias, colonização comprometida e vínculo exclusivo.
+**Atualização de 31/12/2026:** `StarSystem` agora tem `companions`, e um sistema pode ter duas ou três estrelas; ver [D08-D](../game-design/combat-stellar-disposition.md).
+
+**Decisão arquitetural preservada:** o modelo de `StarSystem` deste baseline possui um `star`; portanto, o rollout inicial de captura em estrela única é compatível com a estrutura procedural atual. Não declarar o sistema apto à captura sem verificar simultaneamente descoberta, origem, colônias, colonização comprometida e vínculo exclusivo.
 
 ## 5. Checklist P0 (situação atual)
 
