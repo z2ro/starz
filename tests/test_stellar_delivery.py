@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from starz.db import models as m
 from starz.data import DataValidationError
 from starz.persistent import stellar
+from starz.universe import star_count
 import test_planetary_defense as fixtures
 
 
@@ -21,7 +22,7 @@ class StellarDelivery(unittest.TestCase):
         store,now,a,b=fixtures.DefensePersistence.prepare(self)
         state=store.run(a,lambda e:e.state.to_dict())
         with Session(self.db) as session:occupied={(s.x,s.y) for s in session.scalars(select(m.StarSystem))}
-        x,y=next((state['system_x']+dx,state['system_y']+dy) for dx in range(-2,3) for dy in range(-2,3) if (state['system_x']+dx,state['system_y']+dy) not in occupied)
+        x,y=next((state['system_x']+dx,state['system_y']+dy) for dx in range(-2,3) for dy in range(-2,3) if (state['system_x']+dx,state['system_y']+dy) not in occupied and star_count(state['seed'],state['system_x']+dx,state['system_y']+dy,self.catalog)==1)
         store.run(a,lambda e:e.state.system_knowledge.update({f'{x}:{y}':now[0]}))
         project=store.transaction(a,lambda session,emp,e:stellar.reserve(session,emp,e,x,y,uuid4().hex))
         store.run(a,lambda e:e.state.districts.update(orbital_shipyard=2))
@@ -98,12 +99,12 @@ class StellarDelivery(unittest.TestCase):
 
     def test_T11_colonization_and_reservation_are_atomic_competitors(self):
         from concurrent.futures import ThreadPoolExecutor
-        from starz.universe import generate_system,colonization_viability
+        from starz.universe import generate_system,colonization_viability,star_count
         store,now,a,b,project,request=self.prepare()
         state=store.run(a,lambda e:e.state.to_dict())
         with Session(self.db) as session:occupied={(s.x,s.y) for s in session.scalars(select(m.StarSystem))}
         rules=next(iter(self.catalog.items['colonization'].values()))
-        x,y=next((state['system_x']+dx,state['system_y']+dy) for dx in range(-5,6) for dy in range(-5,6) if (state['system_x']+dx,state['system_y']+dy) not in occupied and colonization_viability(generate_system(state['seed'],state['system_x']+dx,state['system_y']+dy,self.catalog).planets[0],rules)=='VIABLE')
+        x,y=next((state['system_x']+dx,state['system_y']+dy) for dx in range(-5,6) for dy in range(-5,6) if (state['system_x']+dx,state['system_y']+dy) not in occupied and star_count(state['seed'],state['system_x']+dx,state['system_y']+dy,self.catalog)==1 and colonization_viability(generate_system(state['seed'],state['system_x']+dx,state['system_y']+dy,self.catalog).planets[0],rules)=='VIABLE')
         for actor in (a,b):store.run(actor,lambda e:e.state.system_knowledge.update({f'{x}:{y}':now[0]}))
         def compete(kind):
             try:
