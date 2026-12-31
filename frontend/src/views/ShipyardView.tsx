@@ -38,7 +38,7 @@ export function ShipyardView() {
     const option = buildConfiguration(catalog, state, item, '', '');
     return option.valid ? { state: 'ready', text: 'Disponível' } : { state: 'waiting', text: freeSlots < 1 ? 'Sem vaga livre' : option.missingCost.length ? 'Faltam recursos' : state.population.available < item.crew ? 'Falta tripulação' : 'Falta combustível' };
   };
-  const reference = (id: string) => <Link key={id} to={catalog.technologies.some(t => t.id === id) ? `/research?tech=${encodeURIComponent(id)}` : `/development?building=${encodeURIComponent(id)}`}>{label(catalog, id)}</Link>;
+  const reference = (id: string) => <Link key={id} className="action-link" to={catalog.technologies.some(t => t.id === id) ? `/research?tech=${encodeURIComponent(id)}` : `/development?building=${encodeURIComponent(id)}`}>{label(catalog, id)}</Link>;
   const list = (ids: string[]) => ids.map((id, i) => <span key={id}>{i > 0 && ', '}{reference(id)}</span>);
   const missingRequirements = hull ? [...hull.requires.filter(id => !met(id)), ...(isUnlocked(catalog, state, hull) ? [] : catalog.technologies.filter(t => t.unlocks.includes(hull.id)).map(t => t.id))] : [];
   const reasons = !hull ? [] : noYard ? [<>Este planeta não tem Estaleiro orbital. <Link to="/development?building=orbital_shipyard">Construir em Instalações →</Link></>]

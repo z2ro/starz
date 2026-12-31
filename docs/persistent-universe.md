@@ -93,7 +93,7 @@ no sistema, a carga trazida é creditada ao planeta onde as naves foram feitas.
 O combate atual usa unidades reais e até seis salvas simultâneas, com dano por classe,
 escudos, blindagem, munição e HP persistente. Defendem apenas naves comprovadamente
 locais e as estruturas do planeta alvo. Saque continua limitado ao estoque/carga e
-é entregue no retorno. [Planetary Defense 1.0](planetary-defense.md) documenta as
+é entregue no retorno; se a carga não leva 25% de cada estoque, todos são cortados na mesma proporção. [Planetary Defense 1.0](planetary-defense.md) documenta as
 seis categorias, mísseis estratégicos, fórmulas, reparos e migração das baterias antigas.
 
 Diplomacia permite declarar guerra, propor aliança/paz e aceitar a proposta da outra
@@ -102,9 +102,11 @@ proposta aberta também vai para o diário do outro lado, com o nome de quem agi
 ato não gera outra linha lá. Uma linha que volta sem que o outro lado tenha agido sobe para o topo
 em vez de se somar, para um império não encher o diário do outro trocando de proposta.
 
-O alvo lê que um bombardeio estelar está em preparação e, se ele não acontece, lê o motivo na hora
-em que venceria: a guerra acabou, a superioridade orbital foi perdida ou a Stargrave perdeu a
-capacidade de bombardear. O que ela perdeu não é dito ao alvo.
+O alvo lê que um bombardeio estelar está em preparação e, se ele não acontece, lê o motivo. Na hora
+em que venceria: a superioridade orbital foi perdida ou a Stargrave perdeu a capacidade de bombardear;
+o que ela perdeu não é dito ao alvo. Antes da hora: o dono da Stargrave cancelou a ordem, ou os dois
+aceitaram a paz. Nesses dois casos a unidade fica livre na hora, a energia gasta não volta e o dono
+também lê o motivo. A preparação segue `STARZ_SPEED`.
 
 O mercado usa escrow: a oferta retira recursos; aceitar paga a contraparte atomicamente; duas
 entregas por timestamp têm taxa explícita de 10% e duração por distância. É um **contrato de
@@ -212,7 +214,7 @@ escolha de correção para a escala local, não arquitetura de MMO de alta conco
 
 Um heartbeat a cada 2 segundos resolve as ordens vencidas de todo o universo mesmo sem
 navegador aberto. Indústria e pesquisa avançam no império que faz a requisição, no
-alvo de um bombardeio pedido, no outro lado de um ato diplomático que muda algo e nos que
+alvo de um bombardeio pedido ou cancelado, no outro lado de um ato diplomático que muda algo e nos que
 uma ordem vencida toca ou que têm transporte, ataque, espionagem, reconhecimento, míssil ou
 Stargrave a caminho de um império extinto, até o instante da ordem ou da extinção. Para os outros, o heartbeat avança um império por vez, o
 mais atrasado.
