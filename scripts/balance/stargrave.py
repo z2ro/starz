@@ -15,7 +15,7 @@ from starz.db.store import utc
 from starz.persistent.combat import resolve_battle, strategic_damage
 from starz.persistent.combat_rules import BOMBARD_PREPARATION, STELLAR_RULES, SUBSYSTEMS
 from starz.persistent.stargrave import apply_result, combat_units
-from warfare import BASTION, CATALOG, DEVELOPED, FLEETS, MISSION_LIMIT, build, charge, lost, price, worth
+from warfare import BASTION, CATALOG, DEVELOPED, FLEETS, MISSION_LIMIT, SHIELDS_BEFORE, build, charge, edit, lost, military, price, worth
 
 DOMINION = price(CATALOG.get('ships', 'dominion_hull'))
 BEFORE = {'structural_hp': 5_000, 'shield_capacity': 2_000, 'subsystem_hp': 1_000, 'weapon_damage': 300, 'weapon_energy': 100, 'shield_energy': 20, 'bombard_damage': 1_000}
@@ -38,9 +38,9 @@ def stargrave():
                              'energy_at': 1000, 'subsystems': dict.fromkeys(SUBSYSTEMS, STELLAR_RULES['subsystem_hp'])})
 
 
-def campaign(fleet, budget, prepared=False, battles=20):
+def campaign(fleet, budget, prepared=False, battles=20, levels=None):
     """Fleet attacks the Stargrave in orbit until one side cannot go on. Returns (rounds, share of the fleet lost, state, row, crowded)."""
-    a, value = build('attacker', fleet, budget * DOMINION, UNLOCKS if prepared else {})
+    a, value = build('attacker', fleet, budget * DOMINION, {**(UNLOCKS if prepared else {}), **(levels or {})})
     d, _ = build('defender', {}, 0)
     row, rounds, gone, crowded = stargrave(), 0, 0, '*' if len(a.state.ships) > MISSION_LIMIT else ''
     for battle in range(1, battles + 1):
@@ -63,14 +63,20 @@ def duel_cell(name, fleet, budget, prepared):
         return f'{end} {rounds}r, frota -{gone:.0%}, 1ª: {first:.0%}{crowded}'
 
 
-def least(name, fleet, prepared, battles):
+def least(name, fleet, prepared, battles, levels=None):
     """Smallest budget tried, in Dominion (steps of 2 from 20 and of 5 from 60), that ends the Stargrave in ``battles`` battles, and what it loses."""
     with patch.dict(STELLAR_RULES, SETS[name]):
         for budget in (*range(1, 20), *range(20, 60, 2), *range(60, 205, 5)):
-            rounds, gone, state, _, crowded = campaign(HULLS[fleet], budget, prepared, battles)
+            rounds, gone, state, _, crowded = campaign(HULLS[fleet], budget, prepared, battles, levels)
             if state in ('sealed_wreck', 'incapacitated'):
                 return f'{budget}{crowded} (perde {gone * budget:.1f}; {rounds}r)'
     return '> 200'
+
+
+def science(fleet, prepared, level, keys, before):
+    """``least`` in 20 battles against the set of the game for a fleet with these technologies; ``before``: Escudos at 7% a level."""
+    with edit('technologies', 'shields', **({'effects': SHIELDS_BEFORE} if before else {})):
+        return least('B fortaleza', fleet, prepared, 20, military(level, keys))
 
 
 def siege(name, budget):
@@ -122,6 +128,11 @@ def main():
              [(label(*case), cells[i * 4:i * 4 + 4]) for i, case in enumerate(cases)])
         cells = pool.starmap(least, [(*case, battles) for case in cases for battles in (1, 3, 20)], chunksize=1)
         show('Menor orçamento, em Dominion, que a para', ['em 1 batalha', 'em até 3', 'em até 20'], [(label(*case), cells[i * 3:i * 3 + 3]) for i, case in enumerate(cases)])
+        columns = [(level, keys) for level in (0, 1, 2, 5) for keys in (('shields',), ('weapons', 'armor', 'shields'))]
+        rows = [(fleet, prepared, before) for fleet, prepared in (('só Dominion', False), ('mista', False), ('mista', True)) for before in (True, False)]
+        cells = pool.starmap(science, [(f, p, level, keys, before) for f, p, before in rows for level, keys in columns], chunksize=1)
+        show('Menor orçamento, em Dominion, que para o conjunto B em até 20 batalhas, com a tecnologia da frota', [f'{"Escudos" if len(k) == 1 else "as três"} {n}' for n, k in columns],
+             [(f'{f}{" + contramed." if p else ""}, {"7%" if before else "25%"}', cells[i * 8:i * 8 + 8]) for i, (f, p, before) in enumerate(rows)], 25)
         cells = pool.starmap(siege, [(n, b) for n in SETS for b in budgets], chunksize=1)
         show('Stargrave ataca um planeta com defesa mista', [f'{b} Dominion' for b in budgets], [(n, cells[i * 4:i * 4 + 4]) for i, n in enumerate(SETS)], 46)
         show('Bombardeio de um planeta de 94 níveis, sem defesas, e energia', ['níveis perdidos', 'valor perdido', 'bombardeios', 'energia', 'recarga'], list(zip(SETS, map(bombardment, SETS))))
