@@ -47,7 +47,8 @@ function inspectReach({whole=false,pans='',part}={}){
  return {problems:problems.concat(...over),small,shortened,controls,texts};
 }
 
-async function relationsFlow(page,{view,filled=true,touch=false,onPage,settle}){
+// With `filled` a panel without anything to choose from is a problem: the shared data has no battles, the one of the phone check has.
+async function relationsFlow(page,{view,filled=false,touch=false,onPage,settle}){
  const board=page.locator('.relations-board'),found=[],small=[],shortened=[],seen=new Set();let screens=0;
  // Two frames: ContentPages measures in the first one.
  const pause=settle??(()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))));
