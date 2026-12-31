@@ -7,17 +7,22 @@ from copy import deepcopy
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import and_, delete, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db.store import utc
 from .. import pace, wording
+from .set_aside import database_failed
 
 # An access is written at most once per step, rounded up: extinction may come this much late, never early.
 ACCESS_STEP = timedelta(hours=1)
 # Missions that act on the owner of the target planet. The others only use its position.
 DIRECTED = {'TRANSPORT', 'ATTACK', 'ESPIONAGE', 'RECON'}
+# In the payload of an order: the name of the extinct empire that it aimed at. It turns back when it is resolved.
+EXTINCT = 'extinct'
+# What a payload with a missing or wrong value raises when it is read.
+UNREADABLE = (AttributeError, KeyError, TypeError, ValueError)
 
 
 def rules(catalog):
@@ -64,10 +69,14 @@ def record_access(store, account):
 
 
 def next_extinction(store, session, universe, stamp):
-    """Account whose empire is the next to become extinct up to ``stamp``, locked against a late access."""
+    """Account whose empire is the next to become extinct up to ``stamp``, locked against a late access.
+
+    One whose extinction failed waits for the next start of the server. An access in between begins a new count.
+    """
     return session.scalar(select(m.PlayerAccount).join(m.Empire).where(
         m.Empire.universe_id == universe.id, m.Empire.extinct_at.is_(None),
-        m.PlayerAccount.last_access_at <= utc(stamp) - inactivity(store.catalog))
+        m.PlayerAccount.last_access_at <= utc(stamp) - inactivity(store.catalog),
+        tuple_(m.PlayerAccount.id, m.PlayerAccount.last_access_at).not_in(store.unfinished))
         .order_by(m.PlayerAccount.last_access_at, m.PlayerAccount.id).limit(1)
         .with_for_update(of=m.PlayerAccount).execution_options(populate_existing=True))
 
@@ -79,7 +88,7 @@ def extinguish(store, session, account, now):
     orders = list(session.scalars(select(m.UniverseOrder).where(
         m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.resolved == False)))
     _turn_others_back(store, session, empire, planets, [o for o in orders if o.empire_id != empire.id], now)
-    _undo_trades(session, empire, planets, orders)
+    _undo_trades(session, planets, orders)
     _seal_stars(session, empire, now)
     for order in orders:
         if order.empire_id == empire.id:
@@ -105,62 +114,87 @@ def extinguish(store, session, account, now):
     session.expire_all()
 
 
+def _aimed(session, empire, planets, order):
+    """Is this order an act on the extinct empire, that must not arrive?"""
+    p = order.payload
+    if order.kind == 'mission':
+        if p['mission'] not in DIRECTED:
+            return False
+    elif order.kind not in ('strategic_missile', 'stargrave_travel', 'stargrave_bombard'):
+        return False
+    unit_id = p.get('combat', {}).get('target_stellar_id')
+    if unit_id:
+        unit = session.get(m.StellarUnit, UUID(unit_id))
+        return unit is not None and unit.empire_id == empire.id
+    target = p.get('target') or p.get('target_planet_id')
+    return target is not None and UUID(target) in planets
+
+
 def _turn_others_back(store, session, empire, planets, orders, now):
-    """Fleets of others return with their cargo, missiles end, a Stargrave arrives without a fight."""
-    def aimed(order):
-        p = order.payload
-        unit_id = p.get('combat', {}).get('target_stellar_id')
-        if unit_id:
-            unit = session.get(m.StellarUnit, UUID(unit_id))
-            return unit is not None and unit.empire_id == empire.id
-        target = p.get('target') or p.get('target_planet_id')
-        return target is not None and UUID(target) in planets
-
-    affected = [o for o in orders if aimed(o) and (
-        o.kind == 'mission' and o.payload['mission'] in DIRECTED
-        or o.kind in ('strategic_missile', 'stargrave_travel', 'stargrave_bombard'))]
-    if not affected:
-        return
-    engines = store.engines(session, empire.universe_id, now, only={o.empire_id for o in affected})
-    for order in affected:
-        e = engines[str(order.empire_id)]
-        if order.kind == 'mission':
-            order.resolved = True
-            fleet = next((f for f in e.state.fleets if f['id'] == order.payload['fleet_id']), None)
-            if fleet:
-                store.send_home(session, order.universe_id, order.empire_id, e, fleet, deepcopy(order.payload))
-                store.report(e, f'O império {empire.name} foi extinto. {wording.fleet(fleet["name"])} retorna à origem.')
-        elif order.kind == 'strategic_missile':
-            order.resolved = True
-            store.report(e, f'Mísseis autodestruídos: o império {empire.name} foi extinto. Munição lançada não é devolvida.')
-        else:
-            order.payload = {**order.payload, 'mission': 'move'}
-            store.report(e, f'O império {empire.name} foi extinto. A Stargrave conclui a manobra sem combate.')
-    for empire_id in {o.empire_id for o in affected}:
-        store.save(session, empire_id, engines[str(empire_id)])
-        session.flush()
+    """Turn back what others have on the way to the extinct empire. A fault of one of them does not stop the extinction."""
+    affected = {}
+    for order in orders:
+        try:
+            if _aimed(session, empire, planets, order):
+                affected.setdefault(order.empire_id, []).append(order)
+        except UNREADABLE:
+            continue  # Nobody can tell its target. It is set aside when it is due, if it was not yet.
+    for owner_id, own in affected.items():
+        try:
+            with session.begin_nested():
+                e = store.engines(session, empire.universe_id, now, only={owner_id})[str(owner_id)]
+                for order in own:
+                    turn_back(store, session, order, e, empire.name)
+                store.save(session, owner_id, e)
+                session.flush()
+        except Exception as error:
+            if database_failed(error):
+                raise
+            # The orders stay with their fleets and cargo, and turn back when they can be resolved.
+            for order in own:
+                order.payload = {**order.payload, EXTINCT: empire.name, **({'mission': 'move'} if order.kind.startswith('stargrave_') else {})}
+            session.flush()
 
 
-def _undo_trades(session, empire, planets, orders):
+def turn_back(store, session, order, e, name):
+    """A fleet returns with its cargo, missiles end, a Stargrave arrives without a fight. The caller saves the engine."""
+    if order.kind == 'mission':
+        order.resolved = True
+        fleet = next((f for f in e.state.fleets if f['id'] == order.payload['fleet_id']), None)
+        if fleet:
+            store.send_home(session, order.universe_id, order.empire_id, e, fleet, deepcopy(order.payload))
+            store.report(e, f'O império {name} foi extinto. {wording.fleet(fleet["name"])} retorna à origem.')
+    elif order.kind == 'strategic_missile':
+        order.resolved = True
+        store.report(e, f'Mísseis autodestruídos: o império {name} foi extinto. Munição lançada não é devolvida.')
+    else:
+        order.payload = {**order.payload, 'mission': 'move'}
+        store.report(e, f'O império {name} foi extinto. A Stargrave conclui a manobra sem combate.')
+
+
+def _undo_trades(session, planets, orders):
     """The other party gets back what it gave, when the contract was due; the goods of the extinct empire end."""
     from .service import COURIER_SHARE
     for order in orders:
         if order.kind != 'trade_delivery':
             continue
-        deliveries = order.payload['deliveries']
-        lost = [UUID(planet) in planets for planet, _ in deliveries]
+        try:
+            deliveries = [(UUID(planet), {resource: amount / COURIER_SHARE for resource, amount in goods.items()})
+                          for planet, goods in order.payload['deliveries']]
+        except UNREADABLE:
+            continue  # Left as it is, for the administrator.
+        lost = [planet in planets for planet, _ in deliveries]
         if not any(lost):
             continue
         order.resolved = True
         if len(deliveries) == 2 and not all(lost):
             keeper, gone = lost.index(False), lost.index(True)
-            planet = session.get(m.Planet, UUID(deliveries[keeper][0]))
+            planet = session.get(m.Planet, deliveries[keeper][0])
             if planet is None or planet.empire_id is None:
                 continue  # An order that was set aside may name a planet of nobody.
             # What was on the way to the extinct empire is the payment of the keeper, without the courier fee.
-            goods = {resource: amount / COURIER_SHARE for resource, amount in deliveries[gone][1].items()}
             session.add(m.UniverseOrder(universe_id=order.universe_id, empire_id=planet.empire_id, kind='trade_delivery',
-                payload={'deliveries': [[str(planet.id), goods]], 'returned': True}, due_at=order.due_at, resolved=False))
+                payload={'deliveries': [[str(planet.id), deliveries[gone][1]]], 'returned': True}, due_at=order.due_at, resolved=False))
 
 
 def _seal_stars(session, empire, now):

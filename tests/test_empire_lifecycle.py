@@ -441,13 +441,14 @@ class Extinction(Universe):
         with self.assertRaises(DataValidationError):
             self.send(third, 'COLONIZE', None, carrier, x=place['system_x'], y=place['system_y'], planet_index=place['planet_index'])
 
-    def test_an_error_in_the_middle_leaves_nothing_done_and_the_next_tick_finishes(self):
+    def test_an_error_in_the_middle_leaves_nothing_done_and_the_next_start_finishes(self):
         gone = self.player('gone', rich=True)
         self.expire(gone, self.now[0])
         before = self.dump()
-        with patch.object(lifecycle, '_seal_stars', side_effect=RuntimeError('broken')), self.assertRaisesRegex(RuntimeError, 'broken'):
+        with patch.object(lifecycle, '_seal_stars', side_effect=RuntimeError('broken')), self.assertLogs('starz.orders', 'ERROR'):
             self.store.tick()
         self.assertEqual(self.dump(), before)
+        self.store = PersistentStore(self.db, self.catalog, clock=lambda: self.now[0])
         self.store.tick()
         self.assertIsNotNone(self.empire(gone).extinct_at)
 

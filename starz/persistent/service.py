@@ -122,6 +122,7 @@ class PersistentStore:
     def __init__(self, database, catalog, seed='STARZ-PERSISTENT', clock=time):
         self.database, self.catalog, self.seed, self.clock = database, catalog, seed, clock
         self.halted = set()  # Empires that the heartbeat could not bring forward since the start.
+        self.unfinished = set()  # Account and last access of each extinction that failed since the start.
 
     def lock(self, session):
         session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('starz-persistent-universe', 0))"))
@@ -199,6 +200,7 @@ class PersistentStore:
     def parties(self, session, order):
         """Empires whose state the resolution of this order reads or writes."""
         p = order.payload
+        if p.get(lifecycle.EXTINCT): return {order.empire_id}
         planets = [UUID(id) for id in (p.get('target'), p.get('target_planet_id'), *(d[0] for d in p.get('deliveries', []))) if id]
         unit = p.get('combat', {}).get('target_stellar_id')
         owners = set(session.scalars(select(m.Planet.empire_id).where(m.Planet.id.in_(planets)))) if planets else set()
@@ -216,7 +218,16 @@ class PersistentStore:
                 at = epoch(expired.last_access_at + lifecycle.inactivity(self.catalog))
                 # An order due at the same instant still counts.
                 if order is None or at < epoch(order.due_at):
-                    lifecycle.extinguish(self, session, expired, at)
+                    unfinished = expired.id, expired.last_access_at
+                    try:
+                        with session.begin_nested():
+                            lifecycle.extinguish(self, session, expired, at)
+                    except Exception as error:
+                        if set_aside.database_failed(error): raise
+                        session.expire_all()
+                        # Kept and logged at once: also a request that is refused later must not try it again.
+                        self.unfinished.add(unfinished)
+                        set_aside.logger.error(f'Empire {expired.empire_id} cannot become extinct. It goes on until the next start.', exc_info=error)
                     continue
             if order is None: break
             try:
@@ -226,6 +237,7 @@ class PersistentStore:
                     order.resolved = True
             except Exception as error:
                 if set_aside.database_failed(error): raise
+                # The rollback leaves rows that were read again after their change, and the traceback holds them.
                 session.expire_all()
                 set_aside.set_aside(session, order, error, stamp)
 
@@ -491,6 +503,10 @@ class PersistentStore:
         if getattr(order,'resolved',False):return
         e=engines.get(str(order.empire_id));p=order.payload
         if e is None:return
+        if p.get(lifecycle.EXTINCT):
+            lifecycle.turn_back(self,session,order,e,p[lifecycle.EXTINCT])
+            self.save(session,order.empire_id,e);session.flush()
+            if order.resolved:return
         if order.kind.startswith('stargrave_'):
             from .stargrave import complete
             complete(self,session,order,engines)
@@ -668,7 +684,7 @@ class PersistentStore:
     def send_home(self,session,universe_id,empire_id,e,fleet,p,duration=None):
         # A fleet that arrived and still has its order waits since then: its order was set aside.
         if duration is None:duration=p['duration'] if fleet['status']=='ARRIVED' else max(1,ceil(e.state.last_updated-fleet['departure_at']))
-        p.pop(set_aside.KEY,None);p.update(mission='RETURN',target=None,duration=duration)
+        p.pop(set_aside.KEY,None);p.pop(lifecycle.EXTINCT,None);p.update(mission='RETURN',target=None,duration=duration)
         # A fleet that founded a colony still carries its target, and only COLONIZE may have one.
         fleet.update(status='TRANSIT',mission='MOVE',target_planet_index=None,colonization_population=None,colonization_origin_planet_id=None,destination_x=p['origin'][0],destination_y=p['origin'][1],departure_at=e.state.last_updated,arrival_at=e.state.last_updated+duration,fuel_reserve=max(0,fleet.get('fuel_reserve',0)-p['fuel']))
         e.state.universe.setdefault('fleet_planets',{})[fleet['id']]=None
