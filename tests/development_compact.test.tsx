@@ -1,4 +1,4 @@
-import {afterEach,expect,it,vi} from 'vitest';
+import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {planetSnapshot} from './fixtures/planetIntegration';
@@ -29,7 +29,7 @@ it('selects an installation and preserves the build action and shortage blocking
  cleanup();state.stocks={raw_ore:0};execute.mockClear();
  render(<MemoryRouter><DevelopmentView/></MemoryRouter>);
  expect((screen.getByRole('button',{name:/Construir Extrator/}) as HTMLButtonElement).disabled).toBe(true);
- expect(screen.getByText(/Recursos insuficientes:/)).toBeTruthy();
+ expect(within(screen.getByRole('region',{name:'Detalhe da instalação'})).getByText(/Recursos insuficientes:/)).toBeTruthy();
  expect(execute).not.toHaveBeenCalled();
 });
 it('shows the four concept artworks for the selected installation and keeps other icons',()=>{
@@ -85,4 +85,27 @@ it('maps the six additional installations to their own artwork',()=>{
   fireEvent.click(button);
   expect(screen.getByRole('region',{name:'Detalhe da instalação'}).querySelector('.installation-art')?.getAttribute('src')).toContain(file);
  }
+});
+describe('the price of 10 inhabitants',()=>{
+ const show=(stocks:Record<string,number>,level=0)=>{
+  const state=planetSnapshot();state.population={total:100,available:100,capacity:200};state.stocks=stocks;state.empire_levels={recruitment:level};
+  const technologies=[{id:'recruitment',name:'Apoio populacional',unlocks:[],effects:{recruitment:.08}}];
+  mocks.context={state,catalog:{...rawCatalog as Catalog,technologies},activePlanetId:'planet-test',execute:vi.fn(),busy:false,setFeedback:vi.fn()};
+  mocks.universe={data:{buildings:[]},isFetching:false};
+  render(<MemoryRouter><DevelopmentView/></MemoryRouter>);
+  const section=screen.getByRole('heading',{name:'População e trabalhadores'}).closest('section')!;
+  return {section,costs:within(section).getAllByRole('listitem').map(item=>item.querySelector('strong')!.textContent),button:within(section).getByRole('button',{name:'Acolher 10 habitantes'})};
+ };
+ it('is what the order costs, and the stock that is just enough can pay it',()=>{
+  const {costs,button,section}=show({volatiles:400,components:40});
+  expect(costs).toEqual(['400','40']);expect(button).toBeEnabled();expect(within(section).queryByText(/Recursos insuficientes/)).toBeNull();
+ });
+ it('has cheaper volatiles with the technology, and the same components',()=>{
+  const {costs,button}=show({volatiles:371,components:40},1);
+  expect(costs).toEqual(['370,4','40']);expect(button).toBeEnabled();
+ });
+ it('says what is missing before the click',()=>{
+  const {button,section}=show({volatiles:371,components:39});
+  expect(within(section).getByText(/Recursos insuficientes:.*29 faltando.*1 faltando/)).toBeTruthy();expect(button).toBeDisabled();
+ });
 });

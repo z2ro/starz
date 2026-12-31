@@ -14,13 +14,14 @@ EXPERIMENTS = {
 
 SUBSYSTEMS = ('containment', 'shielding', 'control', 'propulsion', 'weapons')
 
-# Independent exceptional-unit trial parameters; never hull/engine catalog entries.
+# Exceptional unit, never a hull/engine catalog entry. Strength chosen on 31/12/2026 (balance.md 4.9).
+# Stored units keep absolute values: a new maximum needs a migration like d09000000001.
 STELLAR_RULES = {
-    'structural_hp': 5000, 'subsystem_hp': 1000, 'shield_capacity': 2000,
+    'structural_hp': 160_000, 'subsystem_hp': 12_000, 'shield_capacity': 40_000,
     'energy_capacity': 10000, 'containment_floor': 1000, 'energy_regen': 1,
-    'weapon_energy': 100, 'shield_energy': 20, 'weapon_damage': 300,
+    'weapon_energy': 400, 'shield_energy': 200, 'weapon_damage': 2500,
     'armor': 2, 'gravitational_speed': 1, 'travel_energy_per_distance': 100,
-    'bombard_energy': 2000, 'bombard_damage': 1000,
+    'bombard_energy': 2000, 'bombard_damage': 2000,
 }
 BOMBARD_PREPARATION = {'conservative': 86400, 'intermediate': 64800, 'elevated': 43200}
 

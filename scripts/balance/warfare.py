@@ -1,7 +1,7 @@
 """Combat probe: technologies, doctrines, escorts, mixed fleets, strategic missiles and looting, resolved by the real battle code.
 
 Usage: python scripts/balance/warfare.py [section ...]   (sections: tech doctrine escort mixed missile loot proposals; none = all)
-The defender always spends ``BUDGET`` (refined alloy + components, 10 Dominion); the attacker 1x, 1.5x and 2x of it.
+The defender always spends ``BUDGET`` (refined alloy + components, 10 Dominion; the ammunition of the batteries is not counted); the attacker 1x, 1.5x and 2x of it.
 Cells: ``V`` when the attacker destroys everything in six rounds, ``D`` when it is destroyed, then the share of its value
 that the defender lost / that the attacker lost. ``*``: more than the 100 ships that one mission may carry.
 """
