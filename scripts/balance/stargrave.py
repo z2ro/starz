@@ -1,10 +1,11 @@
-"""Stargrave probe: the present ``STELLAR_RULES`` and other sets of numbers, resolved by the real battle code.
+"""Stargrave probe: ``STELLAR_RULES`` (set B), the strength before it and the other sets, resolved by the real battle code.
 
-Usage: python scripts/balance/stargrave.py
+Usage: python scripts/balance/stargrave.py [minutes between battles]
 Budgets are refined alloy + components in Dominion (35,700 each). A campaign repeats six-round battles with what is left
-of both sides, an hour apart: energy comes back, nothing repairs hull, shield or subsystems.
-``*``: more than the 100 ships of one mission, so in the game these are several battles in a row. The sets live here only: the game reads combat_rules.py.
+of both sides, an hour apart unless another gap is given: energy comes back, nothing repairs hull, shield or subsystems.
+``*``: more than the 100 ships of one mission, so in the game these are several battles in a row. The game reads combat_rules.py only.
 """
+import sys
 from multiprocessing import Pool
 from unittest.mock import patch
 from uuid import UUID
@@ -17,16 +18,17 @@ from starz.persistent.stargrave import apply_result, combat_units
 from warfare import BASTION, CATALOG, DEVELOPED, FLEETS, MISSION_LIMIT, build, charge, lost, price, worth
 
 DOMINION = price(CATALOG.get('ships', 'dominion_hull'))
+BEFORE = {'structural_hp': 5_000, 'shield_capacity': 2_000, 'subsystem_hp': 1_000, 'weapon_damage': 300, 'weapon_energy': 100, 'shield_energy': 20, 'bombard_damage': 1_000}
 SETS = {
-    'atual': {},
-    'A paridade': {'structural_hp': 80_000, 'shield_capacity': 20_000, 'subsystem_hp': 16_000, 'weapon_damage': 2_500},
-    'B fortaleza': {'structural_hp': 160_000, 'shield_capacity': 40_000, 'subsystem_hp': 12_000, 'weapon_damage': 2_500, 'weapon_energy': 400, 'shield_energy': 200, 'bombard_damage': 2_000},
-    'C cerco': {'structural_hp': 16_000, 'shield_capacity': 6_000, 'subsystem_hp': 2_000, 'weapon_damage': 700, 'bombard_damage': 4_000, 'bombard_energy': 3_000},
+    'antes': BEFORE,
+    'A paridade': {**BEFORE, 'structural_hp': 80_000, 'shield_capacity': 20_000, 'subsystem_hp': 16_000, 'weapon_damage': 2_500},
+    'B fortaleza': {},  # Chosen on 31/12/2026: the rules of the game.
+    'C cerco': {**BEFORE, 'structural_hp': 16_000, 'shield_capacity': 6_000, 'subsystem_hp': 2_000, 'weapon_damage': 700, 'bombard_damage': 4_000, 'bombard_energy': 3_000},
 }
 HULLS = {'só Dominion': {'dominion_hull': 1}, 'mista': FLEETS['mista'], 'até tier III': FLEETS['até tier III']}
 UNLOCKS = {'fire_control_doctrine': 1, 'shield_disruption': 1, 'fleet_coordination': 1, 'containment_warfare': 1}
 UNIT = str(UUID(int=1))
-GAP = 3600
+GAP = 3600  # Seconds between battles.
 
 
 def stargrave():
@@ -62,7 +64,7 @@ def duel_cell(name, fleet, budget, prepared):
 
 
 def least(name, fleet, prepared, battles):
-    """Smallest budget, in Dominion, that ends the Stargrave in ``battles`` battles, and what it loses."""
+    """Smallest budget tried, in Dominion (steps of 2 from 20 and of 5 from 60), that ends the Stargrave in ``battles`` battles, and what it loses."""
     with patch.dict(STELLAR_RULES, SETS[name]):
         for budget in (*range(1, 20), *range(20, 60, 2), *range(60, 205, 5)):
             rounds, gone, state, _, crowded = campaign(HULLS[fleet], budget, prepared, battles)
@@ -109,8 +111,8 @@ def show(title, columns, rows, width=38):
 
 
 def main():
-    print('Conjuntos (só o que muda)')
-    for name, change in SETS.items(): print(f'{name:14}{ {k: v for k, v in (change or STELLAR_RULES).items()} }')
+    print(f'Conjuntos; {GAP / 60:g} minutos entre batalhas')
+    for name, change in SETS.items(): print(f'{name:14}{ {k: (STELLAR_RULES | change)[k] for k in STELLAR_RULES} }')
     with Pool(8) as pool:
         budgets = (10, 20, 40, 60)
         cases = [(name, fleet, prepared) for name in SETS for fleet, prepared in (('só Dominion', False), ('mista', False), ('mista', True), ('até tier III', True))]
@@ -126,4 +128,5 @@ def main():
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 1: GAP = float(sys.argv[1]) * 60
     main()

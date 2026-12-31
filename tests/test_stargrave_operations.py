@@ -60,6 +60,8 @@ class StargraveOperations(unittest.TestCase):
         with Session(self.db) as session:
             order=session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.empire_id==a,m.UniverseOrder.kind.like('stargrave_%'),m.UniverseOrder.resolved==False));arrival=order.due_at.timestamp()
         now[0]=arrival;store.tick()
+        with Session(self.db) as session,session.begin():
+            row=session.get(m.StellarUnit,UUID(unit));row.payload={**row.payload,'hp':5000,'shield':2000}  # What earlier battles left.
         def prepare_fleet(e):
             e.state.population_total=5000;e.state.districts.update(civil_district=50,solar_field=100,orbital_shipyard=48)
             e.state.stocks.update(refined_alloy=10000000,components=10000000,fusion_fuel=100000)
@@ -112,6 +114,8 @@ class StargraveOperations(unittest.TestCase):
         store.transaction(a,lambda session,emp,e:store.diplomacy(session,emp,e,str(b),'war'))
         result=self.command(store,a,{'unit_id':unit,'action':'attack','target_planet_id':target,'idempotency_key':uuid4().hex})
         now[0]=result['arrival_at'];store.tick()
+        with Session(self.db) as session,session.begin():
+            row=session.get(m.StellarUnit,UUID(unit));row.payload={**row.payload,'hp':5000,'shield':2000}  # What earlier battles left.
         def navy(e):
             e.state.population_total=5000;e.state.districts.update(civil_district=50,solar_field=100,orbital_shipyard=48)
             e.state.stocks.update(refined_alloy=10000000,components=10000000,fusion_fuel=100000)

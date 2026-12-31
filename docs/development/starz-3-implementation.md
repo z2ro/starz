@@ -56,7 +56,7 @@ O mesmo resolvedor de seis salvas recebe unidades excepcionais reais. Dano conve
 
 Bombardeio reutiliza absorção/dano estratégico, preserva `civil_district`, exige superioridade orbital e guerra no início/fim e cancela se perder capacidade/condições. Preparação experimental: 24/18/12 h. Uma operação ativa por unidade. Fonte continua ausente após derrota; o modelo visual não a recria.
 
-Coeficientes de ensaio centralizados em `combat_rules.py`: HP estrutural 5000, módulo 1000, escudo 2000; energia máxima 10000, piso 1000, regeneração 1/s, disparo 100 e sustentação de escudo 20 por salva; dano naval 300, armadura 2; velocidade gravitacional 1, custo 100 de energia/distância; bombardeio custa 2000 de energia e aplica orçamento estratégico 1000. São parâmetros EXPERIMENTAIS, não balanceamento final ou escala física medida.
+Coeficientes de ensaio centralizados em `combat_rules.py`: HP estrutural 160.000, módulo 12.000, escudo 40.000; energia máxima 10000, piso 1000, regeneração 1/s, disparo 400 e sustentação de escudo 200 por salva; dano naval 2.500, armadura 2; velocidade gravitacional 1, custo 100 de energia/distância; bombardeio custa 2000 de energia e aplica orçamento estratégico 2.000. A força foi escolhida em 31/12/2026 ([balanceamento 4.9](../game-design/balance.md)).
 
 Evidência: 54 testes CPU direcionados (`.qa/runs/starz3-p4-combat/cpu-final.log`), quatro testes de inteligência/isolamento de observação (`.qa/runs/starz3-p4-intelligence/`), quatro cenários PostgreSQL em `.qa/runs/starz3-p4-db/` e `.qa/runs/starz3-p4-orbital/`. Os cenários SQL constroem a unidade pelas cinco fases e usam ordens reais; não inserem uma Stargrave pronta para fingir a jornada. Espaço profundo continua indisponível: sem combate/claim por proximidade visual ou planeta fictício. A integração de UI e as amostras numéricas estão registradas em P6.
 
@@ -64,7 +64,7 @@ Evidência: 54 testes CPU direcionados (`.qa/runs/starz3-p4-combat/cpu-final.log
 
 Comando reproduzível, sem rede ou banco: `.venv/bin/python scripts/starz3-balance.py --output .qa/runs/starz3-balance/results.json`. O script chama o resolvedor autoritativo; 327 amostras, incluindo 288 repetições idênticas verificadas por igualdade, três intensidades D08, doutrinas, perfis, escoltas, inversão de lado e presença/ausência de escudos. As amostras não substituem testes transacionais B14/B18 nem representam win rate de jogadores.
 
-No cenário intermediário B15, tecnologias convencionais de armas/armadura/escudos nível 2 em ambos os lados, Stargrave inicialmente íntegra e energizada:
+Medição com a força anterior da Stargrave (casco 5.000, escudo 2.000, dano 300); com a atual, 48 Leviathan empatam e deixam 146.749 de casco no perfil convencional e 146.199 no antiescudo. No cenário intermediário B15, tecnologias convencionais de armas/armadura/escudos nível 2 em ambos os lados, Stargrave inicialmente íntegra e energizada:
 
 | Leviathan | Perfil | Resultado em até seis salvas | Casco Stargrave restante | Naves sobreviventes |
 |---:|---|---|---:|---:|
