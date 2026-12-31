@@ -222,7 +222,7 @@ class StellarTransport(unittest.TestCase):
         for invalid in ('capacity', 'stocks', 'module', 'science', 'fuel', 'foreign_universe'):
             with self.subTest(invalid=invalid):
                 self.setUp()
-                if invalid == 'capacity': self.core.stocks['fusion_fuel'] = 1000
+                if invalid == 'capacity': self.core.stocks['fusion_fuel'] = 10_000
                 elif invalid == 'stocks': self.core.stocks['fusion_fuel'] = float('nan')
                 elif invalid == 'module': self.tug.current_planet_id = self.pickup.id
                 elif invalid == 'science': self.e.state.universe['levels'] = {}

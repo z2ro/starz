@@ -35,9 +35,11 @@ Ammo is manufactured, stored and consumed on the specific planet:
 |---|---:|---:|---|
 | anti_ship_missile | 2 / 1 / 1 | 8 | Military II |
 | interceptor_missile | 3 / 1 / 2 | 10 | Military III |
-| strategic_missile | 6 / 2 / 5 | 20 | Military II, sensor_array |
+| strategic_missile | 1,050 / 350 / 875 | 20 | Military II, sensor_array |
 
-Each recipe needs effective industry 2. Batteries fire one anti-ship missile per combat round; no ammunition means no shot. Each operational interceptor installation intercepts up to two strategic missiles per salvo, consuming one interceptor round per intercepted missile. It does not intercept ordinary ship weapon fire.
+Only the strategic missile row carries the current cost; the other costs here predate the ×35 pace pass (see the YAML).
+
+Each recipe needs effective industry 2. Batteries fire one anti-ship missile per combat round; no ammunition means no shot. Each operational interceptor installation intercepts up to six strategic missiles per salvo, consuming one interceptor round per intercepted missile. It does not intercept ordinary ship weapon fire.
 
 ## Fleet combat
 
@@ -55,7 +57,7 @@ Only surviving attackers with no remaining local opposition can loot, capped at 
 
 A powered missile battery, manufactured ammunition, war and another owner's planet are required. Range is catalog range (12 systems) × `(1 + sensors_bonus)`. Travel seconds are `max(30, ceil(distance × 45 / (1 + speed_bonus)))`. A salvo contains 1–50 rounds. Ammo is spent atomically at dispatch; peace before arrival causes self-destruction, not a surprise attack.
 
-After interception, each missile deals catalog damage (100) × `(1 + weapons_bonus)`. Planetary shields absorb first; surviving forts take armor-adjusted damage, prioritizing the selected type if present. Once no forts remain, additional penetrating damage destroys ordinary building levels at 200 damage per level; housing is excluded. Strategic strikes do not loot.
+After interception, each missile deals catalog damage (100) × `(1 + weapons_bonus)`. Planetary shields absorb first; surviving forts take armor-adjusted damage, prioritizing the selected type if present. Once no forts remain, additional penetrating damage destroys ordinary building levels at 2,000 damage per level (a Stargrave bombardment: 200); housing is excluded. Strategic strikes do not loot.
 
 ## Persistence and concurrency
 

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 from starz.db import models as m
 from starz.data import DataValidationError
+from starz import pace
 from starz.persistent import stellar
 import test_stellar_delivery as construction
 
@@ -69,6 +70,17 @@ class StargraveOperations(unittest.TestCase):
         with self.assertRaisesRegex(DataValidationError,'faltam 1 s'):self.command(store,a,request)
         now[0]+=1
         self.assertEqual(self.command(store,a,request)['energy_cost'],cost)
+
+    def test_a_fast_universe_waits_less_for_the_energy_and_the_answer_says_so(self):
+        store,now,a,b,project,unit=self.commission()
+        home=store.run(a,lambda e:e.state.planet_id)
+        self.addCleanup(pace.configure,pace.SPEED);pace.configure(1500)
+        request={'unit_id':unit,'action':'move','target_planet_id':home,'idempotency_key':uuid4().hex}
+        with Session(self.db) as session,session.begin():
+            row=session.get(m.StellarUnit,UUID(unit));row.payload={**row.payload,'energy':0,'energy_at':now[0]}
+        with self.assertRaisesRegex(DataValidationError,'de 1500 por segundo, faltam 1 s'):self.command(store,a,request)
+        now[0]+=1
+        self.assertEqual(self.command(store,a,request)['action'],'move')
 
     def test_a_journey_above_the_capacity_is_not_a_matter_of_time(self):
         from starz.persistent.stargrave import energy_shortage

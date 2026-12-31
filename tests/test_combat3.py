@@ -95,6 +95,10 @@ class Combat3(unittest.TestCase):
         # Captured from the pre-P2 resolver, not a second combat implementation. Re-captured on 16/11/2026 after the
         # catalogue costs were multiplied by 35: with costs divided back, the resolver still yields the original digests.
         # Captured again the same day after the unit stat pass (Dominion, Atlas, Aegis and three defences); the resolver code was not touched.
+        # Not captured again on 31/12/2026: with the shields and the hold of before, the resolver still yields these digests.
+        catalog = copy.deepcopy(self.catalog)
+        catalog.items['technologies']['shields'].effects['shields'] = .07
+        catalog.items['ships']['wayfarer_hull'].cargo_capacity = 180.0
         expected = {
             'loot': 'e23c17b79662f01bda0182c9d938d7368292a51c186e8d13500645506f391ce2',
             'salvos': 'b005fcca723cffa78894382052de3ec21a4cd0451687faa355da53041c2324c7',
@@ -104,7 +108,7 @@ class Combat3(unittest.TestCase):
         for scenario, digest in expected.items():
             for config in (None, {'doctrine': 'balanced', 'weapon_profile': 'standard'}):
                 with self.subTest(scenario=scenario, config=config):
-                    a, b = legacy_fixture(self.catalog, scenario)
+                    a, b = legacy_fixture(catalog, scenario)
                     report = resolve_battle(a, list(a.state.ships), b, b.state.planet_id, config=config)
                     self.assertEqual(legacy_digest(report, a, b), digest)
 

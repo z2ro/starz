@@ -21,7 +21,7 @@ Descrever estoques, produção e logística atuais e separar a proposta Economy 
 | Instalação | Taxa-base por minuto, antes dos modificadores |
 |---|---|
 | `ore_extractor` | Produz 12 `raw_ore`. |
-| `volatile_well` | Produz 10 `volatiles`. |
+| `volatile_well` | Produz 10 `volatiles`. Constrói-se e amplia-se sem trabalhadores livres; ocupa os seus quando pronto. |
 | `processor` | Consome 6 `raw_ore` e 2 `volatiles`; produz 6 `refined_alloy` e 3 `components`. |
 | `fuel_refinery` | Consome 3 `volatiles`; produz 1 `ion_fuel` e 0,4 `fusion_fuel`. |
 | `manufacturing` | Consome 2 `refined_alloy`; produz 6 `components`. |

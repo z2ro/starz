@@ -1,6 +1,6 @@
 """Combat probe: technologies, doctrines, escorts, mixed fleets, strategic missiles and looting, resolved by the real battle code.
 
-Usage: python scripts/balance/warfare.py [section ...]   (sections: tech doctrine escort mixed missile loot proposals; none = all)
+Usage: python scripts/balance/warfare.py [section ...]   (sections: tech doctrine escort mixed missile loot changes proposals; none = all)
 The defender always spends ``BUDGET`` (refined alloy + components, 10 Dominion; the ammunition of the batteries is not counted); the attacker 1x, 1.5x and 2x of it.
 Cells: ``V`` when the attacker destroys everything in six rounds, ``D`` when it is destroyed, then the share of its value
 that the defender lost / that the attacker lost. ``*``: more than the 100 ships that one mission may carry.
@@ -144,13 +144,15 @@ def mixed(pool):
         grid(pool, f'Frotas mistas contra {title}', targets, rows)
 
 
-def salvo(share, volleys, target=None):
-    """Volleys of 50 missiles against ``BUDGET`` of defences, ``share`` of it in interceptors and their ammunition."""
+def salvo(share, volleys, target=None, rounds=6):
+    """Volleys of 50 missiles against ``BUDGET`` of defences, ``share`` of it in interceptors with ``rounds`` of ammunition each."""
     system, round_ = definition('missile_interceptor'), definition('interceptor_missile')
-    count = round(BUDGET * share / (price(system) + 6 * price(round_)))
+    kit = price(system) + rounds * price(round_)
+    count = round(BUDGET * share / kit)
     engine, value = build('defender', BASTION, BUDGET * (1 - share))
     add_defenses(engine, 'missile_interceptor', count)
-    value += count * (price(system) + 6 * price(round_))
+    engine.state.defenses['ammunition']['interceptor_missile'] = count * rounds
+    value += count * kit
     attacker = side(CATALOG, 'attacker')
     before = sum(price(definition(u['type'])) for u in engine.state.defenses['units'])
     stopped = 0
@@ -183,7 +185,7 @@ def raze(volleys):
 
 def missile(pool):
     volleys = (1, 2, 5, 10, 20)
-    rows = [(f'{share:.0%} em interceptação', [(salvo, (share, n)) for n in volleys]) for share in (0, .1, .25, .5)]
+    rows = [(f'{share:.0%} em interceptação, {rounds} tiros', [(salvo, (share, n, None, rounds)) for n in volleys]) for rounds in (6, 18) for share in (0, .1, .25, .5) if share or rounds == 6]
     grid(pool, 'Mísseis estratégicos (salvas de 50) contra defesa mista: valor destruído, vezes o custo dos mísseis, interceptados', [f'{n} salvas' for n in volleys], rows, 17)
     print(f'\n## Mísseis contra {sum(DEVELOPED.values())} níveis de instalações sem defesa: níveis perdidos, valor perdido, custo dos mísseis')
     for n in (1, 2, 4):
@@ -221,53 +223,66 @@ def edit(kind, key, **fields):
     return patch.dict(CATALOG.items[kind], {key: CATALOG.get(kind, key).model_copy(update=fields)})
 
 
-def tougher_installations():
-    damage = battle_code.damage_installations
-    return [patch.object(battle_code, 'damage_installations', lambda state, power: damage(state, power / 10))]
-
-
 MISTA, LEVES, BLINDADA = FLEETS['mista'], {'vanguard_hull': 1}, SHIELDED
 ANTI = {'weapon_profile': 'anti_shield'}
+SHIELDS_BEFORE = {'shields': .07}
+# What changed on 31/12/2026: the rule, the number before it (put back in memory only) and the cases that show the effect.
+CHANGES = (
+    ('instalação cai com 2.000 de míssil (antes 200)', lambda: [patch.object(battle_code, 'MISSILE_LEVEL_DAMAGE', 200)], (('1 salva', raze, (1,)), ('4 salvas', raze, (4,)))),
+    ('míssil estratégico a 1.400 (antes 280)',
+     lambda: [edit('defenses', 'strategic_missile', cost={'refined_alloy': 210, 'components': 70, 'volatiles': 175})],
+     (('2 salvas, sem interceptação', salvo, (0, 2)), ('5 salvas, sem interceptação', salvo, (0, 5)), ('5 salvas, 10% em interceptação', salvo, (.1, 5)))),
+    ('interceptador derruba 6 por salva (antes 2)', lambda: [edit('defenses', 'missile_interceptor', intercept_capacity=2)],
+     (('1 salva, 10% em interceptação', salvo, (.1, 1)), ('2 salvas, 25% em interceptação', salvo, (.25, 2)), ('5 salvas, 25% em interceptação', salvo, (.25, 5)))),
+    ('carga da Wayfarer 6.300 (antes 180)', lambda: [edit('ships', 'wayfarer_hull', cargo_capacity=180)],
+     tuple((f'20 Wayfarer, defesa {g:g}x', raid, (20, g, 0)) for g in (0, .1, .25))),
+    ('tecnologia Escudos a 25% por nível (antes 7%)', lambda: [edit('technologies', 'shields', effects=SHIELDS_BEFORE)],
+     (('só shields 5, ataca 1x', fight, (MISTA, MISTA, 1, military(5, ('shields',)))), ('só shields 5, defende 1x', fight, (MISTA, MISTA, 1, {}, military(5, ('shields',)))),
+      ('shields 5 contra weapons 5, 1x', fight, (MISTA, MISTA, 1, military(5, ('shields',)), military(5, ('weapons',)))))),
+)
 # Proposal, the numbers tried (in memory only) and the cases that show the effect.
 PROPOSALS = (
-    ('míssil estratégico a 1.400 (hoje 280)',
-     lambda: [edit('defenses', 'strategic_missile', cost={'refined_alloy': 1050, 'components': 350, 'volatiles': 875})],
-     (('2 salvas, sem interceptação', salvo, (0, 2)), ('5 salvas, sem interceptação', salvo, (0, 5)), ('5 salvas, 10% em interceptação', salvo, (.1, 5)))),
-    ('interceptador derruba 6 por salva (hoje 2)', lambda: [edit('defenses', 'missile_interceptor', intercept_capacity=6)],
-     (('1 salva, 10% em interceptação', salvo, (.1, 1)), ('2 salvas, 25% em interceptação', salvo, (.25, 2)), ('5 salvas, 25% em interceptação', salvo, (.25, 5)))),
-    ('instalação cai com 2.000 de dano (hoje 200)', tougher_installations, (('1 salva', raze, (1,)), ('4 salvas', raze, (4,)))),
-    ('carga da Wayfarer 6.300 (hoje 180)', lambda: [edit('ships', 'wayfarer_hull', cargo_capacity=6300)],
-     tuple((f'20 Wayfarer, defesa {g:g}x', raid, (20, g, 0)) for g in (0, .1, .25))),
     ('Interceptação: +25% de dano em leves (hoje 0)',
      lambda: [edit('ships', h, weapon_modifiers={**CATALOG.get('ships', h).weapon_modifiers, 'light': CATALOG.get('ships', h).weapon_modifiers.get('light', 1) * 1.25}) for h in MISTA],
      tuple((f'mista contra {n}, 1x', fight, (MISTA, t, 1, UNLOCKS, {}, {'doctrine': 'interception'})) for n, t in (('mista', MISTA), ('Vanguard', LEVES)))),
-    ('tecnologia Escudos a 25% por nível (hoje 7%)', lambda: [edit('technologies', 'shields', effects={'shields': .25})],
-     (('só shields 5, ataca 1x', fight, (MISTA, MISTA, 1, military(5, ('shields',)))), ('só shields 5, defende 1x', fight, (MISTA, MISTA, 1, {}, military(5, ('shields',)))))),
     ('antiescudo 1,6 contra escudo (hoje 1,25)', lambda: [patch.dict(EXPERIMENTS['intermediate'], shield=1.6)],
      tuple((f'mista contra {n}, {r:g}x', fight, (MISTA, t, r, UNLOCKS, {}, ANTI)) for n, t, r in (('mista', MISTA, 1), ('escudos', BLINDADA, 1), ('escudos', BLINDADA, 1.5)))),
 )
 
 
-def tried(index, case, changed):
-    _, change, cases = PROPOSALS[index]
+def tried(table, index, case, edited):
+    _, change, cases = table[index]
     _, function, args = cases[case]
     with ExitStack() as stack:
-        for entry in change() if changed else (): stack.enter_context(entry)
+        for entry in change() if edited else (): stack.enter_context(entry)
         result = function(*args)
-    if function is raid: return f'saque {result[2]}, perda {result[4]}'
+    if function is raid: return f'saque {result[2]} + {result[3]}, perda {result[4]}'
     return result if isinstance(result, str) else ', '.join(result)
 
 
-def proposals(pool):
-    print(f'\n## Propostas, medidas só na memória deste script\n{"":80}{"hoje":>34}{"com a proposta":>34}')
-    cases = [(i, j, changed) for i, p in enumerate(PROPOSALS) for j in range(len(p[2])) for changed in (False, True)]
-    results = iter(pool.starmap(tried, cases, chunksize=1))
-    for name, _, rows in PROPOSALS:
+def compare(pool, title, table, heads, order):
+    """``order``: which of the two columns has the numbers of ``table`` in place of the catalogue."""
+    print(f'\n## {title}\n{"":84}' + ''.join(f'{head:>38}' for head in heads))
+    cases = [(i, j, edited) for i, entry in enumerate(table) for j in range(len(entry[2])) for edited in order]
+    results = iter(pool.starmap(_tried_in, [(table is CHANGES, *case) for case in cases], chunksize=1))
+    for name, _, rows in table:
         for label, *_ in rows:
-            print(f'{name:47}{label:33}{next(results):>34}{next(results):>34}')
+            print(f'{name:50}{label:34}{next(results):>38}{next(results):>38}')
 
 
-SECTIONS = {'tech': tech, 'doctrine': doctrine, 'escort': escort, 'mixed': mixed, 'missile': missile, 'loot': loot, 'proposals': proposals}
+def _tried_in(changes, *case):
+    return tried(CHANGES if changes else PROPOSALS, *case)  # The tables hold functions that a pool cannot send.
+
+
+def changes(pool):
+    compare(pool, 'Mudanças de 31/12/2026: o número de antes, só na memória deste script, e o do jogo', CHANGES, ('antes', 'agora'), (True, False))
+
+
+def proposals(pool):
+    compare(pool, 'Propostas, medidas só na memória deste script', PROPOSALS, ('hoje', 'com a proposta'), (False, True))
+
+
+SECTIONS = {'tech': tech, 'doctrine': doctrine, 'escort': escort, 'mixed': mixed, 'missile': missile, 'loot': loot, 'changes': changes, 'proposals': proposals}
 
 if __name__ == '__main__':
     with Pool(8) as workers:

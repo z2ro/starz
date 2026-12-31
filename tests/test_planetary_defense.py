@@ -35,7 +35,7 @@ class DefenseRules(unittest.TestCase):
     def test_shield_interception_persistent_damage_and_infrastructure(self):
         a,b=self.engine(),self.engine();self.unit(b,'planetary_shield',charge=350);self.unit(b,'missile_interceptor');b.state.defenses['ammunition']['interceptor_missile']=2
         report=resolve_missiles(a,b,4);self.assertEqual(report['intercepted'],2);self.assertGreater(report['shield_absorbed'],0);self.assertEqual(b.state.defenses['ammunition']['interceptor_missile'],0)
-        b.state.defenses['units']=[];before=dict(b.state.districts);report=resolve_missiles(a,b,10);self.assertTrue(report['infrastructure_losses']);self.assertLess(sum(b.state.districts.values()),sum(before.values()))
+        b.state.defenses['units']=[];before=dict(b.state.districts);report=resolve_missiles(a,b,20);self.assertTrue(report['infrastructure_losses']);self.assertLess(sum(b.state.districts.values()),sum(before.values()))
         b=self.engine();u=self.unit(b,'orbital_platform');report=resolve_missiles(a,b,1);self.assertGreater(u['hp'],report['defenses_after'][0]['hp'])
     def test_ships_only_defend_their_associated_planet(self):
         e=self.engine();s=self.ship(e,'scout_hull','local');self.assertEqual(local_defenders(e,e.state.planet_id),[s]);self.assertFalse(local_defenders(e,'another-planet'))

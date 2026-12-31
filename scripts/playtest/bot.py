@@ -223,7 +223,7 @@ class World:
         if any(n > self.state['storage'][r] for r, n in cost.items()) and key != 'storage_depot':
             return self.build('storage_depot', depth + 1)
         workers = self.account.districts[key]['workforce']
-        if self.free < workers:
+        if self.free < workers and not self.account.districts[key]['builds_without_free_workers']:
             room = self.state['population']['capacity'] - self.state['population']['total']
             if room >= workers - self.free:
                 if not self.recruit(max(20, workers)):
@@ -275,13 +275,20 @@ class World:
         return 'processor'
 
     def unlock(self):
-        """No volatiles and no free workers: nobody can be welcomed and no well built. Demolishing is the way out."""
-        needs = self.account.districts['volatile_well']['workforce']
-        if (self.stocks['volatiles'] >= 40 * needs or self.free >= needs or {'volatile_well', 'processor'} & {*self.queue}
-                or self.levels.get('processor', 0) < 2 or self.slots < 1):
+        """No volatiles and no free workers: nobody can be welcomed. A well asks for no free workers, but it does ask
+        for free energy, and a solar field asks for workers: without both, demolishing is the way out."""
+        well = self.account.districts['volatile_well']
+        if (self.stocks['volatiles'] >= 40 * well['workforce'] or self.free >= well['workforce']
+                or {'volatile_well', 'processor'} & {*self.queue} or self.slots < 1):
+            return
+        if self.energy >= well['energy_consumption']:
+            if self.build('volatile_well'):
+                self.account.note('sem voláteis e sem trabalhadores livres: abriu um poço')
+            return
+        if self.levels.get('processor', 0) < 2:
             return
         if self.order('/api/demolish', {'id': 'processor'}):
-            self.account.note('travada sem voláteis e sem trabalhadores livres: demoliu um processador para abrir um poço')
+            self.account.note('travada sem voláteis, sem trabalhadores livres e sem energia: demoliu um processador para abrir um poço')
             self.levels['processor'] -= 1
             self.free += self.economic['processor']['workforce']
             self.energy += self.economic['processor']['energy_consumption']
