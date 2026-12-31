@@ -79,7 +79,7 @@ class FirstSteps(unittest.TestCase):
             e = new_engine(universe_catalog())
             e.catalog.get('districts', 'fuel_refinery').production = {r: n / 10_000 for r, n in OLD_REFINERY.items()}
             e.state.stocks.update({r: e.state.stocks[r] / 100 for r in OLD_REFINERY})
-            with self.assertRaisesRegex(DataValidationError, 'recursos locais insuficientes: ion_fuel'):
+            with self.assertRaisesRegex(DataValidationError, 'recursos locais insuficientes: Combustível iônico'):
                 first_steps(e)
         with self.subTest('recruitment'), patch.dict(economy.RECRUIT_COST, volatiles=4000, components=400):
             with self.assertRaises(DataValidationError):

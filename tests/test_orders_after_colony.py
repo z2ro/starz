@@ -97,7 +97,7 @@ class OrdersAfterColony(unittest.TestCase):
     def test_the_colony_gives_the_next_order_and_pays_for_it(self):
         ship, fleet, colony = self.found()
         x, y = colony['x'] + 1, colony['y']
-        with self.assertRaisesRegex(DataValidationError, 'recursos locais insuficientes: ion_fuel'):
+        with self.assertRaisesRegex(DataValidationError, 'recursos locais insuficientes: Combustível iônico'):
             self.dispatch(ship, x, y, planet_id=colony['id'])
         self.run_engine(lambda e: e.state.stocks.update(ion_fuel=1000), colony['id'])
         move = self.dispatch(ship, x, y, planet_id=colony['id'])

@@ -281,7 +281,7 @@ def command(store, session, empire, e, data):
         else:
             require(op.actor_id == empire.id, 'Somente o autor pode cancelar a operação.')
             if op.status in ('transit', 'returning'):
-                require(op.kind in ('withdraw', 'repatriate'), 'Operação não admite recall.')
+                require(op.kind in ('withdraw', 'repatriate'), 'Esta operação não pode ser chamada de volta.')
                 if op.payload.get('held_reason'):
                     from .stellar_transport import resume_held
                     resume_held(store, session, empire, e, op)

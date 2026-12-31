@@ -10,6 +10,7 @@ from ..progression import level
 from ..data import DataValidationError
 from ..simulation import Engine
 from ..travel import travel_distance, travel_seconds
+from .. import wording
 from .lifecycle import may_harm
 from .combat_rules import combat_config, experiment_rules, STELLAR_RULES, SUBSYSTEMS, BOMBARD_PREPARATION
 from .stellar import identifier, require, _request, _order
@@ -48,9 +49,7 @@ def energy_shortage(energy, cost):
             f'({cost} para a operação e {STELLAR_RULES["containment_floor"]} de piso de contenção). ')
     if need > capacity:
         return text + f'Ela guarda no máximo {capacity}: escolha um destino mais perto.'
-    minutes, seconds = divmod(ceil((need-energy)/STELLAR_RULES['energy_regen']), 60)
-    hours, minutes = divmod(minutes, 60)
-    wait = ' '.join(f'{n} {unit}' for n, unit in ((hours, 'h'), (minutes, 'min'), (seconds, 's')) if n)
+    wait = wording.duration((need-energy)/STELLAR_RULES['energy_regen'])
     return text + f'No ritmo atual, de {STELLAR_RULES["energy_regen"]} por segundo, faltam {wait}.'
 
 
@@ -222,7 +221,7 @@ def command(store, session, empire, e, data):
     if action == 'attack' and config.get('target_stellar_id'):
         orbital = orbital_target(store, session, empire, e, target.id, config['target_stellar_id'])
     if action == 'move':
-        require(target.empire_id == empire.id, 'MOVE exige planeta próprio.')
+        require(target.empire_id == empire.id, 'Mover a Stargrave exige um planeta próprio como destino.')
     else:
         require(orbital is not None or (target.empire_id is not None and target.empire_id != empire.id
                 and may_harm(store, session, empire.id, target.empire_id, e.state.last_updated)),
@@ -234,7 +233,7 @@ def command(store, session, empire, e, data):
     require(config['weapon_profile'] == 'standard' or level(e.state, 'shield_disruption') >= 1,
             'Requer Ruptura de Escudos.')
     if config.get('target_subsystem'):
-        require(action == 'attack', 'Ataque dirigido exige ATTACK.')
+        require(action == 'attack', 'Tiro dirigido exige uma ordem de ataque.')
         authorize_aim(store, session, empire, e, target.id, config['target_stellar_id'], config['target_subsystem'])
     now = e.state.last_updated
     # Preview must not mutate the ORM reserve or timestamp.
@@ -272,7 +271,7 @@ def command(store, session, empire, e, data):
            unit_id=str(row.id), target_planet_id=str(target.id), mission=action, combat=config,
            experiment=experiment)
     if action == 'bombard':
-        store.report(local, f'Preparação de bombardeio estelar detectada; conclusão prevista em {now+duration}.')
+        store.report(local, f'Preparação de bombardeio estelar detectada; faltam {wording.duration(duration)} para a conclusão.')
         store.save(session, target.empire_id, local)
     session.flush()
     return result
@@ -368,7 +367,7 @@ def complete(store, session, order, engines):
         reason = 'cancelled'
     row.payload = {**row.payload, 'active_order_id': None, 'active_action': None}
     order.payload = {**p, 'applied': True, 'completion': reason}
-    store.report(e, f'Operação Stargrave: {reason}.')
+    store.report(e, f'Operação Stargrave: {wording.OPERATIONS[reason]}.')
     store.save(session, empire.id, e)
     session.flush()
     return True

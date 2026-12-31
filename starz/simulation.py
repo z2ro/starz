@@ -12,7 +12,7 @@ from .effects import require_available
 from .defenses import ensure_defenses, complete_defenses, regenerate_shields, build_defense
 from .economy import produce
 from .storage import storage_limits
-from . import pace
+from . import pace, wording
 from .progression import effect, research_quote, building_quote, migrate_research, grant_legacy_tiers, DOMAINS
 
 
@@ -159,7 +159,7 @@ class Engine:
                     self.state.research['completed'].append(research['active'])
                 if research.get('legacy_rate'):
                     grant_legacy_tiers(self.state, self.catalog.get('technologies', research['active']), now)
-                self.state.notices.insert(0, f"Pesquisa concluída: {research['active']}.")
+                self.state.notices.insert(0, f"Pesquisa concluída: {wording.name(self.catalog, research['active'])}.")
                 research["active"] = None
                 research["complete_at"] = None
                 research['remaining_work'] = 0
@@ -167,7 +167,7 @@ class Engine:
             if fleet["status"] == "TRANSIT" and fleet["arrival_at"] <= now:
                 fleet["x"], fleet["y"] = fleet["destination_x"], fleet["destination_y"]
                 fleet["status"] = "ARRIVED"
-                self.state.notices.insert(0, f"{fleet['name']} chegou ao sistema de destino.")
+                self.state.notices.insert(0, f"{wording.fleet(fleet['name'])} chegou ao sistema de destino.")
                 if fleet.get('mission', 'MOVE') == 'SURVEY':
                     self._survey(fleet['x'], fleet['y'], fleet['arrival_at'])
                 elif fleet.get('mission') == 'COLONIZE':
@@ -181,7 +181,7 @@ class Engine:
                 self.state.defenses['units'].append({'id':item['job_id'],'type':'point_defense','hp':self.catalog.get('defenses','point_defense').hull_points,'charge':0})
             else:
                 self.state.districts[item["id"]] = self.state.districts.get(item["id"], 0) + 1
-            self.state.notices.insert(0, f"Construção concluída: {item['id']}.")
+            self.state.notices.insert(0, f"Construção concluída: {wording.name(self.catalog, item['id'])}.")
         self.state.construction = [item for item in self.state.construction if item["complete_at"] > now]
 
     def _survey(self, x: int, y: int, surveyed_at: float) -> bool:
@@ -438,7 +438,7 @@ class Engine:
 
     def _pay(self, costs: dict[str, float]) -> None:
         stocks = self.state.stocks
-        missing = [f"{key} ({amount:g})" for key, amount in costs.items() if stocks.get(key, 0) < amount]
+        missing = [f"{wording.name(self.catalog, key)} ({wording.amount(amount)})" for key, amount in costs.items() if stocks.get(key, 0) < amount]
         if missing:
             raise DataValidationError("recursos locais insuficientes: " + ", ".join(missing))
         for key, amount in costs.items():

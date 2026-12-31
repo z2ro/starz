@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db.store import utc
+from .. import wording
 
 # An access is written at most once per step, rounded up: extinction may come this much late, never early.
 ACCESS_STEP = timedelta(hours=1)
@@ -127,7 +128,7 @@ def _turn_others_back(store, session, empire, planets, orders, now):
             fleet = next((f for f in e.state.fleets if f['id'] == order.payload['fleet_id']), None)
             if fleet:
                 store.send_home(session, order.universe_id, order.empire_id, e, fleet, deepcopy(order.payload))
-                store.report(e, f'O império {empire.name} foi extinto. {fleet["name"]} retorna à origem.')
+                store.report(e, f'O império {empire.name} foi extinto. {wording.fleet(fleet["name"])} retorna à origem.')
         elif order.kind == 'strategic_missile':
             order.resolved = True
             store.report(e, f'Mísseis autodestruídos: o império {empire.name} foi extinto. Munição lançada não é devolvida.')

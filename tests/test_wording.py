@@ -1,0 +1,56 @@
+"""What a player reads is in Portuguese, with the names of the catalog and numbers as the screens write them."""
+import unittest
+
+from starz import wording
+from starz.data import DataValidationError
+from starz.effects import require_available
+from starz.persistent.stellar import _science
+from universe_state import new_engine, universe_catalog
+
+
+class Wording(unittest.TestCase):
+    def setUp(self):
+        self.catalog = universe_catalog()
+
+    def test_amounts_are_written_as_the_screens_write_them(self):
+        for value, text in ((20, '20'), (20.0, '20'), (16.2, '16,2'), (2.25, '2,3'), (1234567.89, '1.234.567,9'),
+                            (1e8, '100.000.000'), (20 * .9 / .9, '20'), (.04, '0')):
+            self.assertEqual(wording.amount(value), text)
+
+    def test_a_cargo_has_the_names_of_the_catalog(self):
+        self.assertEqual(wording.cargo(self.catalog, {'raw_ore': 20, 'ion_fuel': 4.5}), 'Ferrita bruta 20, Combustível iônico 4,5')
+
+    def test_the_time_that_is_left(self):
+        self.assertEqual([wording.duration(n) for n in (64800, 8999.2, 3601, 30)], ['18 h', '2 h 30 min', '1 h 1 s', '30 s'])
+
+    def test_a_fleet_is_called_by_its_mission(self):
+        self.assertEqual(wording.fleet('TRANSPORT · 1 naves'), 'Frota de transporte (1 nave)')
+        self.assertEqual(wording.fleet('ATTACK · 12 naves'), 'Frota de ataque (12 naves)')
+        self.assertEqual(wording.fleet('Alfa'), 'Alfa')
+
+    def test_a_refusal_names_what_is_missing(self):
+        e = new_engine(self.catalog)
+        e.state.stocks = {'components': 5}
+        with self.assertRaises(DataValidationError) as refused:
+            e._pay({'refined_alloy': 1500, 'components': 5.5})
+        self.assertEqual(str(refused.exception), 'recursos locais insuficientes: Liga refinada (1.500), Componentes (5,5)')
+        with self.assertRaisesRegex(DataValidationError, 'necessária: Extração Estelar, Materiais Extremos$'):
+            _science(e, 'stellar_extraction', 'extreme_materials')
+
+    def test_a_refusal_for_a_requirement_shows_no_id(self):
+        e = new_engine(self.catalog)
+        ids = {key for items in self.catalog.items.values() for key in items}
+        refused = []
+        for kind in ('districts', 'ships', 'propulsion', 'fuels', 'defenses', 'technologies'):
+            for item in self.catalog.items[kind].values():
+                try:
+                    require_available(self.catalog, e.state, item)
+                except DataValidationError as exc:
+                    refused.append(str(exc))
+        self.assertTrue(any('bloqueado por pesquisa' in text for text in refused) and any('requer' in text for text in refused))
+        for text in refused:
+            self.assertFalse(ids & set(text.replace(':', ' ').split()), text)
+
+
+if __name__ == '__main__':
+    unittest.main()
