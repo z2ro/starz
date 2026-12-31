@@ -2,9 +2,11 @@
 
 Usage: python match.py HOST [--until stargrave|tier3] [--minutes 75] [--out DIR]
 ``tier3`` ends when the three accounts have tier III and the first colony has a processor.
+Exit code 3: the limit of minutes passed before the Stargrave existed, or before the end of ``tier3``.
 """
 import argparse
 import json
+import sys
 import threading
 import time
 import traceback
@@ -43,19 +45,23 @@ def main():
         threads = [threading.Thread(target=live, args=(a, stop, errors), daemon=True) for a in accounts]
         for thread in threads:
             thread.start()
-        while time.time() - began < args.minutes * 60:
+        ended = False
+        while not ended and time.time() - began < args.minutes * 60:
             time.sleep(1)
-            if args.until == 'stargrave' and accounts[0].done:
-                break
-            if args.until == 'tier3' and all('Tier 3' in a.marks for a in accounts) and 'Colônia 1: processador' in accounts[1].marks:
-                break
+            if args.until == 'stargrave':
+                ended = accounts[0].done
+            else:
+                ended = all('Tier 3' in a.marks for a in accounts) and 'Colônia 1: processador' in accounts[1].marks
         stop.set()
         for thread in threads:
             thread.join(120)
     text, data = report(accounts, time.time() - began, errors)
     (args.out / f'{args.host}.json').write_text(json.dumps(data, ensure_ascii=False, indent=1))
     (args.out / f'{args.host}.md').write_text(text)
-    print(text)
+    print(text, flush=True)
+    if not ended and 'Stargrave existe' not in accounts[0].marks:
+        print(f'O limite de {args.minutes:g} min passou antes de ' + ('a Stargrave existir.' if args.until == 'stargrave' else 'as contas chegarem ao fim.'), file=sys.stderr)
+        sys.exit(3)
 
 
 if __name__ == '__main__':
