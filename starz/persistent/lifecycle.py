@@ -1,0 +1,190 @@
+"""Beginner protection and extinction by inactivity.
+
+Both counts are real days on the server clock. The numbers live in ``game_data/lifecycle``.
+"""
+from copy import deepcopy
+from datetime import timedelta
+from uuid import UUID
+
+from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy.orm import Session
+
+from ..db import models as m
+from ..db.store import utc
+
+# An access is written at most once per step, rounded up: extinction may come this much late, never early.
+ACCESS_STEP = timedelta(hours=1)
+# Missions that act on the owner of the target planet. The others only use its position.
+DIRECTED = {'TRANSPORT', 'ATTACK', 'ESPIONAGE', 'RECON'}
+
+
+def rules(catalog):
+    return next(iter(catalog.items['lifecycle'].values()))
+
+
+def inactivity(catalog):
+    return timedelta(days=rules(catalog).extinction_days)
+
+
+def protected_until(catalog, empire):
+    """End of the protection, or None when the empire gave it up."""
+    if empire.protection_ended_at is not None:
+        return None
+    return empire.created_at + timedelta(days=rules(catalog).protection_days)
+
+
+def protected(catalog, empire, now):
+    until = protected_until(catalog, empire)
+    return until is not None and utc(now) < until
+
+
+def may_harm(store, session, attacker_id, target_id, now):
+    """May the first empire act against the second at this instant? Checked at launch and again at arrival."""
+    target = session.get(m.Empire, target_id)
+    return (target is not None and target.extinct_at is None
+            and store.relation(session, attacker_id, target_id)['status'] == 'war'
+            and not protected(store.catalog, target, now))
+
+
+def record_access(store, account):
+    """Reset the count of inactivity. False when it has already run out: the empire is lost, even if no tick saw it yet."""
+    now = utc(store.clock())
+    if now <= account.last_access_at:
+        return True
+    with Session(store.database) as session, session.begin():
+        return session.execute(update(m.PlayerAccount).where(
+            m.PlayerAccount.id == account.id, m.PlayerAccount.last_access_at > now - inactivity(store.catalog))
+            .values(last_access_at=now + ACCESS_STEP)).rowcount == 1
+
+
+def next_extinction(store, session, universe, stamp):
+    """Account whose empire is the next to become extinct up to ``stamp``, locked against a late access."""
+    return session.scalar(select(m.PlayerAccount).join(m.Empire).where(
+        m.Empire.universe_id == universe.id, m.Empire.extinct_at.is_(None),
+        m.PlayerAccount.last_access_at <= utc(stamp) - inactivity(store.catalog))
+        .order_by(m.PlayerAccount.last_access_at, m.PlayerAccount.id).limit(1)
+        .with_for_update(of=m.PlayerAccount).execution_options(populate_existing=True))
+
+
+def extinguish(store, session, account, now):
+    """End the empire of this account. The caller holds the universe lock and commits."""
+    empire = session.get(m.Empire, account.empire_id)
+    planets = set(session.scalars(select(m.Planet.id).where(m.Planet.empire_id == empire.id)))
+    orders = list(session.scalars(select(m.UniverseOrder).where(
+        m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.resolved == False)))
+    _turn_others_back(store, session, empire, planets, [o for o in orders if o.empire_id != empire.id], now)
+    _undo_trades(session, empire, planets, orders)
+    _seal_stars(session, empire, now)
+    for order in orders:
+        if order.empire_id == empire.id:
+            order.resolved = True
+            if order.kind == 'market':
+                order.payload = {**order.payload, 'status': 'cancelled'}
+    session.flush()
+    session.execute(delete(m.UniverseOrder).where(
+        m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy',
+        m.UniverseOrder.payload['parties'].contains([str(empire.id)])))
+    for model in (m.FleetShip, m.Fleet, m.Ship):
+        session.execute(delete(model).where(model.empire_id == empire.id))
+    for model in (m.PlanetStock, m.District, m.Construction, m.PlanetDefenseState):
+        session.execute(delete(model).where(model.planet_id.in_(planets)))
+    # The rows of the planets stay, because a sealed core may be in orbit.
+    session.execute(update(m.Planet).where(m.Planet.id.in_(planets)).values(
+        empire_id=None, population_total=0, last_updated=utc(now)))
+    for model in (m.Research, m.CompletedTechnology, m.Notice, m.SystemKnowledge, m.EmpireProgress):
+        session.execute(delete(model).where(model.empire_id == empire.id))
+    session.execute(delete(m.PlayerSession).where(m.PlayerSession.account_id == account.id))
+    empire.home_planet_id, empire.extinct_at, empire.last_updated = None, utc(now), utc(now)
+    session.flush()
+    session.expire_all()
+
+
+def _turn_others_back(store, session, empire, planets, orders, now):
+    """Fleets of others return with their cargo, missiles end, a Stargrave arrives without a fight."""
+    def aimed(order):
+        p = order.payload
+        unit_id = p.get('combat', {}).get('target_stellar_id')
+        if unit_id:
+            unit = session.get(m.StellarUnit, UUID(unit_id))
+            return unit is not None and unit.empire_id == empire.id
+        target = p.get('target') or p.get('target_planet_id')
+        return target is not None and UUID(target) in planets
+
+    affected = [o for o in orders if aimed(o) and (
+        o.kind == 'mission' and o.payload['mission'] in DIRECTED
+        or o.kind in ('strategic_missile', 'stargrave_travel', 'stargrave_bombard'))]
+    if not affected:
+        return
+    engines = store.engines(session, empire.universe_id, now, only={o.empire_id for o in affected})
+    for order in affected:
+        e = engines[str(order.empire_id)]
+        if order.kind == 'mission':
+            order.resolved = True
+            fleet = next((f for f in e.state.fleets if f['id'] == order.payload['fleet_id']), None)
+            if fleet:
+                store.send_home(session, order.universe_id, order.empire_id, e, fleet, deepcopy(order.payload))
+                store.report(e, f'O império {empire.name} foi extinto. {fleet["name"]} retorna à origem.')
+        elif order.kind == 'strategic_missile':
+            order.resolved = True
+            store.report(e, f'Mísseis autodestruídos: o império {empire.name} foi extinto. Munição lançada não é devolvida.')
+        else:
+            order.payload = {**order.payload, 'mission': 'move'}
+            store.report(e, f'O império {empire.name} foi extinto. A Stargrave conclui a manobra sem combate.')
+    for empire_id in {o.empire_id for o in affected}:
+        store.save(session, empire_id, engines[str(empire_id)])
+        session.flush()
+
+
+def _undo_trades(session, empire, planets, orders):
+    """The other party gets back what it gave, when the contract was due; the goods of the extinct empire end."""
+    from .service import COURIER_SHARE
+    for order in orders:
+        if order.kind != 'trade_delivery':
+            continue
+        deliveries = order.payload['deliveries']
+        lost = [UUID(planet) in planets for planet, _ in deliveries]
+        if not any(lost):
+            continue
+        order.resolved = True
+        if len(deliveries) == 2 and not all(lost):
+            keeper, gone = lost.index(False), lost.index(True)
+            planet = session.get(m.Planet, UUID(deliveries[keeper][0]))
+            # What was on the way to the extinct empire is the payment of the keeper, without the courier fee.
+            goods = {resource: amount / COURIER_SHARE for resource, amount in deliveries[gone][1].items()}
+            session.add(m.UniverseOrder(universe_id=order.universe_id, empire_id=planet.empire_id, kind='trade_delivery',
+                payload={'deliveries': [[str(planet.id), goods]], 'returned': True}, due_at=order.due_at, resolved=False))
+
+
+def _seal_stars(session, empire, now):
+    """Orphan the cores, seal the Stargraves and give back the stars of unfinished projects."""
+    from .stellar_custody import ACTIVE, _terminal
+    units = list(session.scalars(select(m.StellarUnit).where(or_(
+        and_(m.StellarUnit.empire_id == empire.id, m.StellarUnit.state.in_(('operational', 'damaged', 'incapacitated', 'transit'))),
+        and_(m.StellarUnit.custodian_empire_id == empire.id, m.StellarUnit.state.in_(('sealed_wreck', 'rebuilding', 'core_transit')))))))
+    anchors = {}
+    for op in session.scalars(select(m.StellarOperation).where(m.StellarOperation.status.in_(ACTIVE), or_(
+            m.StellarOperation.actor_id == empire.id, m.StellarOperation.recipient_id == empire.id,
+            m.StellarOperation.unit_id.in_([u.id for u in units])))):
+        anchors[op.unit_id] = op.planet_id
+        _terminal(session, op, 'cancelled', now, 'empire_extinct')
+    for unit in units:
+        if unit.state in ('transit', 'core_transit'):
+            # A core in tow is again at the orbit where it was collected; a Stargrave ends at the orbit it was flying to.
+            order = session.get(m.UniverseOrder, UUID(unit.payload['active_order_id'])) if unit.state == 'transit' else None
+            anchor = session.get(m.Planet, UUID(order.payload['target_planet_id']) if order else anchors[unit.id])
+            unit.system_id, unit.planet_id = anchor.system_id, anchor.id
+        p = deepcopy(unit.payload)
+        for key in ('core_fleet_id', 'withdrawal_grant'):
+            p.pop(key, None)
+        p.update(hp=0, shield=0, energy=0, energy_at=now, active_order_id=None, active_action=None)
+        p.setdefault('defeated_at', now)
+        unit.payload, unit.state = p, 'sealed_wreck'
+        unit.custodian_empire_id, unit.custody_version = None, unit.custody_version + 1
+    for project in session.scalars(select(m.StellarProject).where(
+            m.StellarProject.empire_id == empire.id, m.StellarProject.status.in_(('reserved', 'building')))):
+        project.status, project.stocks, project.updated_at = 'cancelled', {}, utc(now)
+        session.get(m.StellarSource, project.source_id).removed_at = None
+    session.flush()
+    # Consumed modules stay: they are the material that a later owner of the core may recover.
+    session.execute(delete(m.StellarModule).where(m.StellarModule.empire_id == empire.id, m.StellarModule.status != 'consumed'))
+    session.execute(update(m.StellarModule).where(m.StellarModule.empire_id == empire.id).values(origin_planet_id=None, current_planet_id=None))

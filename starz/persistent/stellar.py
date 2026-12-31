@@ -102,11 +102,15 @@ def reserve(session, empire, engine, x, y, idempotency_key):
     system = session.scalar(select(m.StarSystem).where(m.StarSystem.universe_id == empire.universe_id,
                                                      m.StarSystem.x == x, m.StarSystem.y == y))
     if system:
-        require(session.scalar(select(m.Empire.id).where(m.Empire.home_system_id == system.id)) is None,
+        require(session.scalar(select(m.Empire.id).where(m.Empire.home_system_id == system.id, m.Empire.extinct_at.is_(None))) is None,
                 'Sistema natal não pode ser capturado.')
         require(session.scalar(select(m.Planet.id).where(m.Planet.system_id == system.id,
                 or_(m.Planet.empire_id.is_not(None), m.Planet.population_total > 0)).limit(1)) is None,
                 'Sistema habitado não pode ser capturado.')
+        # Without its star nobody could settle there, and the core could never be claimed.
+        require(session.scalar(select(m.StellarUnit.id).join(m.Planet, m.Planet.id == m.StellarUnit.planet_id).where(
+                m.Planet.system_id == system.id, m.StellarUnit.state != 'sealed_relic').limit(1)) is None,
+                'Sistema com núcleo estelar em órbita não pode ser capturado.')
     fleets = session.scalars(select(m.Fleet).join(m.Empire).where(
         m.Empire.universe_id == empire.universe_id, m.Fleet.destination_x == x,
         m.Fleet.destination_y == y)).all()

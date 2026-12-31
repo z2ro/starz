@@ -27,8 +27,8 @@ class StellarTransport(unittest.TestCase):
 
     def setUp(self):
         self.universe = UUID(int=1)
-        self.actor = m.Empire(id=UUID(int=2), universe_id=self.universe)
-        self.sender = m.Empire(id=UUID(int=3), universe_id=self.universe)
+        self.actor = m.Empire(id=UUID(int=2), universe_id=self.universe, protection_ended_at=utc(1))
+        self.sender = m.Empire(id=UUID(int=3), universe_id=self.universe, protection_ended_at=utc(1))
         self.origin_system = m.StarSystem(id=UUID(int=4), universe_id=self.universe, x=0, y=0)
         self.pickup_system = m.StarSystem(id=UUID(int=5), universe_id=self.universe, x=1, y=0)
         self.source_system = m.StarSystem(id=UUID(int=6), universe_id=self.universe, x=3, y=0)

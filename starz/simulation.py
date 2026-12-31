@@ -41,6 +41,8 @@ class GameState:
     home_system_y: int | None = None
     planets: list[dict[str, Any]] = field(default_factory=list)
     occupied_planets: list[str] = field(default_factory=list)
+    # Planets without an owner that already have a row: the next colony takes the same row.
+    free_planets: dict[str, str] = field(default_factory=dict)
     colonization_claims: dict[str, str] = field(default_factory=dict)
     new_colonies: list[dict[str, Any]] = field(default_factory=list)
     universe: dict[str, Any] = field(default_factory=dict)
@@ -245,7 +247,7 @@ class Engine:
         if colonization_viability(system.planets[index], self.colonization_rules) != 'VIABLE':
             raise DataValidationError('planeta não é mais colonizável')
         colony = {
-            'id': str(uuid5(NAMESPACE_URL, f"starz-colony:{fleet['id']}:{x}:{y}:{index}")), 'x': x, 'y': y, 'planet_index': index,
+            'id': self.state.free_planets.pop(key, None) or str(uuid5(NAMESPACE_URL, f"starz-colony:{fleet['id']}:{x}:{y}:{index}")), 'x': x, 'y': y, 'planet_index': index,
             'population_total': fleet['colonization_population'],
             'districts': dict(self.colonization_rules.initial_districts),
             'initial_stocks': dict(self.colonization_rules.initial_stocks),

@@ -108,7 +108,7 @@ class DefensePersistence(unittest.TestCase):
             for resource in ['raw_ore','volatiles','refined_alloy','components','ion_fuel','fusion_fuel']:session.add(m.PlanetStock(planet_id=colony.id,resource_id=resource,amount=1000000))
         job=store.run(bid,lambda e:build_defense(e,'point_defense',2),planet_id=cp);store.run(bid,lambda e:build_defense(e,'orbital_platform'),planet_id=bp)
         ship=store.run(aid,lambda e:e.build_ship('leviathan_hull','nuclear_drive','fusion_fuel',now=e.state.last_updated))
-        now[0]+=35000;store.tick();home_before=store.run(bid,lambda e:copy.deepcopy(e.state.defenses),planet_id=bp)
+        now[0]+=7*86400;store.tick();home_before=store.run(bid,lambda e:copy.deepcopy(e.state.defenses),planet_id=bp)
         store.transaction(aid,lambda session,emp,e:store.diplomacy(session,emp,e,str(bid),'war'))
         target={'ship_ids':[ship['id']],'mission':'ATTACK','target_planet_id':cp,'x':b['system_x'],'y':b['system_y'],'planet_index':None,'cargo':{}}
         f=store.transaction(aid,lambda session,emp,e:store.dispatch(session,emp,e,target));now[0]=f['arrival_at'];store.tick()

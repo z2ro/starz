@@ -23,8 +23,11 @@ from ..defenses import defense_quote
 from .combat import resolve_battle, resolve_missiles, local_defenders
 from .intelligence import gather_intelligence, intel_view, known_threat
 from .combat_rules import interdiction_delay
-from . import stellar_delivery
+from . import lifecycle, stellar_delivery
 from ..travel import preview_travel
+
+# What the courier of a contract hands over; the rest is its fee.
+COURIER_SHARE = .9
 
 
 def require(condition, message):
@@ -64,7 +67,7 @@ class PersistentStore:
     def create_player(self, session, username):
         self.lock(session)
         universe = self.universe(session)
-        count = session.query(m.Empire).filter_by(universe_id=universe.id).count()
+        count = session.query(m.Empire).filter_by(universe_id=universe.id, extinct_at=None).count()
         occupied = {(s.x, s.y) for s in session.scalars(select(m.StarSystem).where(m.StarSystem.universe_id == universe.id))}
         chosen = None
         # Deterministic spiral allocation, real physically viable worlds only.
@@ -94,9 +97,10 @@ class PersistentStore:
         persist(session, empire, planet, s)
         return empire
 
-    def engines(self, session, universe_id, stamp):
+    def engines(self, session, universe_id, stamp, only=None):
         result = {}
-        for empire in session.scalars(select(m.Empire).join(m.EmpireProgress).where(m.Empire.universe_id == universe_id).order_by(m.Empire.id)):
+        query = select(m.Empire).join(m.EmpireProgress).where(m.Empire.universe_id == universe_id).order_by(m.Empire.id)
+        for empire in session.scalars(query if only is None else query.where(m.Empire.id.in_(only))):
             while True:
                 e = Engine(self.catalog, load(session, empire, catalog=self.catalog))
                 cursor = e.state.last_updated
@@ -128,6 +132,13 @@ class PersistentStore:
         # Resolve in timestamp order, so offline raids cannot steal future production.
         while True:
             order = session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.universe_id == universe.id, m.UniverseOrder.resolved == False, m.UniverseOrder.due_at <= utc(stamp)).order_by(m.UniverseOrder.due_at, m.UniverseOrder.id).limit(1))
+            expired = lifecycle.next_extinction(self, session, universe, stamp)
+            if expired:
+                at = epoch(expired.last_access_at + lifecycle.inactivity(self.catalog))
+                # An order due at the same instant still counts.
+                if order is None or at < epoch(order.due_at):
+                    lifecycle.extinguish(self, session, expired, at)
+                    continue
             if order is None: break
             engines = self.engines(session, universe.id, epoch(order.due_at))
             self.resolve(session, order, engines)
@@ -141,13 +152,17 @@ class PersistentStore:
             universe = self.universe(session)
             self.settle(session, universe, self.clock())
 
+    def living(self, session, universe, empire_id):
+        empire = session.get(m.Empire, empire_id)
+        require(empire is not None and empire.universe_id == universe.id and empire.extinct_at is None, 'Império não autorizado.')
+        return empire
+
     def run(self, empire_id, call, now=None, *, planet_id=None):
         with Session(self.database) as session, session.begin():
             self.lock(session)
             universe = self.universe(session)
             self.settle(session, universe, self.clock() if now is None else now)
-            empire = session.get(m.Empire, empire_id)
-            require(empire is not None and empire.universe_id == universe.id, 'Império não autorizado.')
+            empire = self.living(session, universe, empire_id)
             e = Engine(self.catalog, load(session, empire, planet_id=planet_id, catalog=self.catalog))
             result = call(e)
             validate_state(self.catalog, e.state)
@@ -159,8 +174,7 @@ class PersistentStore:
             self.lock(session)
             universe = self.universe(session)
             self.settle(session, universe, self.clock())
-            empire = session.get(m.Empire, empire_id)
-            require(empire is not None and empire.universe_id == universe.id, 'Império não autorizado.')
+            empire = self.living(session, universe, empire_id)
             e = Engine(self.catalog, load(session, empire, planet_id=planet_id, catalog=self.catalog))
             result = operation(session, empire, e)
             validate_state(self.catalog, e.state)
@@ -178,12 +192,17 @@ class PersistentStore:
 
     def diplomacy(self, session, empire, e, target, intent):
         other = session.get(m.Empire, UUID(target))
-        require(other and other.universe_id == empire.universe_id and other.id != empire.id, 'Alvo diplomático inválido.')
+        require(other and other.universe_id == empire.universe_id and other.id != empire.id and other.extinct_at is None, 'Alvo diplomático inválido.')
         rows = session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy')).all()
         key = sorted([str(empire.id),target])
         relation = next((r for r in rows if r.payload['parties'] == key), None)
         payload = deepcopy(relation.payload) if relation else {'parties':key, 'status':'neutral','proposal':None}
-        if intent == 'war': payload.update(status='war', proposal=None)
+        if intent == 'war':
+            require(not lifecycle.protected(self.catalog, other, e.state.last_updated), f'{other.name} está sob proteção de iniciante e não pode receber declaração de guerra.')
+            if lifecycle.protected(self.catalog, empire, e.state.last_updated):
+                empire.protection_ended_at = utc(e.state.last_updated)
+                self.report(e, 'Sua proteção de iniciante terminou: você declarou guerra.')
+            payload.update(status='war', proposal=None)
         elif intent == 'propose': payload.update(proposal=str(empire.id),proposal_status='allied')
         elif intent == 'accept':
             require(payload['proposal'] == target, 'Não há proposta da outra parte.')
@@ -244,7 +263,7 @@ class PersistentStore:
         if data.get('target_stellar_id') and mission in {'RECON','ESPIONAGE'}:
             from .stargrave import orbital_target
             require(target is not None,'Informe a órbita real da unidade.')
-            orbital_observation=orbital_target(session,empire,e,str(target.id),data['target_stellar_id'])
+            orbital_observation=orbital_target(self,session,empire,e,str(target.id),data['target_stellar_id'])
             combat['target_stellar_id']=str(orbital_observation.id)
         roles=[e.catalog.get('ships',x['hull_id']).role for x in ships]
         if mission in {'SURVEY','EXPEDITION','ESPIONAGE','RECON'}: require(any(r in {'exploration','science'} for r in roles),'Missão exige exploradora ou nave científica.')
@@ -254,13 +273,13 @@ class PersistentStore:
         if data.get('target_stellar_id') and mission not in {'RECON','ESPIONAGE'}:
             from .stargrave import orbital_target
             require(mission=='ATTACK' and target is not None,'Alvo estelar exige ataque orbital autorizado.')
-            orbital_target(session,empire,e,str(target.id),data['target_stellar_id'])
+            orbital_target(self,session,empire,e,str(target.id),data['target_stellar_id'])
             combat['target_stellar_id']=data['target_stellar_id']
-        elif mission=='ATTACK':require(target and target.empire_id!=empire.id and self.relation(session,empire.id,target.empire_id)['status']=='war','Ataque exige guerra declarada contra o proprietário.')
+        elif mission=='ATTACK':require(target and target.empire_id and target.empire_id!=empire.id and lifecycle.may_harm(self,session,empire.id,target.empire_id,s.last_updated),'Ataque exige guerra declarada contra o proprietário.')
         if data.get('target_subsystem'):
             from .stargrave import authorize_aim
             require(mission=='ATTACK' and target is not None,'Tiro dirigido exige ataque orbital autorizado.')
-            authorize_aim(session,empire,e,str(target.id),data.get('target_stellar_id'),data['target_subsystem'])
+            authorize_aim(self,session,empire,e,str(target.id),data.get('target_stellar_id'),data['target_subsystem'])
             combat['target_subsystem']=data['target_subsystem']
         if mission=='TRANSPORT': require(target and target.empire_id is not None,'Transporte exige destino colonizado.')
         if mission=='EXPEDITION': require(level(s,'expedition_science')>=1,'Requer Ciência de expedições 1.')
@@ -359,13 +378,13 @@ class PersistentStore:
                 planet=session.get(m.Planet,UUID(destination))
                 local=Engine(self.catalog,load(session,session.get(m.Empire,planet.empire_id),planet_id=planet.id,catalog=self.catalog))
                 for resource,amount in cargo.items():local.state.stocks[resource]=local.state.stocks.get(resource,0)+amount
-                self.report(local, f'Contrato comercial entregue: {cargo}. Taxa logística já descontada.')
+                self.report(local, f'Contrato desfeito: o outro império foi extinto. Devolvido: {cargo}.' if p.get('returned') else f'Contrato comercial entregue: {cargo}. Taxa logística já descontada.')
                 self.save(session,planet.empire_id,local);session.flush()
                 engines[str(planet.empire_id)]=Engine(self.catalog,load(session,session.get(m.Empire,planet.empire_id),catalog=self.catalog))
             return
         if order.kind=='strategic_missile':
             target=session.get(m.Planet,UUID(p['target']))
-            if target and target.empire_id and self.relation(session,order.empire_id,target.empire_id)['status']=='war':
+            if target and target.empire_id and lifecycle.may_harm(self,session,order.empire_id,target.empire_id,e.state.last_updated):
                 local=Engine(self.catalog,load(session,session.get(m.Empire,target.empire_id),planet_id=target.id,catalog=self.catalog))
                 battle=resolve_missiles(e,local,p['count'],p.get('target_type'))
                 battle.update(attacker_name=session.get(m.Empire,order.empire_id).name,defender_name=session.get(m.Empire,target.empire_id).name,attacker=str(order.empire_id),defender=str(target.empire_id),planet_name=local.system().planet.name,coordinates=[local.state.system_x,local.state.system_y,local.state.planet_index])
@@ -417,7 +436,7 @@ class PersistentStore:
             if intelligence['detected']:self.report(target_engine,f"Reconhecimento de {session.get(m.Empire,order.empire_id).name} detectado em {intelligence['planet_name']}. Reveja suas defesas.")
         elif mission=='ATTACK' and target:
             # War follows the actual orbital opponent, never an unrelated planet owner.
-            if target_engine and self.relation(session,order.empire_id,opponent_id)['status']=='war':
+            if target_engine and lifecycle.may_harm(self,session,order.empire_id,opponent_id,e.state.last_updated):
                 system=session.get(m.StarSystem,target.system_id)
                 if self.interdict(session,order,e,target_engine,fleet,region=(system.x,system.y)):
                     self.save(session,order.empire_id,e)
@@ -498,7 +517,7 @@ class PersistentStore:
                 from .stellar_transport import recall
                 return recall(self,session,empire,e,order)
             require(order.payload['mission'] not in {'RETURN','COLONIZE'},'Retorno ou colonização já comprometidos; recall indisponível.')
-            p=deepcopy(order.payload);duration=max(1,ceil(e.state.last_updated-fleet['departure_at']))
+            p=deepcopy(order.payload);duration=None
             require(fleet.get('fuel_reserve',0)>=p['fuel'],'Sem reserva de retorno.')
             order.resolved=True
         else:
@@ -511,12 +530,16 @@ class PersistentStore:
             duration=max(1,ceil(max(q['eta_seconds'] for q in quotes)/(1+effect(self.catalog,e.state,'speed'))))
             p={'fleet_id':fleet_id,'origin':[destination['x'],destination['y']],'origin_planet':destination['id'],'cargo':{},'target':None,'fuel':ceil(sum(q['fuel_cost'] for q in quotes)/(1+effect(self.catalog,e.state,'fuel')))}
             require(fleet.get('fuel_reserve',0)>=p['fuel'],'Sem reserva de retorno.')
-        p.update(mission='RETURN',target=None,duration=duration)
-        fleet.update(status='TRANSIT',mission='MOVE',destination_x=p['origin'][0],destination_y=p['origin'][1],departure_at=e.state.last_updated,arrival_at=e.state.last_updated+duration,fuel_reserve=max(0,fleet.get('fuel_reserve',0)-p['fuel']))
-        e.state.universe.setdefault('fleet_planets',{})[fleet_id]=None
-        session.add(m.UniverseOrder(universe_id=empire.universe_id,empire_id=empire.id,kind='mission',payload=p,due_at=utc(fleet['arrival_at']),resolved=False))
+        self.send_home(session,empire.universe_id,empire.id,e,fleet,p,duration)
         self.report(e,'Retorno ordenado; carga não entregue volta à origem. Combate de destino cancelado.')
         return {'arrival_at':fleet['arrival_at']}
+
+    def send_home(self,session,universe_id,empire_id,e,fleet,p,duration=None):
+        if duration is None:duration=max(1,ceil(e.state.last_updated-fleet['departure_at']))
+        p.update(mission='RETURN',target=None,duration=duration)
+        fleet.update(status='TRANSIT',mission='MOVE',destination_x=p['origin'][0],destination_y=p['origin'][1],departure_at=e.state.last_updated,arrival_at=e.state.last_updated+duration,fuel_reserve=max(0,fleet.get('fuel_reserve',0)-p['fuel']))
+        e.state.universe.setdefault('fleet_planets',{})[fleet['id']]=None
+        session.add(m.UniverseOrder(universe_id=universe_id,empire_id=empire_id,kind='mission',payload=p,due_at=utc(fleet['arrival_at']),resolved=False))
 
     def market(self, session, empire, e, data):
         if data['action']=='offer':
@@ -540,7 +563,7 @@ class PersistentStore:
             source=session.get(m.Planet,UUID(p['planet_id']));star=session.get(m.StarSystem,source.system_id)
             distance=((star.x-e.state.system_x)**2+(star.y-e.state.system_y)**2)**.5
             due=e.state.last_updated+pace.seconds(max(30,distance*180))
-            deliveries=[[e.state.planet_id,{p['give']:p['give_amount']*.9}],[p['planet_id'],{p['want']:p['want_amount']*.9}]]
+            deliveries=[[e.state.planet_id,{p['give']:p['give_amount']*COURIER_SHARE}],[p['planet_id'],{p['want']:p['want_amount']*COURIER_SHARE}]]
             session.add(m.UniverseOrder(universe_id=empire.universe_id,empire_id=empire.id,kind='trade_delivery',payload={'deliveries':deliveries},due_at=utc(due),resolved=False));p['status']='matched'
         row.payload=p;row.resolved=True
         return {'status':p['status']}
@@ -551,7 +574,7 @@ class PersistentStore:
             planets=[]
             for planet,star in session.execute(select(m.Planet,m.StarSystem).join(m.StarSystem).where(m.Planet.empire_id==other.id)):
                 planets.append({'id':str(planet.id),'x':star.x,'y':star.y,'index':planet.planet_index,'home':planet.id==other.home_planet_id})
-            players.append({'id':str(other.id),'name':other.name,'self':other.id==empire.id,'planets':planets,'relation':self.relation(session,empire.id,other.id)})
+            players.append({'id':str(other.id),'name':other.name,'self':other.id==empire.id,'planets':planets,'protected_until':epoch(lifecycle.protected_until(self.catalog,other)) if lifecycle.protected(self.catalog,other,e.state.last_updated) else None,'relation':self.relation(session,empire.id,other.id)})
         orders=session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id==empire.universe_id)).all()
         return {'empire_id':str(empire.id),'name':empire.name,'players':players,'defenses':self.defense_details(session,empire,e),'battles':e.state.universe.get('battles',[]),'intelligence':intel_view(e.state,e.state.last_updated),'research':[research_quote(self.catalog,e.state,t) for t in self.catalog.items['technologies']], 'buildings':[building_quote(self.catalog,e.state,t) for t in self.catalog.items['districts'] if e.state.districts.get(t,0)<50], 'reports':e.state.universe.get('reports',[]),'fleet_limit':2+int(effect(self.catalog,e.state,'fleet_slots')),'colony_limit':1+int(effect(self.catalog,e.state,'colonies')),'market':[{'id':str(o.id),'owner':str(o.empire_id),**o.payload} for o in orders if o.kind=='market' and o.payload['status']=='open'], 'missions':[{'id':str(o.id),'due_at':epoch(o.due_at),**o.payload} for o in orders if o.kind=='mission' and o.empire_id==empire.id and not o.resolved]}
 
@@ -577,7 +600,7 @@ class PersistentStore:
         require(target is not None and target.empire_id is not None and target.empire_id!=empire.id,'Destino precisa pertencer a outro império.')
         star=session.get(m.StarSystem,target.system_id)
         require(star.universe_id==empire.universe_id,'Destino fora do universo.')
-        require(self.relation(session,empire.id,target.empire_id)['status']=='war','Lançamento exige guerra declarada.')
+        require(lifecycle.may_harm(self,session,empire.id,target.empire_id,e.state.last_updated),'Lançamento exige guerra declarada.')
         if target_type:require(self.catalog.get('defenses',target_type).kind=='structure','Alvo defensivo inválido.')
         require(any(u['type']=='orbital_missile_battery' for u in e.state.defenses['units']),'Construa uma bateria orbital de mísseis.')
         cap=e.capacities();require(min(cap['energy_coverage'],cap['workforce_coverage'])>=.5,'Bateria exige ao menos 50% de energia e trabalhadores.')

@@ -9,10 +9,10 @@ import secrets
 from fastapi import APIRouter, Request, Response, HTTPException
 from pydantic import BaseModel, Field
 from typing import Literal
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, update
 from sqlalchemy.orm import Session
 from ..db import models as m
-from ..db.store import utc
+from ..db.store import utc, epoch
 from ..data import DataValidationError
 from ..progression import effect
 from .security import COOKIE, SESSION_SECONDS, current_empire, password_hash, verify_password, token_hash
@@ -40,11 +40,15 @@ def throttle(request):
                 if not attempts[k] or attempts[k][-1]<now-60:attempts.pop(k,None)
 
 
+def account_view(account):
+    return {'username':account.username,'empire_id':str(account.empire_id),'extinction_notice_at':epoch(account.extinction_notice_at)}
+
+
 def issue(session,account,response,request):
     token=secrets.token_urlsafe(32)
     session.add(m.PlayerSession(token_hash=token_hash(token),account_id=account.id,expires_at=utc(time()+SESSION_SECONDS)))
     response.set_cookie(COOKIE,token,max_age=SESSION_SECONDS,httponly=True,samesite='strict',secure=request.url.scheme=='https',path='/api')
-    return {'username':account.username,'empire_id':str(account.empire_id)}
+    return account_view(account)
 
 
 @router.post('/api/auth/register')
@@ -55,7 +59,7 @@ def register(body:Credentials,request:Request,response:Response):
         store.lock(session)
         if session.scalar(select(m.PlayerAccount).where(m.PlayerAccount.username==body.username.lower())):raise HTTPException(409,'Nome indisponível.')
         empire=store.create_player(session,body.username.lower())
-        account=m.PlayerAccount(username=body.username.lower(),password_hash=hashed,empire_id=empire.id,created_at=utc(time()))
+        account=m.PlayerAccount(username=body.username.lower(),password_hash=hashed,empire_id=empire.id,created_at=utc(time()),last_access_at=utc(store.clock()))
         session.add(account);session.flush()
         return issue(session,account,response,request)
 
@@ -67,6 +71,16 @@ def login(body:Credentials,request:Request,response:Response):
         account=session.scalar(select(m.PlayerAccount).where(m.PlayerAccount.username==body.username.lower()))
         encoded=account.password_hash if account else 'pbkdf2_sha256$'+'00'*16+'$'+'00'*32
         if not verify_password(body.password,encoded) or account is None:raise HTTPException(401,'Credenciais inválidas.')
+        store.lock(session)
+        now=store.clock()
+        store.settle(session,store.universe(session),now)
+        session.refresh(account)
+        extinct_at=session.get(m.Empire,account.empire_id).extinct_at
+        if extinct_at is not None:
+            try:account.empire_id=store.create_player(session,account.username).id
+            except DataValidationError as exc:raise HTTPException(409,str(exc)) from exc
+            account.extinction_notice_at=extinct_at
+        account.last_access_at=max(account.last_access_at,utc(now))
         return issue(session,account,response,request)
 
 
@@ -84,7 +98,15 @@ def me(request:Request):
     store=request.app.state.store
     with Session(store.database) as session:
         account=session.scalar(select(m.PlayerAccount).where(m.PlayerAccount.empire_id==current_empire.get()))
-        return {'username':account.username,'empire_id':str(account.empire_id)}
+        return account_view(account)
+
+
+@router.post('/api/auth/extinction-notice')
+def extinction_notice_read(request:Request):
+    store=request.app.state.store
+    with Session(store.database) as session,session.begin():
+        session.execute(update(m.PlayerAccount).where(m.PlayerAccount.empire_id==current_empire.get()).values(extinction_notice_at=None))
+    return {'extinction_notice_at':None}
 
 
 class Mission(BaseModel):

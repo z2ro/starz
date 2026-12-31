@@ -42,8 +42,8 @@ class Stargrave(unittest.TestCase):
 
     def setUp(self):
         self.universe = UUID(int=1)
-        self.owner = m.Empire(id=UUID(int=2), universe_id=self.universe, name='Synthetic A')
-        self.enemy = m.Empire(id=UUID(int=3), universe_id=self.universe, name='Synthetic B')
+        self.owner = m.Empire(id=UUID(int=2), universe_id=self.universe, name='Synthetic A', protection_ended_at=utc(1))
+        self.enemy = m.Empire(id=UUID(int=3), universe_id=self.universe, name='Synthetic B', protection_ended_at=utc(1))
         self.origin = m.StarSystem(id=UUID(int=4), universe_id=self.universe, x=0, y=0)
         self.destination = m.StarSystem(id=UUID(int=5), universe_id=self.universe, x=1, y=0)
         self.planet = m.Planet(id=UUID(int=6), system_id=self.destination.id, empire_id=self.owner.id)
@@ -204,23 +204,22 @@ class Stargrave(unittest.TestCase):
     def test_current_confirmed_intelligence_for_directed_only_and_actual_foreign_anchor(self):
         self.row.empire_id = self.enemy.id
         self.row.system_id, self.row.planet_id = self.destination.id, self.planet.id
-        self.war()
-        self.assertIs(sg.orbital_target(self.session, self.owner, self.a, self.planet.id, self.row.id), self.row)
+        self.assertIs(sg.orbital_target(self.store, self.session, self.owner, self.a, self.planet.id, self.row.id), self.row)
         self.a.state.universe['levels']['containment_warfare'] = 1
         with self.assertRaises(DataValidationError):
-            sg.authorize_aim(self.session, self.owner, self.a, self.planet.id, self.row.id, 'weapons')
+            sg.authorize_aim(self.store, self.session, self.owner, self.a, self.planet.id, self.row.id, 'weapons')
         observation = {'at': 999, 'expires_at': 1001, 'planet_id': str(self.planet.id),
             'stellar_units': {'status': 'CONFIRMED', 'value': {str(self.row.id): {
                 'subsystems': dict.fromkeys(SUBSYSTEMS, 1000)}}}}
         self.a.state.universe['intelligence'] = [observation]
-        aim = sg.authorize_aim(self.session, self.owner, self.a, self.planet.id, self.row.id, 'weapons')
+        aim = sg.authorize_aim(self.store, self.session, self.owner, self.a, self.planet.id, self.row.id, 'weapons')
         self.assertEqual(aim['target_stellar_id'], str(self.row.id))
         self.a.state.last_updated = 1001
         with self.assertRaises(DataValidationError):
-            sg.authorize_aim(self.session, self.owner, self.a, self.planet.id, self.row.id, 'weapons')
+            sg.authorize_aim(self.store, self.session, self.owner, self.a, self.planet.id, self.row.id, 'weapons')
         self.row.planet_id = None
         with self.assertRaises(DataValidationError):
-            sg.orbital_target(self.session, self.owner, self.a, self.planet.id, self.row.id)
+            sg.orbital_target(self.store, self.session, self.owner, self.a, self.planet.id, self.row.id)
 
     def test_foreign_orbital_counterattack_never_uses_home_defenses_ammo_or_loot(self):
         self.powered(); self.row.empire_id = self.enemy.id
