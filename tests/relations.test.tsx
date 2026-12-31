@@ -135,10 +135,11 @@ describe('Mercado',()=>{
   ['without Logística',(s:ReturnType<typeof planetSnapshot>)=>{rich(s);s.empire_levels={};},'Requer Logística 1.'],
   ['without the stock',(s:ReturnType<typeof planetSnapshot>)=>{rich(s);s.stocks.raw_ore=29.5;},/^Faltam 0,5 de /],
  ])('does not accept %s and says why',(_,edit,reason)=>{mount({market:[offer('one')]},{tab:'market',edit});expect(button('Aceitar troca')).toBeDisabled();expect(screen.getByText(reason)).toBeTruthy();});
- it('marks the own offer and cancels it',async()=>{
-  mount({market:[offer('one'),offer('mine',{owner:'me',planet_id:'owned'})]},{tab:'market',edit:rich});
-  expect(card(/SUA$/)).toHaveAttribute('aria-pressed','true');expect(screen.queryByRole('button',{name:'Aceitar troca'})).toBeNull();
-  fireEvent.click(button('Cancelar oferta'));expect(sent()).toEqual([['/api/universe/market',{planet_id:'owned',action:'cancel',order_id:'mine'}]]);await unlocked();
+ it('marks the own offers and cancels the chosen one',async()=>{
+  mount({market:[offer('one'),offer('mine',{owner:'me',planet_id:'owned'}),offer('second',{owner:'me',planet_id:'owned',give_amount:70})]},{tab:'market',edit:rich});
+  const own=screen.getAllByRole('button',{name:/SUA$/});expect(own).toHaveLength(2);expect(own[0]).toHaveAttribute('aria-pressed','true');expect(screen.queryByRole('button',{name:'Aceitar troca'})).toBeNull();
+  fireEvent.click(own[1]);expect(own[1].textContent).toContain('por 70 ');
+  fireEvent.click(button('Cancelar oferta'));expect(sent()).toEqual([['/api/universe/market',{planet_id:'owned',action:'cancel',order_id:'second'}]]);await unlocked();
  });
  it('cancels only from the world of the offer and names it',()=>{
   mount({market:[offer('mine',{owner:'me',planet_id:'far'})]},{tab:'market',edit:state=>{rich(state);state.planets=[{id:'far',name:'Longe',x:4,y:5,planet_index:0,population_total:1,home:false}];}});
