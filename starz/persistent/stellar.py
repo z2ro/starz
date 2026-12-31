@@ -3,7 +3,7 @@ from copy import deepcopy
 from math import ceil, isfinite
 from uuid import UUID, uuid5
 
-from sqlalchemy import or_, select
+from sqlalchemy import String, cast, or_, select
 
 from ..db import models as m
 from ..db.store import utc, epoch
@@ -111,6 +111,15 @@ def reserve(session, empire, engine, x, y, idempotency_key):
         require(session.scalar(select(m.StellarUnit.id).join(m.Planet, m.Planet.id == m.StellarUnit.planet_id).where(
                 m.Planet.system_id == system.id, m.StellarUnit.state != 'sealed_relic').limit(1)) is None,
                 'Sistema com núcleo estelar em órbita não pode ser capturado.')
+        # A Stargrave flying here, or a core in tow that may come back to the orbit where it was collected.
+        require(session.scalar(select(m.UniverseOrder.id).where(
+                m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'stargrave_travel',
+                m.UniverseOrder.resolved == False, m.UniverseOrder.payload['target_planet_id'].astext.in_(
+                    select(cast(m.Planet.id, String)).where(m.Planet.system_id == system.id))).limit(1)) is None
+                and session.scalar(select(m.StellarOperation.id).join(m.StellarUnit, m.StellarUnit.id == m.StellarOperation.unit_id).where(
+                m.StellarOperation.system_id == system.id, m.StellarOperation.status.in_(('transit', 'returning')),
+                m.StellarUnit.state == 'core_transit').limit(1)) is None,
+                'Sistema com núcleo estelar a caminho não pode ser capturado.')
     fleets = session.scalars(select(m.Fleet).join(m.Empire).where(
         m.Empire.universe_id == empire.universe_id, m.Fleet.destination_x == x,
         m.Fleet.destination_y == y)).all()

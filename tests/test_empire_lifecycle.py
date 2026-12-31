@@ -784,6 +784,50 @@ class Stars(Universe):
         with self.assertRaisesRegex(DataValidationError, 'em órbita'):
             self.reserve(b, place)
 
+    def test_a_star_is_not_captured_while_a_stargrave_flies_to_its_system(self):
+        store, now, a, b, project, unit = self.commission()
+        self.adopt(store, now, a, b)
+        place = self.state(b)
+        self.intent(a, b, 'war')
+        arrival = self.order(a, 'attack', unit, place['planet_id'])['arrival_at']
+        self.expire(a, now[0] + 9999 * DAY)
+        now[0] = arrival - 1
+        self.extinguish(b)
+        with self.assertRaisesRegex(DataValidationError, 'a caminho'):
+            self.reserve(a, place)
+        now[0] = arrival
+        store.tick()
+        with self.assertRaisesRegex(DataValidationError, 'em órbita'):
+            self.reserve(a, place)
+
+    def test_a_star_is_not_captured_while_a_core_in_tow_may_come_back(self):
+        store, now, a, b, project, unit, home = self.wreck()
+        self.adopt(store, now, a, b)
+        place = self.state(a)
+        now[0] = self.act(store, a, unit, 'claim')['complete_at']
+        store.tick()
+        offer = self.act(store, a, unit, 'offer', recipient_id=str(b))
+        self.act(store, b, unit, 'accept', operation_id=offer['operation_id'])
+        store.run(b, self.enrich)
+        tugs = self.ships(b, 'wayfarer_hull', 'wayfarer_hull')
+        module = store.transaction(b, lambda session, empire, e: stellar.manufacture(session, empire, e, 'propulsion', uuid4().hex))
+        now[0] = module['complete_at']
+        store.tick()
+        store.run(b, lambda e: e.state.stocks.update(ion_fuel=1000000, fusion_fuel=1000000))
+        towed = self.act(store, b, unit, 'withdraw', ship_ids=tugs, module_ids=[module['module_id']])
+        now[0] = towed['fleet']['arrival_at']
+        store.tick()
+        self.assertEqual((self.unit(unit).state, self.unit(unit).planet_id), ('core_transit', None))
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        with self.assertRaisesRegex(DataValidationError, 'a caminho'):
+            self.reserve(b, place)
+        # Delivered to another system, the core does not hold this star any more.
+        now[0] = epoch(self.one(m.StellarOperation, m.StellarOperation.id == UUID(towed['operation_id'])).due_at)
+        store.tick()
+        self.assertEqual(str(self.unit(unit).planet_id), self.home(b))
+        self.assertEqual(self.reserve(b, place)['status'], 'reserved')
+
     def test_the_star_of_a_project_in_the_last_phase_is_given_back(self):
         store, now, a, b, project, request = self.prepare()
         self.adopt(store, now, a, b)
