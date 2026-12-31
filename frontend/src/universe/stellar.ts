@@ -18,4 +18,6 @@ export const stellarStateLabels:Record<string,string>={core_transit:'Núcleo em 
 
 export function custodyAttempts(unit:StellarUnit,operations:CustodyOperation[],empireId:string){const actions:string[]=[];if(unit.state==='sealed_wreck'){if(unit.roles?.custodian)actions.push('offer','rebuild','repatriate','withdraw','decommission');else if(unit.roles?.controller)actions.push('claim','conquer');}const active=operations.filter(o=>o.unit_id===unit.id&&['pending','offered','working','transit','returning'].includes(o.status));if(active.some(o=>o.kind==='offer'&&o.status==='offered'&&o.recipient_id===empireId))actions.push('accept');if(active.some(o=>o.actor_id===empireId))actions.push('cancel');return actions;}
 
+/** What a Stargrave is doing: every action that `command` in starz/persistent/stargrave.py writes in `active_action`. */
+export const unitOperationLabels:Record<string,string>={move:'Movimento',attack:'Ataque orbital',bombard:'Bombardeio'};
 export const operationStatusLabels:Record<string,string>={pending:'Pendente',offered:'Oferta aberta',working:'Em execução',transit:'Em transporte',returning:'Retornando',completed:'Concluída',contested:'Contestada',failed:'Falhou',cancelled:'Cancelada'};

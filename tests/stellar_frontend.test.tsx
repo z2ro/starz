@@ -1,8 +1,9 @@
+import {readFileSync} from 'node:fs';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {StellarView} from '../frontend/src/universe/StellarView';
-import {custodyAttempts,type StellarSnapshot,type StellarUnit} from '../frontend/src/universe/stellar';
+import {custodyAttempts,stellarStateLabels,type StellarSnapshot,type StellarUnit} from '../frontend/src/universe/stellar';
 import {confirmedSubsystems,IntelligenceReport,type IntelligenceReportData} from '../frontend/src/universe/IntelligenceReport';
 import {readMissionDraft,saveMissionDraft} from '../frontend/src/universe/missionDraft';
 import {duration} from '../frontend/src/app/format';
@@ -14,7 +15,7 @@ vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{emp
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:mock.invalidate})}));
 vi.mock('../frontend/src/api/client',()=>({apiRequest:mock.api}));
 vi.mock('../frontend/src/components/ships/ShipPreviewScene',()=>({default:()=> <p>Modelo aprovado</p>}));
-beforeEach(()=>{mock.api.mockReset().mockResolvedValue({});const unit:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:'home',state:'operational',roles:{operational_owner:true,historical_owner:true,custodian:false,controller:true},payload:{hp:100,shield:50,energy:1000,subsystems:{containment:100,shielding:100,control:100,propulsion:100,weapons:100}}};mock.stellar={projects:[],modules:[],units:[unit],contacts:[],profile:'experimental',experimental:true,module_cargo:50,module_cost:{components:100},module_work:600,phase_seconds:600,phases:[]};mock.custody={units:[unit],operations:[]};});
+beforeEach(()=>{mock.api.mockReset().mockResolvedValue({});const unit:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:'home',state:'operational',roles:{operational_owner:true,historical_owner:true,custodian:false,controller:true},payload:{hp:100,shield:50,energy:1000,subsystems:{containment:100,shielding:100,control:100,propulsion:100,weapons:100}}};mock.stellar={projects:[],modules:[],units:[unit],contacts:[],profile:'experimental-stellar-v1',experimental:true,module_cargo:50,module_cost:{components:100},module_work:600,phase_seconds:600,phases:[]};mock.custody={units:[unit],operations:[]};});
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks();});
 function mount(tab='projects',shipCount=0,speed?:number,setFeedback=vi.fn()){const state=planetSnapshot();state.speed=speed;if(shipCount)state.ships=Array.from({length:shipCount},(_,i)=>({id:`ship-${i}`,hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:1,mass:1,ready_at:0}));state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return render(<MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>);}
 it('keeps the UUID idempotency key on retry and surfaces the exact server blocker',async()=>{mock.api.mockRejectedValueOnce(new Error('Estrela já reservada.'));mount();fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));expect(await screen.findByRole('alert')).toHaveTextContent('Estrela já reservada.');fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));await waitFor(()=>expect(mock.api).toHaveBeenCalledTimes(2));const first=JSON.parse(mock.api.mock.calls[0][1].body),second=JSON.parse(mock.api.mock.calls[1][1].body);expect(first.planet_id).toBe('home');expect(first.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);expect(second.idempotency_key).toBe(first.idempotency_key);expect(mock.api.mock.calls[0][0]).toBe('/api/universe/stellar/reserve');});
@@ -126,4 +127,24 @@ it.each([[undefined,'3d'],[600,'8min'],[7,'10h 18min']])('says how long a phase 
 });
 it('writes days, hours and minutes, and no hour of 60 minutes',()=>{
  expect([30,90,3599,3600,5400,86399,86400,93780,259200].map(duration)).toEqual(['30s','2min','1h 0min','1h 0min','1h 30min','1d','1d','1d 2h 3min','3d']);
+});
+
+describe('no raw word of the server on the screen of the units',()=>{
+ const listed=(file:string,pattern:RegExp)=>[...readFileSync(file,'utf8').match(pattern)![1].matchAll(/'(\w+)'/g)].map(match=>match[1]);
+ const operations=listed('starz/persistent/stargrave.py',/require\(action in \(([^)]*)\), 'Operação estelar desconhecida/);
+ const states=listed('starz/db/models.py',/CheckConstraint\("state IN \(([^)]*)\)", name='stellar_unit_state'/);
+ const names:Record<string,string>={move:'Movimento',attack:'Ataque orbital',bombard:'Bombardeio'};
+ it('reads every operation from the server',()=>expect([...operations].sort()).toEqual(Object.keys(names).sort()));
+ it.each(operations)('names the operation %s',operation=>{
+  mock.stellar.units[0].payload={...mock.stellar.units[0].payload!,active_order_id:'order',active_action:operation};mount('units');
+  const line=screen.getByText(/^Operação em andamento/);expect(line.textContent).toBe(`Operação em andamento · ${names[operation]}.`);
+ });
+ it('names the state of every unit that can be a target, and shows no name of a profile',()=>{
+  expect(states).toContain('operational');mock.stellar.contacts=states.map(state=>({id:`contact-${state}`,planet_id:'target',system_id:'system',owner_id:'other',state}));
+  const view=mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));
+  fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'attack'}});fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'target'}});
+  const options=within(screen.getByLabelText('Unidade alvo')).getAllByRole('option').slice(1).map(option=>option.textContent);
+  expect(Object.keys(stellarStateLabels)).toEqual(expect.arrayContaining(states));expect(options).toEqual(states.map(state=>`contact- · ${stellarStateLabels[state]}`));
+  expect(view.container.querySelector('.stellar-profile')?.outerHTML).not.toContain(mock.stellar.profile);
+ });
 });
