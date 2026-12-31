@@ -113,11 +113,9 @@
 .master-ui .research-workspace[data-domain] .research-node{border-top:3px solid var(--domain)}
 .master-ui .research-workspace[data-domain] .research-node[data-state="Disponível"]{border-left-color:var(--domain)}
 .master-ui .research-workspace[data-domain] .research-node[data-state="Bloqueado"]{border-top-color:var(--master-line-dim)}
-.master-ui .naval-catalog button[data-role]{--role:var(--cat-military);border-top:3px solid var(--role)}
-.master-ui .naval-catalog button[data-role=exploration]{--role:var(--cat-orbit)}.master-ui .naval-catalog button[data-role=science]{--role:var(--cat-science)}.master-ui .naval-catalog button[data-role=logistics]{--role:var(--cat-industry)}
 .master-ui .tone-ready{color:var(--master-green)}.master-ui .tone-blocked{color:var(--master-coral)}
-.master-ui :is(.research-node,.naval-catalog button,.galaxy-planet,.ux-choice-list button,.processor-list button,.naval-ship-row):hover:not(:disabled){border-color:var(--master-amber)!important}
-.master-ui .research-workspace[data-domain] .research-node:hover{border-top-color:var(--domain)!important}.master-ui .naval-catalog button[data-role]:hover{border-top-color:var(--role)!important}
+.master-ui :is(.research-node,.galaxy-planet,.ux-choice-list button,.processor-list button):hover:not(:disabled){border-color:var(--master-amber)!important}
+.master-ui .research-workspace[data-domain] .research-node:hover{border-top-color:var(--domain)!important}
 /* Research tree: icon well per technology, readable states, level pips, lit connections. */
 .master-ui .research-workspace .research-node{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:10px;align-content:start;padding:10px 10px 8px;background:#0d1b29;box-shadow:2px 2px 0 #020912}
 .master-ui .research-workspace .research-node-art{grid-row:1/4;position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid #305363;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--domain) 34%,#0b1622),#081019 75%);color:var(--domain)}

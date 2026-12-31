@@ -15,7 +15,6 @@ from starz.data import Catalog, DataValidationError
 from starz.db import models as m
 from starz.db.store import utc
 from starz.persistent import stellar, stellar_custody as custody
-from starz.persistent.combat_rules import STELLAR_RULES
 from starz.universe import generate_system, colonization_viability
 import test_combat3 as combat_fixture
 import test_stargrave_operations as construction
@@ -348,7 +347,8 @@ class CustodyRules(unittest.TestCase):
         self.assertEqual(self.row.state, 'operational')
         self.assertEqual(self.row.payload['energy'], 0)
         self.assertNotIn('defeated_at', self.row.payload)
-        self.assertEqual(self.row.payload['hp'], STELLAR_RULES['structural_hp'])
+        self.assertEqual((self.row.payload['hp'], self.row.payload['shield'], self.row.payload['subsystems']),
+                         (160_000, 40_000, dict.fromkeys(stellar.MODULE_KINDS, 12_000)))
         self.assertTrue(all(self.rows[m.StellarModule, UUID(key)].status == 'consumed' for key in modules))
 
     def test_cancel_rebuild_releases_unconsumed_modules_without_refund(self):
@@ -549,6 +549,9 @@ class CustodyPersistence(unittest.TestCase):
         move = store.transaction(a, lambda session, actor, e: military_command(store, session, actor, e,
             {'action': 'move', 'unit_id': unit_id, 'target_planet_id': home, 'idempotency_key': uuid4().hex}))
         now[0] = move['arrival_at']; store.tick()
+        with Session(self.db) as session, session.begin():
+            row = session.get(m.StellarUnit, UUID(unit_id))
+            row.payload = {**row.payload, 'hp': 5000, 'shield': 2000}  # What earlier battles left.
         def conventional_fleet(e):
             e.state.population_total = 5000
             e.state.districts.update(civil_district=50, solar_field=100, orbital_shipyard=48)

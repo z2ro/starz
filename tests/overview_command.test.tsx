@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OverviewView } from '../frontend/src/views/OverviewView';
@@ -19,7 +19,8 @@ function renderOverview(nextState: State = state) {
   return { setActivePlanetId };
 }
 
-afterEach(cleanup);
+const media = window.matchMedia;
+afterEach(() => { cleanup(); window.matchMedia = media; });
 
 describe('Imperial Command Overview', () => {
   it('aggregates real empire state and keeps local stocks out of the overview', () => {
@@ -30,7 +31,9 @@ describe('Imperial Command Overview', () => {
     expect(screen.getByText('120')).toBeInTheDocument();
     expect(screen.getByText('1 estacionada(s) · 1 em trânsito')).toBeInTheDocument();
     expect(screen.getByText('Engenharia orbital')).toBeInTheDocument();
-    expect(screen.getByText('PLANETA ATUAL').parentElement).toHaveTextContent('Gaia');
+    const current = screen.getByRole('region', { name: 'Planeta atual' });
+    expect(current).toHaveTextContent('Gaia');
+    expect(current).toHaveTextContent('100 / 140');
     expect(screen.queryByText('Recursos essenciais')).not.toBeInTheDocument();
     expect(screen.queryByText('REGISTRO RECENTE')).not.toBeInTheDocument();
   });
@@ -40,9 +43,21 @@ describe('Imperial Command Overview', () => {
     expect(screen.getAllByLabelText('Homeworld — mundo principal do império')).toHaveLength(1);
     const homeworld = screen.getByRole('button', { name: 'Selecionar planeta Gaia' });
     expect(homeworld).toHaveAttribute('aria-pressed', 'true');
-    expect(homeworld.querySelector('.ui-icon')).toHaveStyle({ '--icon': "url('/static/icons/stellar-atlas/icon-planet-active.svg')" });
+    expect(homeworld.querySelector('.planet-thumb')).toBeInTheDocument();
+    expect(homeworld).toHaveTextContent('100habitantesAtual');
+    const colony = screen.getByRole('button', { name: 'Selecionar planeta Aurelia' });
+    expect(colony.querySelector('.planet-thumb')).toBeNull();
+    expect(colony).toHaveTextContent('Abrir');
     fireEvent.click(screen.getByRole('button', { name: 'Selecionar planeta Aurelia' }));
     expect(setActivePlanetId).toHaveBeenCalledWith('colony');
+  });
+
+  it('points to the galaxy while there is a single world', () => {
+    renderOverview();
+    expect(screen.queryByRole('link', { name: 'Galáxia' })).toBeNull();
+    cleanup();
+    renderOverview({ ...state, planets: state.planets!.slice(0, 1) });
+    expect(screen.getByRole('link', { name: 'Galáxia' })).toHaveAttribute('href', '/galaxy');
   });
 
   it('derives strategic actions from live state and routes them to real flows', () => {
@@ -53,5 +68,25 @@ describe('Imperial Command Overview', () => {
     expect(screen.getByText('Movimento em andamento')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Pesquisa inativa/ }));
     expect(screen.getByText('Pesquisa aberta')).toBeInTheDocument();
+  });
+
+  it('opens the current planet from its panel', () => {
+    const { setActivePlanetId } = renderOverview();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir planeta' }));
+    expect(setActivePlanetId).toHaveBeenCalledExactlyOnceWith('home');
+  });
+
+  // jsdom applies no CSS: that the panel is on the screen at 1180 px and below was checked in Chromium.
+  it('gives the panel of the current planet a tab in a narrow window only', () => {
+    renderOverview();
+    expect(screen.queryByRole('tab', { name: 'Planeta' })).toBeNull();
+    cleanup();
+    window.matchMedia = query => ({ ...media(query), matches: query === '(max-width: 1180px)' });
+    renderOverview();
+    fireEvent.click(screen.getByRole('tab', { name: 'Planeta' }));
+    const panel = screen.getByRole('region', { name: 'Planeta atual' });
+    expect(panel.closest('[hidden]')).toBeNull();
+    expect(panel.parentElement).toHaveAttribute('data-area', 'planet');
+    expect(within(panel).getByRole('link', { name: 'Produção' })).toHaveAttribute('href', '/economy');
   });
 });

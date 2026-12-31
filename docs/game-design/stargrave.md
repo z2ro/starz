@@ -30,7 +30,7 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 
 `PROPOSED`: cinco fases — infraestrutura de captura, estabilização, montagem Dyson, integração móvel e comissionamento armado. O GDD sugere captura em sistema conhecido/controlado, sem colônias hostis, exclusão da estrela natal e evacuação ou suporte artificial a colônias próprias. Soberania sobre um planeta não comprova controle sobre sua estrela.
 
-`PROPOSED`: núcleo de contenção, escudos estelares, arma principal, propulsão gravitacional e controle como subsistemas; capacidade energética compartilhada entre defesa, arma e movimento; reserva protegida e desligamento emergencial seguro. Não há HP, consumo ou ordem de dano aprovados para esses módulos.
+`PROPOSED`: núcleo de contenção, escudos estelares, arma principal, propulsão gravitacional e controle como subsistemas; capacidade energética compartilhada entre defesa, arma e movimento; reserva protegida e desligamento emergencial seguro. Casco, escudo, subsistemas, dano e energia foram aprovados depois (4.4).
 
 `PROPOSED`: batalha orbital antes do bombardeio; preparação detectável e interrompível; dano a infraestrutura, defesas e produção sem apagar instantaneamente planeta, colônia ou conta. Recuperação de destroços e ataques ao núcleo após ruptura externa dependem de regras futuras. A preparação de 12–24 h é hipótese de balanceamento.
 
@@ -38,7 +38,7 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 
 ## 4.1. Contramedidas da C3.0-D03
 
-`APPROVED` como design: [C3.0-D03](combat-countermeasures.md) fixa funções de contenção, propulsão, armamentos, escudos e controle como subsistemas degradáveis; seus IDs, HP e modelo de persistência ainda não existem. `containment_warfare` no Tier IV concede uma forma de ataque dirigido, mas não exclusividade de dano: frotas convencionais preparadas continuam aptas a derrotar Stargrave. Interdição não pode paralisar jogadores indefinidamente; escudos e blindagem não são ultrapassados apenas pela conclusão científica. A identidade da estrela cativa e a construção multietapas seguem sem implementação.
+`APPROVED` como design: [C3.0-D03](combat-countermeasures.md) fixa funções de contenção, propulsão, armamentos, escudos e controle como subsistemas degradáveis; sua força está em 4.4. `containment_warfare` no Tier IV concede uma forma de ataque dirigido, mas não exclusividade de dano: frotas convencionais preparadas continuam aptas a derrotar Stargrave. Interdição não pode paralisar jogadores indefinidamente; escudos e blindagem não são ultrapassados apenas pela conclusão científica. A identidade da estrela cativa e a construção multietapas seguem sem implementação.
 
 ## 4.2. Aprovação operacional C3.0-D06-F/G (08/11/2026)
 
@@ -53,6 +53,10 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 `APPROVED` (08/11/2026): [C3.0-D08](combat-stellar-disposition.md) define confinamento passivo seguro após derrota, destroço desmilitarizado sem autodestruição por inatividade, custódia disputável e **três destinos mutuamente exclusivos**: reconstrução com a mesma estrela, repatriação **física** à origem, ou relíquia estelar selada não militar. Vencedor não recebe Stargrave pronta. Captura inicial fica limitada a sistema **descoberto, desabitado, não natal e de estrela única**; sistemas binários/múltiplos são excluídos da primeira versão. Repatriação não restaura recursos, prédios ou colônias, e nenhuma operação duplica identidade estelar.
 
 `APPROVED` somente como metodologia: [matriz D08-F](combat-stellar-disposition.md) de três faixas numéricas; **nenhum multiplicador ou prazo final aprovado**, nenhuma simulação executada. `APPROVED` como design: [C3.0-D09](combat-stellar-custody.md) detalha claims, locks, compensações, logística, estados e T17–T32. `APPROVED` como design: [C3.0-D10](combat-custody-adjudication.md) define presença militar real, claims contestáveis, constraints de unicidade e critérios T33–T48, ainda não executados. `APPROVED` como design: [C3.0-D11](combat-custody-transfer.md) detalha transferência legítima de custódia e âncora física, com T49–T64 aprovados, não executados. O plano [D12](combat-implementation-plan.md) está `PROPOSED`; saves de desenvolvimento antigos não requerem compatibilidade, sem autorizar resets compartilhados. **`OPEN`:** direitos específicos de resgate, disputa, recuperação, reparo, limites, custos e schema; **não implementado**.
+
+## 4.4. Força aprovada (31/12/2026)
+
+`APPROVED` e `IMPLEMENTED`: o responsável escolheu o conjunto B, "fortaleza". Números, medição e contramedidas em [balanceamento 4.9](balance.md); valores executáveis em `STELLAR_RULES` ([combat_rules.py](../../starz/persistent/combat_rules.py)). Uma carga completa paga uma batalha inteira, um bombardeio e uma viagem de até 34 sistemas acima do piso de contenção.
 
 ## 5. Dependências
 

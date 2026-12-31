@@ -30,7 +30,7 @@ Evidência: `.qa/runs/starz3-p2-combat/unit-final.log` (31 testes); `.qa/runs/st
 
 ## Pendências funcionais delimitadas
 
-O escopo orbital P3–P6 foi implementado; o fechamento e seus limites estão registrados adiante. Espaço profundo depende de presença/âncora e combate suportados pelo servidor; não será falsificado como alvo planetário. Extinção de império não existe como estado autoritativo; offline não habilita custódia órfã. Direitos especiais de terceiros neutros e os contratos civis não aprovados permanecem fora das operações habilitadas.
+O escopo orbital P3–P6 foi implementado; o fechamento e seus limites estão registrados adiante. Espaço profundo depende de presença/âncora e combate suportados pelo servidor; não será falsificado como alvo planetário. A extinção de império por inatividade segue [D11-C](../game-design/combat-custody-transfer.md). Direitos especiais de terceiros neutros e os contratos civis não aprovados permanecem fora das operações habilitadas.
 
 ## P3 — captura, módulos e construção
 
@@ -56,7 +56,7 @@ O mesmo resolvedor de seis salvas recebe unidades excepcionais reais. Dano conve
 
 Bombardeio reutiliza absorção/dano estratégico, preserva `civil_district`, exige superioridade orbital e guerra no início/fim e cancela se perder capacidade/condições. Preparação experimental: 24/18/12 h. Uma operação ativa por unidade. Fonte continua ausente após derrota; o modelo visual não a recria.
 
-Coeficientes de ensaio centralizados em `combat_rules.py`: HP estrutural 5000, módulo 1000, escudo 2000; energia máxima 10000, piso 1000, regeneração 1/s, disparo 100 e sustentação de escudo 20 por salva; dano naval 300, armadura 2; velocidade gravitacional 1, custo 100 de energia/distância; bombardeio custa 2000 de energia e aplica orçamento estratégico 1000. São parâmetros EXPERIMENTAIS, não balanceamento final ou escala física medida.
+Coeficientes de ensaio centralizados em `combat_rules.py`: HP estrutural 160.000, módulo 12.000, escudo 40.000; energia máxima 10000, piso 1000, regeneração 1/s, disparo 400 e sustentação de escudo 200 por salva; dano naval 2.500, armadura 2; velocidade gravitacional 1, custo 100 de energia/distância; bombardeio custa 2000 de energia e aplica orçamento estratégico 2.000. A força foi escolhida em 31/12/2026 ([balanceamento 4.9](../game-design/balance.md)).
 
 Evidência: 54 testes CPU direcionados (`.qa/runs/starz3-p4-combat/cpu-final.log`), quatro testes de inteligência/isolamento de observação (`.qa/runs/starz3-p4-intelligence/`), quatro cenários PostgreSQL em `.qa/runs/starz3-p4-db/` e `.qa/runs/starz3-p4-orbital/`. Os cenários SQL constroem a unidade pelas cinco fases e usam ordens reais; não inserem uma Stargrave pronta para fingir a jornada. Espaço profundo continua indisponível: sem combate/claim por proximidade visual ou planeta fictício. A integração de UI e as amostras numéricas estão registradas em P6.
 
@@ -64,7 +64,7 @@ Evidência: 54 testes CPU direcionados (`.qa/runs/starz3-p4-combat/cpu-final.log
 
 Comando reproduzível, sem rede ou banco: `.venv/bin/python scripts/starz3-balance.py --output .qa/runs/starz3-balance/results.json`. O script chama o resolvedor autoritativo; 327 amostras, incluindo 288 repetições idênticas verificadas por igualdade, três intensidades D08, doutrinas, perfis, escoltas, inversão de lado e presença/ausência de escudos. As amostras não substituem testes transacionais B14/B18 nem representam win rate de jogadores.
 
-No cenário intermediário B15, tecnologias convencionais de armas/armadura/escudos nível 2 em ambos os lados, Stargrave inicialmente íntegra e energizada:
+Medição com a força anterior da Stargrave (casco 5.000, escudo 2.000, dano 300); com a atual, 48 Leviathan empatam e deixam 146.749 de casco no perfil convencional e 146.199 no antiescudo. No cenário intermediário B15, tecnologias convencionais de armas/armadura/escudos nível 2 em ambos os lados, Stargrave inicialmente íntegra e energizada:
 
 | Leviathan | Perfil | Resultado em até seis salvas | Casco Stargrave restante | Naves sobreviventes |
 |---:|---|---|---:|---:|
@@ -114,7 +114,7 @@ A acumulação de impérios/ordens entre métodos do mesmo fixture tornava o lot
 - Um império fica extinto após 365 dias sem acesso, e a custódia dele fica órfã ([D11-C](../game-design/combat-custody-transfer.md)). Direitos de terceiros neutros e colonização após repatriação aguardam contratos próprios.
 - Automação logística civil, variações operacionais propostas em R3.0-D02 e reparo genérico de unidades não derrotadas não são apresentados como implementados.
 - Transporte retido sem âncora própria alcançável mantém núcleo e portador reais, sem travar a reconciliação nem permitir reaproveitar a frota. Cancelar pela custódia pode retomar retorno físico após regularizar âncora/reserva. Reabastecimento remoto e troca de portador não foram implementados.
-- Custos, HP, energia, tempos, salvamento e contestação EW são experimentais. Reserva de captura não possui limite/expiração novos inventados; esses parâmetros exigem decisão e simulação.
+- Custos, tempos, salvamento e contestação EW são experimentais. Reserva de captura não possui limite/expiração novos inventados; esses parâmetros exigem decisão e simulação.
 - Captura não recalcula clima, geografia ou economia planetária por analogia. Não há vitória automática, planetocídio ou explosão estelar temporizada.
 - Capturas são fixtures locais explicitamente identificadas; provam renderização/interação, não execução de partidas reais. O fluxo persistente foi verificado em PostgreSQL sintético descartável. O ambiente do responsável não foi migrado ou reiniciado.
 
