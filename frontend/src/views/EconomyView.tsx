@@ -43,6 +43,21 @@ export function economyLayers(districts: District[], resources: Content[]) {
   return Array.from(layers, layer => layer ?? []);
 }
 
+/** What the snapshot proves about an installation, by the rules of `starz.economy.produce`. */
+export function productionStatus(catalog: ShellContext['catalog'], state: ShellContext['state'], district: District): { stopped: boolean; short: string; text?: string } {
+  const active = catalog.districts.filter(item => (state.districts[item.id] ?? 0) > 0), inputs = Object.keys(district.processing), outputs = Object.keys(district.production);
+  const { energy_coverage, workforce_coverage } = state.capacities;
+  if (Math.min(energy_coverage, workforce_coverage) <= 0) { const lack = energy_coverage <= 0 ? 'energia' : 'trabalhadores'; return { stopped: true, short: `Sem ${lack}`, text: `Parado: sem ${lack} neste planeta.` }; }
+  const full = (id: string) => state.storage?.[id] !== undefined && (state.stocks[id] ?? 0) >= state.storage[id];
+  if (inputs.length && outputs.length && outputs.every(id => full(id) && !active.some(item => id in item.processing))) return { stopped: true, short: 'Armazém cheio', text: 'Parado: o armazém do que ele produz está cheio.' };
+  // An empty stock stops a processor only when nothing here yields the input: else it runs on that yield.
+  const empty = inputs.filter(id => (state.stocks[id] ?? 0) <= 0), lost = empty.filter(id => !active.some(item => id in item.production));
+  const names = (ids: string[]) => ids.map(id => label(catalog, id)).join(', ');
+  if (lost.length) return { stopped: true, short: `Sem ${names(lost)}`, text: `Parado: falta ${names(lost)} no estoque, sem produção neste planeta.` };
+  if (empty.length) return { stopped: false, short: `Estoque zerado: ${names(empty)}`, text: `Estoque zerado: ${names(empty)}. Trabalha no máximo no ritmo em que o planeta produz.` };
+  return { stopped: false, short: inputs.length ? 'Processando' : 'Extraindo' };
+}
+
 export function EconomyView() {
   const { catalog: sourceCatalog, state } = useOutletContext<ShellContext>();
   const catalog = { ...sourceCatalog, districts: state.economic_districts };
@@ -59,11 +74,9 @@ export function EconomyView() {
   const energyTone = state.capacities.energy_coverage >= 1 ? 'positive' : 'warning';
   const workforceTone = state.capacities.workforce_coverage >= 1 ? 'positive' : 'warning';
   const layers = economyLayers(economicDistricts, localResources);
-  // An input with less than one unit in stock cannot feed its processor.
-  const missing = (district: District) => Object.keys(district.processing).filter(id => (state.stocks[id] ?? 0) < 1);
   const local = new Set(localResources.map(item => item.id));
   const edges = economicDistricts.flatMap(district => {
-    const key = `district:${district.id}`, tone = missing(district).length ? 'locked' : 'met';
+    const key = `district:${district.id}`, tone = productionStatus(catalog, state, district).stopped ? 'locked' : 'met';
     return [...Object.keys(district.processing).filter(id => local.has(id)).map(id => ({ from: `resource:${id}`, to: key })), ...Object.keys(district.production).filter(id => local.has(id)).map(id => ({ from: key, to: `resource:${id}` }))]
       .map(edge => ({ ...edge, className: `${tone} ${edge.from === selectedKey || edge.to === selectedKey ? 'chain' : ''}` }));
   });
@@ -80,8 +93,8 @@ export function EconomyView() {
       <div ref={map} className="economy-flow-map" style={{ paddingBottom: edges.length * 6 + 40 }}><ResearchConnections container={map} edges={edges} />{layers.map((layer, depth) => <div className="economy-layer" key={depth}><h2>{layerTitles[depth] ?? (depth % 2 ? 'Produtos avançados' : 'Processamento avançado')}</h2>{layer.map(node => { const key = `${node.kind}:${node.item.id}`, pressed = key === selectedKey;
         if (node.kind === 'resource') { const gross = nominalRate(catalog, state, node.item.id), used = consumptionRate(catalog, state, node.item.id), net = gross - used, limit = state.storage?.[node.item.id], full = limit !== undefined && state.stocks[node.item.id] >= limit;
           return <button type="button" key={key} data-tech-id={key} className="economy-node economy-resource" data-full={full || undefined} data-net={net < 0 ? 'negative' : net > 0 ? 'positive' : 'flat'} aria-pressed={pressed} aria-label={`Selecionar recurso ${node.item.name}`} onClick={() => choose(key)}><Icon resourceId={node.item.id} name={resourceIcon(node.item.id) ?? 'economy'} className="ui-icon" /><strong>{node.item.name}</strong><b>{fmt(state.stocks[node.item.id], 1)}</b>{limit !== undefined && <small>de {fmt(limit)}</small>}<em>{rate(gross)}</em>{used > 0 && <em>−{fmt(used, 2)}/min</em>}<span className="economy-net" aria-label={`Saldo de ${node.item.name}`}>{full && net > 0 ? 'armazém cheio' : gross || used ? signed(net) : 'sem fluxo'}</span></button>; }
-        const level = state.districts[node.item.id] ?? 0, short = missing(node.item);
-        return <button type="button" key={key} data-tech-id={key} className="economy-node economy-district" data-category={node.item.category} data-starved={short.length > 0} aria-pressed={pressed} aria-label={`Selecionar infraestrutura ${node.item.name}`} onClick={() => choose(key)}>{buildingArt[node.item.id] ? <img src={buildingArt[node.item.id]} alt="" /> : <Icon name="operations" className="ui-icon" />}<strong>{node.item.name}</strong><small>Nível {level}</small><em>{short.length ? `Sem ${short.map(id => label(catalog, id)).join(', ')}` : Object.keys(node.item.processing).length ? 'Processando' : 'Extraindo'}</em></button>; })}</div>)}</div>
+        const level = state.districts[node.item.id] ?? 0, status = productionStatus(catalog, state, node.item);
+        return <button type="button" key={key} data-tech-id={key} className="economy-node economy-district" data-category={node.item.category} data-starved={status.stopped} aria-pressed={pressed} aria-label={`Selecionar infraestrutura ${node.item.name}`} onClick={() => choose(key)}>{buildingArt[node.item.id] ? <img src={buildingArt[node.item.id]} alt="" /> : <Icon name="operations" className="ui-icon" />}<strong>{node.item.name}</strong><small>Nível {level}</small><em>{status.short}</em></button>; })}</div>)}</div>
     </section>
       <div className="economy-inspection"><EconomyDetail catalog={catalog} state={state} selection={selected} /></div>
     </div>
@@ -105,18 +118,18 @@ function EconomyDetail({ catalog, state, selection }: { catalog: ShellContext['c
     return <Inspector label="Detalhe do recurso" className="economy-detail ux-inspector" header={<div className="px-building-heading"><span className="installation-art"><Icon resourceId={resource.id} name={resourceIcon(resource.id) ?? 'economy'} className="ui-icon" /></span><div><h2>{resource.name}</h2><span className="eyebrow">RECURSO LOCAL</span></div></div>}>
       <ContentPages label="Fluxo do recurso" resetKey={resource.id}>
         <dl className="installation-stats" aria-label="Estoque e fluxo nominal"><div data-tone={full ? 'bad' : undefined}><dt>Estoque</dt><dd>{fmt(stock, 1)}</dd></div>{limit !== undefined && <div><dt>Limite</dt><dd>{fmt(limit)}</dd></div>}<div data-tone={net < 0 ? 'bad' : net > 0 ? 'good' : undefined}><dt>Saldo</dt><dd>{gross || used ? signed(net) : '—'}</dd></div><div><dt>Produção</dt><dd>{gross > 0 ? signed(gross) : '—'}</dd></div><div><dt>Consumo</dt><dd>{used > 0 ? signed(-used) : '—'}</dd></div>{net < 0 && <div data-tone="bad"><dt>Esgota em</dt><dd>~{duration(stock / -net * 60)}</dd></div>}</dl>
-        <p className="fleet-note">Fluxo nominal, antes de energia e trabalhadores.</p>
-        {full && <p className="ux-warning">Armazém cheio: a produção deste recurso parou. <Link to="/development?building=storage_depot">Ampliar armazém →</Link></p>}
         {nextLevel(catalog, state, target)}
+        {full && <p className="ux-warning">Armazém cheio: o estoque não aumenta mais. <Link to="/development?building=storage_depot">Ampliar armazém →</Link></p>}
+        <p className="fleet-note">Conta com energia, trabalhadores e insumos suficientes. Se faltar algum deles, a produção é menor.</p>
         <InspectorSection title="Produtores">{producers.length ? producers.map(district => <DataRow key={district.id} label={district.name} value={rate((district.production[resource.id] ?? 0) * (state.districts[district.id] ?? 0))} />) : <span className="muted">Nenhum produtor ativo.</span>}</InspectorSection>
         <InspectorSection title="Processadores">{consumers.length ? consumers.map(district => <DataRow key={district.id} label={district.name} value={signed(-(district.processing[resource.id] ?? 0) * (state.districts[district.id] ?? 0))} />) : <span className="muted">Nenhum processamento ativo.</span>}</InspectorSection>
       </ContentPages>{order(state, target)}</Inspector>;
   }
   const district = selection.item, level = state.districts[district.id] ?? 0;
-  const short = Object.keys(district.processing).filter(id => (state.stocks[id] ?? 0) < 1);
+  const status = productionStatus(catalog, state, district);
   return <Inspector label="Detalhe da infraestrutura" className="economy-detail ux-inspector" header={<div className="px-building-heading"><span className="installation-art">{buildingArt[district.id] ? <img src={buildingArt[district.id]} alt="" /> : <Icon name="operations" className="ui-icon" />}</span><div><h2>{district.name}</h2><span className="eyebrow">NÍVEL {level}</span></div></div>}>
     <ContentPages label="Fluxo da instalação" resetKey={district.id}>
-      {short.length > 0 && <p className="ux-warning">Parado: falta {short.map(id => label(catalog, id)).join(', ')} no estoque.</p>}
+      {status.text && <p className="ux-warning">{status.text}</p>}
       <dl className="installation-stats" aria-label="Impacto local"><div><dt>Trabalhadores</dt><dd>{fmt(district.workforce * level)}</dd></div><div data-tone={district.energy_generation ? 'good' : undefined}><dt>Energia</dt><dd>{district.energy_generation ? `+${fmt(district.energy_generation * level)}` : `−${fmt(district.energy_consumption * level)}`}</dd></div>{district.industrial_capacity > 0 && <div><dt>Capacidade industrial</dt><dd>{fmt(district.industrial_capacity * level)}</dd></div>}</dl>
       {nextLevel(catalog, state, district)}
       <InspectorSection title="Fluxo">{flowEntries(catalog, district.processing, level).map(entry => <DataRow key={`in-${entry.id}`} label={entry.name} value={signed(-entry.value)} />)}{flowEntries(catalog, district.production, level).map(entry => <DataRow key={`out-${entry.id}`} label={entry.name} value={rate(entry.value)} tone="positive" />)}</InspectorSection>

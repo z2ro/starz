@@ -71,10 +71,45 @@ describe('Industrial Command Network', () => {
     expect(detail.getByRole('link', { name: 'Ampliar em Instalações' })).toHaveAttribute('href', '/development?building=ore_extractor');
   });
 
+  // The rules of starz.economy.produce: an empty stock stops a processor only when nothing on the planet yields that input.
+  const processorOf = (next: State) => { renderEconomy(next); fireEvent.click(screen.getByRole('button', { name: 'Selecionar infraestrutura Processador de materiais' })); return { panel: screen.getByLabelText('Detalhe da infraestrutura'), node: screen.getByRole('button', { name: 'Selecionar infraestrutura Processador de materiais' }) }; };
+
   it('says which input stopped a processor', () => {
-    renderEconomy({ ...state, stocks: { ...state.stocks, volatiles: 0 } });
-    fireEvent.click(screen.getByRole('button', { name: 'Selecionar infraestrutura Processador de materiais' }));
-    expect(screen.getByText('Parado: falta Voláteis no estoque.')).toBeInTheDocument();
+    const { panel, node } = processorOf({ ...state, stocks: { ...state.stocks, volatiles: 0 } });
+    expect(panel).toHaveTextContent('Parado: falta Voláteis no estoque, sem produção neste planeta.');
+    expect(node).toHaveTextContent('Sem Voláteis');
+    expect(node).toHaveAttribute('data-starved', 'true');
+  });
+
+  it('does not call a processor stopped while the planet yields the input with an empty stock', () => {
+    const well = { ...catalog.districts[0], id: 'volatile_well', name: 'Poço de voláteis', production: { volatiles: 1 } };
+    const { panel, node } = processorOf({ ...state, stocks: { ...state.stocks, raw_ore: 0, volatiles: 0 }, districts: { ...state.districts, volatile_well: 1 }, economic_districts: [...catalog.districts, well] });
+    expect(panel).not.toHaveTextContent('Parado');
+    expect(panel).toHaveTextContent('Estoque zerado: Ferrita bruta, Voláteis. Trabalha no máximo no ritmo em que o planeta produz.');
+    expect(node).toHaveAttribute('data-starved', 'false');
+  });
+
+  it('does not call a processor stopped with less than one unit in stock', () => {
+    const { panel, node } = processorOf({ ...state, stocks: { ...state.stocks, volatiles: 0.4 } });
+    expect(panel.querySelector('.ux-warning')).toBeNull();
+    expect(node).toHaveTextContent('Processando');
+  });
+
+  it('says that full storage or no energy stops a processor', () => {
+    const full = { ...state, storage: { refined_alloy: 4, components: 1 } };
+    expect(processorOf(full).panel).toHaveTextContent('Parado: o armazém do que ele produz está cheio.'); cleanup();
+    expect(processorOf({ ...full, storage: { refined_alloy: 4, components: 2 } }).panel).not.toHaveTextContent('Parado'); cleanup();
+    expect(processorOf({ ...state, capacities: { ...state.capacities, energy_coverage: 0 } }).panel).toHaveTextContent('Parado: sem energia neste planeta.');
+  });
+
+  // jsdom measures no pages: that both fit on the first one at 1440x900 and 390x844 was checked in Chromium.
+  it('puts the cost of the next level right after the summary, for a resource and a processor', () => {
+    const quote = { next_level: 3, cost: { refined_alloy: 9 } };
+    const { panel } = processorOf({ ...state, building_quotes: { ore_extractor: quote, processor: quote } } as unknown as State);
+    const order = (root: HTMLElement) => [...root.querySelectorAll('.page-item')].map(item => item.querySelector('.installation-stats') ? 'summary' : item.querySelector('.ux-costs') ? 'cost' : 'other');
+    expect(order(panel).slice(0, 2)).toEqual(['summary', 'cost']);
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar recurso Ferrita bruta' }));
+    expect(order(screen.getByLabelText('Detalhe do recurso')).slice(0, 2)).toEqual(['summary', 'cost']);
   });
 
   it('opens the detail area when a node of the chain is chosen', () => {
