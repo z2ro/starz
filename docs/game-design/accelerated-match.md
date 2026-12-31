@@ -77,4 +77,4 @@ Não encurtam com `STARZ_SPEED`: proteção (7 dias reais), extinção, custódi
 
 ## Limites
 
-O programa não é um bom jogador: suas colônias não têm laboratórios, e ele só amplia voláteis quando faltam. As duas execuções rodaram juntas por 16 min, com outros trabalhos na mesma máquina. Os marcos variam entre execuções na mesma velocidade: em outra execução das duas velocidades, com a máquina mais carregada, o tier III de frotas a 1500× veio no dia 9,80, contra 7,05 aqui. As conclusões foram as mesmas.
+O programa não é um bom jogador: suas colônias não têm laboratórios, e ele só amplia voláteis quando faltam. As duas execuções rodaram juntas por 16 min, com outros trabalhos na mesma máquina. Os marcos variam entre execuções na mesma velocidade: o tier III de frotas a 1500× veio no dia 7,62 na partida e no 7,05 na comparação das velocidades.

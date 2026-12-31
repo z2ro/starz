@@ -1,6 +1,6 @@
 # Partida com guerra, até a luta da Stargrave
 
-Quatro contas jogadas por um programa, só pela API pública, em 31/12/2026, no código de `51c1d12`. O servidor é o de `02edcc8`: nenhuma regra ou número mudou. É a partida seguinte à de [accelerated-match.md](accelerated-match.md), já com as seis regras novas.
+Quatro contas jogadas por um programa, só pela API pública, em 31/12/2026, no código de `51c1d12`. O servidor é o de `02edcc8`: nenhuma regra ou número mudou. Continua o registro de [accelerated-match.md](accelerated-match.md), já com as seis regras novas.
 
 ```bash
 scripts/playtest/run.sh   # a 1500×, de um banco vazio até a paz depois da luta (39 min); sai com 0 só se a Stargrave atacou e foi atacada
@@ -16,7 +16,7 @@ A guerra foi jogada até o fim. A Stargrave atacou dois planetas e perdeu os 40.
 
 | Marco (dia) | direta | antes | frotas | antes | casual | antes | guarda |
 |---|---|---|---|---|---|---|---|
-| Primeira nave | 3,97 | 4,21 | 0,11 | 0,05 | 1,07 | 1,06 | — |
+| Primeira nave | 3,97 | 4,21 | 0,11 | 0,05 | 1,07 | 1,06 | 6,51 |
 | Tier II | 0,71 | 0,96 | 4,80 | 5,55 | 3,03 | 2,34 | 5,51 |
 | Tier III | 4,54 | 4,67 | 5,66 | 7,62 | 5,05 | 5,44 | 6,21 |
 | Colônia 1 fundada | — | — | 5,11 | 7,20 | — | — | — |
@@ -56,7 +56,7 @@ A guerra foi jogada até o fim. A Stargrave atacou dois planetas e perdeu os 40.
 
 ## A Stargrave contra 40 Dominion
 
-guarda usou 46 Vanguard, 15 Aegis e 14 Leviathan, com Armas, Blindagem e Escudos 5 e Guerra de contenção. A Stargrave já estava sem escudo. O simulador, com essas forças, repete a partida: 7 batalhas e perda de 8.610, com casco até 240 pontos diferente (na partida, 1 nave foi reposta). Os três ataques da Stargrave dão no simulador as mesmas perdas e o mesmo casco.
+guarda usou 46 Vanguard, 15 Aegis e 14 Leviathan, com Armas, Blindagem e Escudos 5, Doutrina naval 3 e Guerra de contenção. A Stargrave já estava sem escudo. O simulador, com essas forças, repete a partida: 7 batalhas e perda de 8.610, com casco até 240 pontos diferente (na partida, 1 nave foi reposta). Os três ataques da Stargrave dão no simulador as mesmas perdas e o mesmo casco.
 
 | A mesma frota contra uma Stargrave inteira (simulador) | Batalhas até destruir | Perda da frota |
 |---|---|---|
@@ -69,9 +69,9 @@ guarda usou 46 Vanguard, 15 Aegis e 14 Leviathan, com Armas, Blindagem e Escudos
 |---|---|---|
 | Só Dominion, sem tecnologia | 43 | 37 |
 | Só Dominion, Escudos 5 | 30 | 28 |
-| Só Dominion, Armas, Blindagem e Escudos 5 | 23 | 17 |
+| Só Dominion, Armas, Blindagem e Escudos 5, Doutrina naval 3 | 23 | 17 |
 | O mesmo, com mira | 10 | 6 |
-| Vanguard, Aegis e 4% de Leviathan, as três em 5, com mira | 6 | 2,6 |
+| 56% Vanguard, 40% Aegis e 4% Leviathan, com as mesmas tecnologias e mira | 6 | 2,6 |
 
 Os 40 Dominion valem para uma frota só de Dominion, sem tecnologia e sem mira. A Stargrave dá um tiro por rodada, na nave de menor casco: destrói no máximo 6 naves por batalha, e naves baratas a esgotam. Com as armas destruídas, ela não causa mais perdas.
 
@@ -87,13 +87,13 @@ Os 40 Dominion valem para uma frota só de Dominion, sem tecnologia e sem mira. 
 
 - **Expedição paga o combustível.** Uma Odyssey com uma Wayfarer gastou 56 de fusão e trouxe 2.311 de minério e 1.155 de voláteis. A refinaria nível 1 faz 56 de fusão em 140 min, com 420 de voláteis.
 - **Colônia:** 3.496 de Liga + Componentes foram em 2 viagens e 96 de iônico (antes, 14 e 640). Numa partida anterior com o mesmo plano bastou 1 viagem. Fundada no dia 5,11, com mina no 5,95 e processador no 6,77.
-- **Travamento:** não ocorreu nesta partida. Na anterior, direta ficou sem voláteis e sem trabalhadores livres 2 vezes e saiu abrindo um poço. Numa cópia do banco, casual foi levada a esse estado e saiu do mesmo jeito.
+- **Travamento:** não ocorreu nesta partida. Numa partida anterior, sem registro aqui, direta ficou sem voláteis e sem trabalhadores livres 2 vezes e saiu abrindo um poço. Numa cópia do banco, casual foi levada a esse estado e saiu do mesmo jeito.
 
 ## Defeitos e limites
 
 - Declarar guerra, propor paz e aceitá-la não gera aviso para o outro lado.
 - O bombardeio cancelado porque as armas caíram não gera relatório para nenhum lado. A preparação não segue `STARZ_SPEED` nem pode ser cancelada, e prende a unidade mesmo depois da paz.
 - O saque enche o porão em ordem alfabética dos recursos: Componentes primeiro; Voláteis por último.
-- 10 mísseis num planeta sem estruturas não fazem dano e custam 22.750 (visto na partida anterior).
+- 10 mísseis num planeta sem estruturas não fazem dano e custam 22.750 (visto numa partida anterior, sem registro aqui).
 - **Integridade:** nenhum erro 500 em 6.345 requisições, nenhum aviso repetido e nenhum estoque fora do esperado, com tolerância de 1 unidade + 0,2%.
 - A partida não mostra o ataque de várias contas à Stargrave, nem escoltas com ela. O programa não é um bom jogador, e guarda se preparou para esta luta. Outros trabalhos rodavam na mesma máquina.
