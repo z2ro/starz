@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from starz.db import models as m
@@ -67,7 +68,8 @@ class StoredUnits(unittest.TestCase):
 
     def rows(self, *models):
         with self.db.connect() as connection:
-            return {model: sorted(map(repr, connection.execute(model.__table__.select()))) for model in models}
+            # The columns that the database has: an older revision has fewer than the model.
+            return {model: sorted(map(repr, connection.execute(text(f'SELECT * FROM {model.__tablename__}')))) for model in models}
 
     def store_old_units(self, template):
         """One more unit for each case, with its own star, in the universe of ``template``."""
