@@ -14,7 +14,7 @@ import type { Catalog } from '../frontend/src/types/game';
 vi.mock('../frontend/src/components/ships/ShipPreview', () => ({ ShipPreview: ({ hull, action }: { hull?: { name: string }; action?: React.ReactNode }) => <><div data-testid="preview">{hull?.name}</div>{action}</> }));
 const desktop = [window.innerWidth, window.innerHeight], media = window.matchMedia;
 function phone(width: number, height: number) { Object.assign(window, { innerWidth: width, innerHeight: height }); window.matchMedia = query => ({ ...media(query), matches: /max-width: 700px/.test(query) }); }
-afterEach(() => { cleanup(); execute.mockClear(); Object.assign(window, { innerWidth: desktop[0], innerHeight: desktop[1] }); window.matchMedia = media; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); execute.mockClear(); Object.assign(window, { innerWidth: desktop[0], innerHeight: desktop[1] }); window.matchMedia = media; });
 const catalog = captured as Catalog;
 function ready() { const state = homeworld(); state.districts.orbital_shipyard = 1; state.capacities.shipyard_slots = 1; state.capacities.shipyard_slots_available = 1; state.research.completed = ['orbital_engineering', 'nuclear_propulsion', 'military_tier_2', 'military_tier_3', 'military_tier_4', 'military_tier_5']; state.unlocked_content = ['nuclear_drive', 'fusion_fuel']; state.stocks = { refined_alloy: 50000, components: 50000, ion_fuel: 10000, fusion_fuel: 10000 }; state.population.available = 1000; return state; }
 const execute = vi.fn(async () => ({}));
@@ -117,4 +117,27 @@ it('reaches the ten models by pages on a short phone, with the panel about a mod
     expect(within(screen.getByRole('region', { name: 'Montagem da nave' })).getByRole('heading', { level: 2 })).toHaveTextContent(cards.getByRole('button', { pressed: true }).querySelector('strong')!.textContent!);
   }
   expect(seen.size).toBe(10); expect(next()).toBeDisabled();
+});
+// The refusals are those of recall in starz/persistent/service.py and stellar_transport.py.
+function fleetView(fleet: object, custody: unknown[] = []) {
+  const state = ready(), source = systemWithFleet(); state.ships = source.ships as typeof state.ships;
+  state.fleets = [{ ...source.fleets![0], status: 'TRANSIT', mission: 'MOVE', fuel_cost: 4, fuel_reserve: 4, ...fleet }] as typeof state.fleets;
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ units: [], operations: custody.map(item => ({ fleet_id: state.fleets[0].id, ...item as object })) }))));
+  view(<FleetsView />, state); return within(screen.getByRole('region', { name: 'Detalhe da frota' }));
+}
+it.each([
+  ['CORE_RETURN', {}, 'Já está voltando.'], ['RETURN', {}, 'Já está voltando.'], ['COLONIZE', {}, 'Colonizando: não pode voltar.'], ['MOVE', { fuel_reserve: 3 }, 'Falta combustível para voltar.'],
+])('does not offer to recall a fleet in %s that the server refuses', (operation, fleet, reason) => {
+  const panel = fleetView({ operation, ...fleet }); expect(panel.getByRole('button', { name: 'Recolher frota' })).toBeDisabled(); expect(panel.getByText(reason)).toBeInTheDocument();
+});
+it.each(['MOVE', 'SURVEY', 'ATTACK', 'CORE_PICKUP', 'CORE_TRANSPORT'])('offers to recall a fleet in %s', operation => {
+  expect(fleetView({ operation }).getByRole('button', { name: 'Recolher frota' })).toBeEnabled();
+});
+it('offers neither the return nor a new mission to a fleet held with a core', async () => {
+  const panel = fleetView({ status: 'ARRIVED', operation: 'MOVE' }, [{ status: 'returning', held_reason: 'no_reachable_owned_anchor' }]);
+  expect(await panel.findByText('Retida no transporte do núcleo.')).toBeInTheDocument(); expect(panel.getByRole('button', { name: 'Retornar à origem' })).toBeDisabled(); expect(panel.queryByRole('link', { name: 'Nova missão com esta frota' })).toBeNull();
+});
+it('offers the return of a fleet that arrived and is not held', async () => {
+  const panel = fleetView({ status: 'ARRIVED', operation: 'COLONIZE' }, [{ status: 'completed' }]);
+  await waitFor(() => expect(fetch).toHaveBeenCalled()); expect(panel.getByRole('button', { name: 'Retornar à origem' })).toBeEnabled(); expect(panel.getByRole('link', { name: 'Nova missão com esta frota' })).toBeInTheDocument();
 });

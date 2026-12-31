@@ -7,7 +7,8 @@ import { Icon } from '../components/ui/Icon';
 import { OperationsView } from '../universe/OperationsView';
 import { Link, useSearchParams } from 'react-router-dom';
 import { missionNames } from '../universe/experience';
-import { useState } from 'react';
+import { useCustody } from '../universe/stellar';
+import { useState, type ReactNode } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { duration, fmt, label } from '../app/format';
 import { ShipPreview } from '../components/ships/ShipPreview';
@@ -25,6 +26,18 @@ export function FleetWorkspace(){
 const modeNames: Record<string, string> = { NORMAL: 'Normal', ECONOMY: 'Econômico', FORCED: 'Forçado' };
 const missions: Record<string, string> = { ...missionNames, CORE_PICKUP: 'Coleta do núcleo', CORE_TRANSPORT: 'Transporte do núcleo', CORE_RETURN: 'Retorno do núcleo' };
 const missionOf = (fleet: Fleet) => missions[fleet.operation ?? fleet.mission] ?? 'Missão';
+/** Why the server refuses to call back this fleet in transit; undefined when no reason is known here. */
+function recallRefusal(fleet: Fleet) {
+  const operation = fleet.operation ?? fleet.mission;
+  if (operation === 'RETURN' || operation === 'CORE_RETURN') return 'Já está voltando.';
+  if (operation === 'COLONIZE') return 'Colonizando: não pode voltar.';
+  return fleet.fuel_reserve !== undefined && fleet.fuel_reserve < fleet.fuel_cost ? 'Falta combustível para voltar.' : undefined;
+}
+/** Only a fleet that arrived can be held with a core, so only then the custody is asked. */
+function ArrivedOrders({ fleet, planetId, children }: { fleet: Fleet; planetId?: string; children: (refusal?: string) => ReactNode }) {
+  const held = useCustody(planetId).data?.operations.some(item => item.status === 'returning' && item.held_reason && item.fleet_id === fleet.id);
+  return children(held ? 'Retida no transporte do núcleo.' : undefined);
+}
 const shipCount = (n: number) => `${n} nave${n === 1 ? '' : 's'}`;
 /** Fleet cards that leave room for the panel: fewer on a phone, down to one on a short phone. */
 const cardsPerPage = () => window.innerWidth > 700 ? 8 : window.innerHeight > 820 ? 4 : window.innerHeight > 760 ? 2 : 1;
@@ -44,13 +57,13 @@ export function FleetsView() {
   const hullOf = (id?: string) => catalog.ships.find(hull => hull.id === ships.find(ship => ship.id === id)?.hull_id);
   const inTransit = fleet?.status === 'TRANSIT';
   const progressOf = (item: Fleet) => 100 * (now - item.departure_at) / Math.max(1, item.arrival_at - item.departure_at);
-  const committed = fleet && ['RETURN', 'COLONIZE'].includes(fleet.operation ?? fleet.mission) ? (fleet.operation ?? fleet.mission) === 'RETURN' ? 'Já está voltando.' : 'Colonizando: não pode voltar.' : '';
   const row = (id: string) => {
     const ship = ships.find(item => item.id === id), hull = hullOf(id);
     if (!ship) return <p key={id} title={id}>Nave sem dados neste momento · ID {id.slice(0, 8)}</p>;
     const total = hull?.hull_points ?? 0, health = Math.ceil(state.ship_health?.[id] ?? total);
     return <button type="button" className="ship-card naval-ship-row" title={id} key={id} aria-current={selected?.id === id || undefined} onClick={() => select(id)}><ShipThumb hull={hull}/><strong>{label(catalog, ship.hull_id)}</strong><small data-damaged={health < total || undefined}>{ship.ready_at > now ? `Em montagem · ${duration(ship.ready_at - now)}` : `Casco ${fmt(health)} / ${fmt(total)}`}</small><small>ID {id.slice(0, 8)}{!fleet && ship.system_x != null && ship.system_y != null && ` · em ${ship.system_x}:${ship.system_y}`}</small></button>;
   };
+  const orders = (fleet: Fleet, refusal?: string) => <div className="fleet-actions">{fleet.status==='ARRIVED'&&!refusal&&<Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}`}>Nova missão com esta frota</Link>}{refusal && <p>{refusal}</p>}<button type="button" disabled={recalling || !!refusal} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>;
   const cards = [
     ...state.fleets.map(item => ({ key: item.id, hull: hullOf(item.ship_ids[0]), title: missionOf(item), count: item.ship_ids.length, state: item.status === 'TRANSIT' ? 'transit' : 'arrived', text: item.status === 'TRANSIT' ? `Chega em ${duration(item.eta)}` : `Em ${item.x}:${item.y}`, progress: item.status === 'TRANSIT' ? progressOf(item) : undefined })),
     ...(free.length ? [{ key: 'free', hull: hullOf(free[0].id), title: 'Naves disponíveis', count: ready.length, state: ready.length ? 'ready' : 'waiting', text: ready.length < free.length ? `Mais ${free.length - ready.length} em montagem` : 'Prontas para missão', progress: undefined }] : []),
@@ -77,7 +90,7 @@ export function FleetsView() {
           {repair}
         </ContentPages>
         <div className="fleet-route" role="group" aria-label="Frota desta ordem"><p><Icon name="fleets"/><b>{missionOf(fleet)}</b><strong>{fleet.x}:{fleet.y}</strong>{inTransit && <><span aria-label="para">→</span><strong>{fleet.destination_x}:{fleet.destination_y}</strong></>}</p>{inTransit && <Progress value={progressOf(fleet)} text="Progresso da viagem"/>}</div>
-        <div className="fleet-actions">{fleet.status==='ARRIVED'&&<Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}`}>Nova missão com esta frota</Link>}{committed && <p>{committed}</p>}<button type="button" disabled={recalling || !!committed} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>
+        {inTransit ? orders(fleet, recallRefusal(fleet)) : <ArrivedOrders fleet={fleet} planetId={activePlanetId}>{refusal => orders(fleet, refusal)}</ArrivedOrders>}
       </> : free.length ? <>
         <div className="px-building-heading"><span className="installation-art"><ShipThumb hull={hullOf(selected?.id)}/></span><div><h2>Naves disponíveis</h2><span className="eyebrow">{ready.length} {ready.length === 1 ? 'PRONTA' : 'PRONTAS'}{ready.length < free.length && ` · ${free.length - ready.length} EM MONTAGEM`}</span></div></div>
         <ContentPages label="Naves disponíveis">{free.map(ship => row(ship.id))}{repair}</ContentPages>
