@@ -84,13 +84,15 @@
   shipyard_slots: 1
 - id: volatile_well
   name: Poço de voláteis
-  description: Extração renovável de insumos e combustível.
+  description: Extração renovável de insumos e combustível. A obra não exige trabalhadores
+    livres; a operação os usa.
   category: Mining
   cost:
     refined_alloy: 630
     components: 140
   duration: 875
   workforce: 4
+  builds_without_free_workers: true
   energy_consumption: 2
   production:
     volatiles: 10

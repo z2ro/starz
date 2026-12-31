@@ -56,7 +56,7 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 
 ## 4.4. Força aprovada (31/12/2026)
 
-`APPROVED` e `IMPLEMENTED`: o responsável escolheu o conjunto B, "fortaleza". Números, medição e contramedidas em [balanceamento 4.9](balance.md); valores executáveis em `STELLAR_RULES` ([combat_rules.py](../../starz/persistent/combat_rules.py)). Uma carga completa paga uma batalha inteira, um bombardeio e uma viagem de até 34 sistemas acima do piso de contenção.
+`APPROVED` e `IMPLEMENTED`: o responsável escolheu o conjunto B, "fortaleza". Números, medição e contramedidas em [balanceamento 4.9](balance.md); valores executáveis em `STELLAR_RULES` ([combat_rules.py](../../starz/persistent/combat_rules.py)). A energia volta a 1 por segundo a 1× e segue `STARZ_SPEED`. Uma carga completa paga uma batalha inteira, um bombardeio e uma viagem de até 34 sistemas acima do piso de contenção.
 
 ## 5. Dependências
 

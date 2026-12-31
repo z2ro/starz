@@ -1,9 +1,10 @@
 """Universe speed.
 
 1 is the designed pace. A test universe may run faster (``STARZ_SPEED``): production,
-research, construction, shipbuilding, defence work, travel and Stargrave assembly all
-scale together. Orders already placed keep the due time they were given.
-Day-scale reaction windows (stellar custody, bombardment preparation) are not scaled.
+research, construction, shipbuilding, defence work, travel, Stargrave assembly, the energy of
+a Stargrave and the beginner protection all scale together. Orders already placed keep the due
+time they were given. Day-scale reaction windows (stellar custody, bombardment preparation) and
+the extinction by inactivity are not scaled.
 """
 from math import ceil, isfinite
 

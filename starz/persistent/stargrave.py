@@ -10,10 +10,15 @@ from ..progression import level
 from ..data import DataValidationError
 from ..simulation import Engine
 from ..travel import travel_distance, travel_seconds
-from .. import wording
+from .. import pace, wording
 from .lifecycle import may_harm
 from .combat_rules import combat_config, experiment_rules, STELLAR_RULES, SUBSYSTEMS, BOMBARD_PREPARATION
 from .stellar import identifier, require, _request, _order
+
+
+def energy_rate():
+    """Energy that a Stargrave gains in one real second at the current speed."""
+    return STELLAR_RULES['energy_regen'] * pace.SPEED
 
 
 def settle_energy(row, now):
@@ -29,7 +34,7 @@ def settle_energy(row, now):
             'Reserva energética estelar inválida.')
     if row.state in ('operational', 'damaged', 'transit') and p['hp'] > 0 and all(
             p['subsystems'].get(k, 0) > 0 for k in ('containment', 'control')):
-        value = min(STELLAR_RULES['energy_capacity'], value + (now-previous)*STELLAR_RULES['energy_regen'])
+        value = min(STELLAR_RULES['energy_capacity'], value + (now-previous)*energy_rate())
     p.update(energy=value, energy_at=now)
     row.payload = p
     return value
@@ -43,14 +48,14 @@ def unit_view(row, now):
 
 
 def energy_shortage(energy, cost):
-    """What a Stargrave lacks to begin an operation. The rate is in real seconds, at any STARZ_SPEED."""
+    """What a Stargrave lacks to begin an operation. The rate and the time are in real seconds."""
     need, capacity = cost + STELLAR_RULES['containment_floor'], STELLAR_RULES['energy_capacity']
     text = (f'Energia insuficiente: a Stargrave tem {floor(energy)} e precisa de {need} '
             f'({cost} para a operação e {STELLAR_RULES["containment_floor"]} de piso de contenção). ')
     if need > capacity:
         return text + f'Ela guarda no máximo {capacity}: escolha um destino mais perto.'
-    wait = wording.duration((need-energy)/STELLAR_RULES['energy_regen'])
-    return text + f'No ritmo atual, de {STELLAR_RULES["energy_regen"]} por segundo, faltam {wait}.'
+    rate = f'{energy_rate():g}'.replace('.', ',')
+    return text + f'No ritmo atual, de {rate} por segundo, faltam {wording.duration((need-energy)/energy_rate())}.'
 
 
 def capable(snapshot, capability):

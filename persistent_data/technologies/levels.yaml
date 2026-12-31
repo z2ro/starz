@@ -280,7 +280,7 @@
 - id: shields
   name: Escudos energéticos
   description: 'Contribui ao multiplicador estratégico de naves e fortalece baterias
-    defensivas. Bônus por nível: 0.07.'
+    defensivas. Bônus por nível: 0.25.'
   category: military
   cost:
     refined_alloy: 875
@@ -293,7 +293,7 @@
   infrastructure:
     research_lab: 2
   effects:
-    shields: 0.07
+    shields: 0.25
   level_cost_growth: 1.7
   level_work_growth: 1.55
   unlocks:
@@ -691,8 +691,8 @@
   future_unlocks: []
 - id: expedition_science
   name: Ciência de expedições
-  description: 'Aumenta coleta por expedição, limitada à carga disponível das naves
-    científicas. Bônus por nível: 0.1.'
+  description: 'Aumenta coleta por expedição, limitada à carga de todas as naves da
+    frota. Bônus por nível: 0.1.'
   category: expansion
   cost:
     refined_alloy: 1225

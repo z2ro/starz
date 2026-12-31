@@ -44,7 +44,7 @@
   - orbital_shipyard
   - orbital_engineering
   combat_power: 1
-  cargo_capacity: 180
+  cargo_capacity: 6300
   science_bonus: 0
   carrier_capacity: 0
   hull_points: 150

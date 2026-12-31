@@ -55,7 +55,7 @@ Construções defensivas compartilham slots com instalações; o servidor paga u
 
 A antiga instalação `orbital_battery` migra uma vez para `point_defense`, com identidade determinística; o alias preserva o fluxo legado, sem somar uma segunda defesa abstrata.
 
-Defesas pertencem ao planeta, não à frota nem a todos os planetas do sistema. Sua cobertura operacional limita dano e interceptação. `missile_interceptor` intercepta até duas munições estratégicas por estrutura, ajustado por cobertura e estoque; não intercepta genericamente armas de naves. Escudo planetário absorve antes do dano às unidades; carga consumida e perdas persistem.
+Defesas pertencem ao planeta, não à frota nem a todos os planetas do sistema. Sua cobertura operacional limita dano e interceptação. `missile_interceptor` intercepta até seis munições estratégicas por estrutura, ajustado por cobertura e estoque; não intercepta genericamente armas de naves. Escudo planetário absorve antes do dano às unidades; carga consumida e perdas persistem.
 
 ## 7. Considerações de balanceamento
 

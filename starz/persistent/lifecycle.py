@@ -1,6 +1,7 @@
 """Beginner protection and extinction by inactivity.
 
-Both counts are real days on the server clock. The numbers live in ``game_data/lifecycle``.
+The protection follows the speed of the universe; the extinction counts real days. The numbers live in
+``game_data/lifecycle``.
 """
 from copy import deepcopy
 from datetime import timedelta
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ..db import models as m
 from ..db.store import utc
-from .. import wording
+from .. import pace, wording
 
 # An access is written at most once per step, rounded up: extinction may come this much late, never early.
 ACCESS_STEP = timedelta(hours=1)
@@ -28,10 +29,10 @@ def inactivity(catalog):
 
 
 def protected_until(catalog, empire):
-    """End of the protection, or None when the empire gave it up."""
+    """End of the protection at the current speed, or None when a war has ended it for good."""
     if empire.protection_ended_at is not None:
         return None
-    return empire.created_at + timedelta(days=rules(catalog).protection_days)
+    return empire.created_at + timedelta(seconds=pace.seconds(rules(catalog).protection_days * 86400))
 
 
 def protected(catalog, empire, now):
