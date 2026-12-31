@@ -31,7 +31,7 @@ trabalhadores e tripulações. O console Universo apresenta custos reais por ní
 Economia mostra fluxos nominais já modificados pela tecnologia. Energia/workforce
 continuam reduzindo produção e throughput de pesquisa quando insuficientes.
 
-Acolhimento populacional custa 2 voláteis + 0,2 componentes por pessoa (o custo de
+Acolhimento populacional custa 40 voláteis + 4 componentes por pessoa (o custo de
 voláteis é reduzido por Apoio populacional). Respeita a capacidade habitacional.
 Não existe crescimento gratuito fora da engine. Construa Horizon para levantamentos,
 Wayfarer para frete e Odyssey para expedições científicas com carga. As dez classes

@@ -193,6 +193,11 @@ class ApiTests(unittest.TestCase):
                 self.assertTrue(all(value >= 0 for value in (await state())['stocks'].values()))
                 self.assertEqual((await player.post('/api/universe/mission', json={**order, 'x': 200})).status_code, 422)
                 self.assertEqual((await player.post('/api/universe/mission', json={**order, 'mission': 'SCAN'})).status_code, 422)
+
+                before = await state()
+                self.assertEqual(await post('/api/universe/recruit', {'amount': 10}), {'population': before['population']['total'] + 10})
+                after = (await state())['stocks']
+                self.assertEqual([round(before['stocks'][r] - after[r], 6) for r in ('volatiles', 'components')], [400, 40])
         asyncio.run(play())
 
 

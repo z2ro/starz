@@ -15,6 +15,7 @@ from ..db import models as m
 from ..db.store import utc, epoch
 from ..data import DataValidationError
 from ..progression import effect
+from ..economy import recruit_cost
 from .security import COOKIE, SESSION_SECONDS, current_empire, password_hash, verify_password, token_hash
 
 router=APIRouter()
@@ -186,7 +187,7 @@ def recruit(body:Recruit,request:Request):
     def command(session,empire,e):
         cap=(100+sum(e.catalog.get('districts',k).population_capacity*v for k,v in e.state.districts.items()))*(1+effect(e.catalog,e.state,'population'))
         if e.state.population_total+body.amount>cap:raise DataValidationError('Capacidade habitacional insuficiente.')
-        e._pay({'volatiles':body.amount*2/(1+effect(e.catalog,e.state,'recruitment')),'components':body.amount*.2})
+        e._pay(recruit_cost(body.amount,effect(e.catalog,e.state,'recruitment')))
         e.state.population_total+=body.amount
         return {'population':e.state.population_total}
     return perform(request,command,body.planet_id)
