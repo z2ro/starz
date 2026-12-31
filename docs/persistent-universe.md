@@ -72,7 +72,8 @@ combustível e carga. As reservas de retorno são físicas e persistidas.
 - **SURVEY:** exploradora/científica revela geografia real e retorna.
 - **COLONIZE:** exploradora/logística parte de mundo próprio selecionado; exige
   levantamento, viabilidade física, capacidade colonial, pessoas e pacote de recursos.
-  A reivindicação e a chegada são serializadas entre jogadores.
+  A reivindicação e a chegada são serializadas entre jogadores. As naves ficam no planeta fundado: dele partem
+  as próximas ordens, com o combustível dele, e a frota pode voltar à origem com a própria reserva.
 - **TRANSPORT:** carrega recursos locais e entrega em planeta colonizado, inclusive
   de outro jogador. Capacidade vem dos hulls e de Logística. Retorno automático.
 - **ESPIONAGE:** requer Inteligência 1, exploradora/científica e planeta de outro

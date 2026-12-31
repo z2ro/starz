@@ -10,7 +10,10 @@ def local_defenders(engine,planet_id):
         if ship['ready_at']>s.last_updated:continue
         fleet=next((f for f in s.fleets if ship['id'] in f['ship_ids']),None)
         if fleet and fleet['status']!='ARRIVED':continue
-        if fleet and fleet['id'] in locations:
+        if fleet and fleet.get('mission')=='COLONIZE':
+            # What is left of a colonizing fleet stands on the planet that it founded.
+            present=any(p['id']==planet_id and (p['x'],p['y'],p['planet_index'])==(fleet['x'],fleet['y'],fleet['target_planet_index']) for p in s.planets)
+        elif fleet and fleet['id'] in locations:
             present=locations[fleet['id']]==planet_id
         else:
             # Legacy fleets at their known origin inherit that planet, never every world in a system.
