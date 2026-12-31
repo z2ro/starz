@@ -1,4 +1,4 @@
-import {useContext,useRef,useState,type FormEvent} from 'react';
+import {useContext,useEffect,useRef,useState,type FormEvent} from 'react';
 import {apiRequest} from '../api/client';
 import {SessionContext,closeReminder,failure,reminderClosed,type Account} from './session';
 
@@ -28,16 +28,23 @@ export function CodePage({username,code,entering,onDone}:{username:string;code:s
 }
 
 /** A new code for who is in the game: the current password proves who asks. */
-export function AskCode({username,onCode,onBack}:{username:string;onCode:(code:string)=>void;onBack:()=>void}){
- const [password,setPassword]=useState(''),[shown,show]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+export function AskCode({username,stillIn,onCode,onBack}:{username:string;stillIn:()=>Promise<boolean>;onCode:(code:string)=>Promise<void>;onBack:()=>void}){
+ const [password,setPassword]=useState(''),[shown,show]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),open=useRef(false);
+ useEffect(()=>{open.current=true;return()=>{open.current=false;};},[]);
  async function submit(event:FormEvent){
   event.preventDefault();show(false);
   if(!password){setError('Digite a senha atual.');return;}
   // The server takes no longer password, so this one cannot be right.
   if([...password].length>128){setError('A senha pode ter no máximo 128 caracteres.');return;}
-  setBusy(true);setError('');
-  try{onCode((await apiRequest<{recovery_code:string}>('/api/auth/recovery-code',{method:'POST',body:JSON.stringify({password})})).recovery_code);}
-  catch(e){setError(failure(e,'O código anterior pode já não valer: peça outro.'));setBusy(false);}
+  setBusy(true);setError('');let sent=false;
+  try{
+   // The answer with a code does not name its account. Asked before, the password goes to no other account; asked after, the code stands under no other name.
+   if(!await stillIn())return;
+   sent=true;
+   const {recovery_code}=await apiRequest<{recovery_code:string}>('/api/auth/recovery-code',{method:'POST',body:JSON.stringify({password})});
+   // A form that was closed on the way met another account, even if the first one is back.
+   if(await stillIn()&&open.current)await onCode(recovery_code);
+  }catch(e){setError(failure(e,sent?'O código anterior pode já não valer: peça outro.':'Tente de novo.'));setBusy(false);}
  }
  return <main className="universe-login session-page"><form noValidate onChange={()=>setError('')} onSubmit={e=>void submit(e)}><span className="eyebrow">COMANDANTE {username}</span><h1>STARZ</h1><h2>Código de recuperação</h2>
   <p>Com ele você volta à conta se esquecer a senha. O código novo aparece uma vez, e o anterior deixa de valer.</p>

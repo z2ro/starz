@@ -15,6 +15,6 @@ export const failure=(error:unknown,lost:string)=>error instanceof ApiError?erro
 // Only the choice to close the reminder is stored, never a code or a password.
 const reminderKey=(account:Account)=>`starz.recovery-reminder.v1.${account.empire_id}`;
 export function reminderClosed(account:Account){try{return localStorage.getItem(reminderKey(account))!==null;}catch{return false;}}
-export function closeReminder(account:Account){try{localStorage.setItem(reminderKey(account),'closed');}catch{/* Without storage it closes until the next reload. */}}
+export function closeReminder(account:Account){try{localStorage.setItem(reminderKey(account),'closed');}catch{/* Without storage it closes until the first screen opens again. */}}
 /** A login brings the reminder back: the administrator may have ended the code. */
 export function reopenReminder(account:Account){try{localStorage.removeItem(reminderKey(account));}catch{/* Nothing was stored. */}}
