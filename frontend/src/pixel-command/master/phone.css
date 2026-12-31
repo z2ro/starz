@@ -16,8 +16,23 @@
  .master-ui .resource-hud .hud-details{inset:48px 0 auto auto;width:25%;height:40px;padding:2px 4px;border:0;opacity:1;font-size:11px;line-height:1.2;white-space:normal}
  /* The second row takes its height from the gaps above the screen, and the news stand on the line of the operations. */
  .master-ui .px-page{padding-top:0!important}
+ .master-ui .viewport-operations{margin-bottom:2px}
  .master-ui .viewport-return{position:absolute;z-index:9;top:0;right:22px}
  .master-ui .viewport-return>.return-open{min-height:32px;margin:0;padding:2px 10px}
+
+ /* Whole labels in one line, and lower cost rows: the review of an order keeps its place on the first page. */
+ .master-ui :is(.ux-development,.research-directorate) .installation-stats{grid-template-columns:repeat(3,minmax(min-content,1fr))}
+ .master-ui :is(.ux-development,.research-directorate) .installation-stats dt{font-size:10px;letter-spacing:0;overflow-wrap:normal;word-break:normal}
+ .master-ui :is(.ux-development,.research-directorate) .build-review .ux-costs li{padding:4px 8px;gap:0 6px}
+}
+
+/* The heading and the filter of Instalações take one row each, so that the order lies above the edge of a tablet. */
+@media(min-width:701px) and (max-width:819px) and (min-height:501px){
+ .pixel-game .master-ui .ux-development>header{flex-wrap:nowrap}
+ .pixel-game .master-ui .ux-development>header>a{font-size:12px;white-space:nowrap}
+ .pixel-game .master-ui .ux-development>.universe-tabs{flex-wrap:nowrap}
+ .pixel-game .master-ui .ux-development>.universe-tabs button{padding-inline:6px;white-space:nowrap}
+ .pixel-game .master-ui .ux-development>.ux-choice-layout:has(.ux-surface){grid-template-rows:0 minmax(0,1fr)}
 }
 
 /* Low rows with a touch area of 44 px: the text stays as it is, the area around it answers too. */
@@ -30,6 +45,10 @@
  .master-ui .ship-requirements li{align-items:center;padding:0!important}
  .master-ui .workspace-zoom button{min-width:44px;min-height:44px;white-space:nowrap}
  .master-ui .workspace-dialog .button,.master-ui .system-workspace .page-item>button{min-height:44px!important}
+ .master-ui .ux-development .build-review .installation-demolish{gap:4px 8px;padding:4px 8px}
+ .master-ui .ux-development .build-review .installation-demolish>span{flex:1 1 90px}
+ .master-ui .ux-development .build-review .installation-demolish>button{width:auto;min-height:44px;padding:4px 8px}
+ .master-ui .system-workspace .ux-development .build-review button.installation-demolish-open{min-height:44px}
  .master-ui .build-review input[type=number]{min-height:44px!important}
  .master-ui .queue-item-content :is(small,time){overflow-wrap:normal;word-break:normal}
  .master-ui .queue-item-content time{white-space:nowrap}
@@ -51,6 +70,13 @@
  .master-ui .master-footer-actions .strategy-transmission details[open]{position:fixed;inset:auto 8px 64px;width:auto}
  .master-ui .strategy-transmission details[open] button{min-height:44px}
 }
+/* A part higher than its dialog: the texts turn in pages above the orders. */
+.master-ui .workspace-dialog>div>.paged-review.paged-review{display:flex;flex-direction:column;gap:6px;height:100%;min-height:0;margin:0}
+.master-ui .paged-review>.content-pages{width:100%}
+.master-ui .paged-orders{display:flex;flex-direction:column;flex:none;gap:6px}
+.master-ui .system-workspace .ux-development .paged-orders>.installation-demolish-open:not(:disabled){align-self:flex-start;width:auto;background:transparent;border-color:#7a4a3a;color:#e0a48f;box-shadow:none}
+.master-ui .paged-orders>button:not(.installation-demolish-open){width:100%;min-height:44px;justify-content:center}
+.master-ui .paged-orders>button:not(:disabled,.installation-demolish-open){background:linear-gradient(90deg,var(--master-amber-light),var(--master-amber));border-color:var(--master-amber-light);color:var(--master-space);font-weight:700}
 /* The numbers of a cost keep clear of the name: a long one takes the line below. */
 .master-ui .build-review:where(:not(.economy-next)) .ux-costs li{display:flex;flex-wrap:wrap;align-items:center}
 .master-ui .build-review:where(:not(.economy-next)) .ux-costs li>span:not(.ui-icon){flex:1 1 auto}
@@ -102,10 +128,10 @@
  .master-ui .galaxy-spatial-detail>header{padding-bottom:2px;margin:0}
  .master-ui .system-workspace .galaxy-spatial-detail>.travel-planner :is(.button,.pixel-button){padding:4px;font-size:13px;line-height:1.2;text-align:center}
  .master-ui .relations-layout .ship-card>strong{white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:14px}
- .master-ui .px-mission-planner .ux-empty{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;margin:0;padding:6px 8px}
+ .master-ui .px-mission-planner .ux-empty{display:grid;align-items:center;gap:4px 8px;margin:0;padding:6px 8px}
  .master-ui .px-mission-planner .ux-empty h3{margin:0;font-size:13px}
- .master-ui .px-mission-planner .ux-empty p{display:none}
- .master-ui .px-mission-planner .ux-empty .button{display:flex;align-items:center;min-height:44px;font-size:12px}
+ .master-ui .px-mission-planner .ux-empty>p{margin:0;font-size:13px;line-height:1.3}
+ .master-ui .px-mission-planner .ux-empty .button{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:12px}
  .master-ui .px-view[data-panel=detail] .workspace-dialog .planetary-status{display:flex}
  .master-ui .workspace-dialog{height:calc(100dvh - 8px)}
  .master-ui .workspace-dialog .build-review.build-review{gap:6px}
@@ -177,6 +203,10 @@
  .master-ui .workspace-dialog{height:calc(100dvh - 8px);width:calc(100vw - 16px);padding:4px 10px}
  .master-ui .workspace-dialog .build-review.build-review{display:block;columns:2;column-gap:16px;margin:0}
  .master-ui .workspace-dialog .build-review>*{break-inside:avoid;margin-block:0 6px}
+ .master-ui .workspace-dialog>div>.paged-review.paged-review{flex-direction:row;gap:16px}
+ .master-ui .paged-review>.content-pages{flex:1.6 1 0}
+ .master-ui .paged-orders{flex:1 1 0;justify-content:center}
+ .master-ui .ux-development .paged-orders>.installation-demolish>span{flex-basis:100%}
  .master-ui .workspace-dialog .px-help{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1.8fr);gap:4px 12px;padding:4px;margin:0}
  .master-ui .workspace-dialog .px-help>.ux-guide{grid-column:2;grid-row:1/3;margin:0;padding:4px 8px}
  .master-ui .galaxy-spatial-detail.galaxy-spatial-detail:has(>.content-pages){grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);padding:4px 8px}
@@ -190,7 +220,8 @@
  .px-page-fleets .px-view[data-panel=detail] .ship-stage{grid-column:1/-1!important}
  .master-ui .px-mission-planner{display:grid!important;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr) auto;gap:4px 12px;padding:4px 8px}
  .master-ui .px-mission-planner>p{grid-column:2;grid-row:1;align-self:center;margin:0}
- .master-ui .px-mission-planner>.ux-empty{grid-column:1/-1;grid-row:2}
+ .master-ui .px-mission-planner>.ux-empty{grid-column:1/-1;grid-row:2;grid-template-columns:minmax(0,1fr) auto}
+ .master-ui .px-mission-planner>.ux-empty>.button{grid-area:1/2/3}
  .master-ui .px-mission-planner>.mission-step{grid-column:1/-1;grid-row:3;padding:4px 8px}
  /* Map, orbits and tree take the whole area; their buttons lie over a corner of it. */
  .master-ui .spatial-galaxy,.master-ui .orbital-system{grid-template-rows:minmax(0,1fr) auto}
@@ -208,7 +239,7 @@
  .master-ui .mobile-sector-links .strategy-nav-group{display:grid;grid-template-columns:150px repeat(3,minmax(0,1fr));align-items:center;margin:0;padding:0}
  .master-ui .mobile-sector-links .strategy-nav-group>h2{margin:0}
  .master-ui .mobile-sector-links .strategy-nav-group>a{margin:0;min-height:44px}
- .master-ui .defense-command>.defense-overview{display:none}
+ .master-ui .defense-command>.defense-overview b{display:inline}
 }
 @media(min-width:560px) and (max-width:760px) and (max-height:500px){
  .master-ui .resource-indicator .resource-name{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
@@ -224,6 +255,11 @@
  .master-ui .resource-indicator strong,.master-ui .resource-energy strong{font-size:12px}
  .master-ui .px-header-actions button{min-width:44px;padding:6px 8px;font-size:0}
  .master-ui .px-header-actions button>b{font-size:12px}
+}
+
+/* An upright phone this low has its keyboard open: the dock gives its row to the field. Its sectors stay in the menu. */
+@media(max-width:559px) and (max-height:500px){
+ .master-ui .px-mobile-dock{display:none}
 }
 
 /* The account: two columns where the form is higher than a phone on its side. */

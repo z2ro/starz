@@ -16,7 +16,9 @@
 @media(max-width:700px),(max-height:500px){
  .pixel-game .defense-command .defense-workspace>.defense-tiles h3{display:none}
  .pixel-game .defense-command .defense-workspace>.defense-tiles{gap:4px}
- .pixel-game .defense-command .defense-workspace .planet-diorama>.planet-diorama-controls{padding:2px}
+ /* The name and the text about an empty scene stand under each other, both beside the button. */
+ .pixel-game .defense-command .defense-workspace .planet-diorama>.planet-diorama-controls{flex-direction:column;gap:2px;padding:2px}
+ .pixel-game .defense-command .defense-workspace .planet-diorama>.planet-diorama-controls strong{max-width:calc(100% - 145px)}
  .pixel-game .defense-command .defense-workspace .planet-diorama>.planet-diorama-controls strong{padding:1px 6px}
  .pixel-game .defense-command .defense-workspace .installation-strip{gap:4px;padding:2px}
  .pixel-game .defense-command .defense-workspace .installation-strip .installation-tile-art{height:42px}
