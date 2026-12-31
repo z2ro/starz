@@ -42,15 +42,15 @@
 
 **Vantagem:** possibilita recuperação negociada sem exigir uma guerra artificial para transferir um destroço.
 
-## 4. D11-C — custodiante extinto ou indisponível (`APPROVED` como design)
+## 4. D11-C — custodiante extinto por inatividade (`APPROVED`, decisão de 30/12/2026)
 
-**Escolha recomendada:** distinguir **inatividade/offline** de **extinção autoritativa do império**.
+A decisão de 30/12/2026 substitui a de 08/11/2026, que separava inatividade de extinção e proibia deduzir a extinção pelo tempo sem login.
 
-- Jogador offline, conta inativa ou ausência temporária de naves **não** remove custódia, não gera decadência automática nem libera estrela.
-- Apenas um estado **real e persistido** de extinção/eliminação de império, se essa mecânica existir e for autoritativa, pode tornar a custódia **órfã** para a próxima reivindicação. Não inferir extinção por tempo de login.
-- O estado órfão **não** torna o núcleo livre instantaneamente; um novo controlador ainda cumpre estabilização/claim/revalidação e contestação aplicáveis.
-- Enquanto a transferência não ocorre, o núcleo selado permanece seguro e sem recursos gerados.
-- `OPEN`: STARZ deve definir o que significa extinção definitiva, suas regras de dados e recuperação de contas; se não existir mecanismo, **não habilitar** automaticamente essa via no rollout.
+- Um império fica **extinto** quando a conta passa 365 dias sem acesso. Antes disso, estar offline ou sem naves **não** remove a custódia nem libera a estrela.
+- Na extinção, o núcleo selado fica onde está, **sem custodiante**. Um novo controlador cumpre o fluxo de claim que já existe: estabilização, presença, prazo e contestação. Não há transferência instantânea.
+- Uma Stargrave operacional ou em viagem do império extinto vira um destroço selado, para que a estrela não se perca. Um projeto não concluído é cancelado e a estrela dele fica livre. Uma relíquia continua relíquia.
+- A regra completa está em [Proteção, extinção e planeta natal](../persistent-universe.md#proteção-extinção-e-planeta-natal).
+- `OPEN`: uma Stargrave que nunca saiu do sistema onde foi montada não tem órbita planetária. O destroço dela cai na regra de espaço profundo de D11-D e ninguém consegue reivindicá-lo.
 
 ## 5. D11-D — localização autoritativa do destroço (`APPROVED` como design)
 
@@ -115,7 +115,7 @@ Complementam **T01–T48 já aprovados como critérios documentais**.
 | **T53** | Cessão oferecida mas não aceita | Custódia permanece com ofertante |
 | **T54** | Cessão aceita após início de outro destino | Rejeitar conflito de versão sem duplicar recursos |
 | **T55** | Oferta de cessão e transferência por conquista simultâneas | Apenas uma pode concluir por transação |
-| **T56** | Império apenas offline por muitos dias | Não vira órfão, núcleo não desaparece |
+| **T56** | Império offline por menos de 365 dias | Não vira órfão, núcleo não desaparece |
 | **T57** | Império realmente extinto segundo estado autoritativo | Núcleo pode iniciar fluxo órfão, nunca transferência automática |
 | **T58** | Destroço orbital e frota em outro planeta | Reivindicação recusada por falta de co-localização |
 | **T59** | Destroço em espaço profundo sem âncora suportada | Manter seguro, não adjudicar por proximidade visual |
@@ -143,14 +143,14 @@ Complementam **T01–T48 já aprovados como critérios documentais**.
 |---|---|
 | **D11-A** | Transferência por conquista requer novo claim contestável e commit de custódia, nunca saque imediato |
 | **D11-B** | Cessão voluntária requer oferta e aceitação explícita de dois impérios, transacional |
-| **D11-C** | Offline não equivale a extinção; núcleo órfão só quando eliminação for estado autoritativo |
+| **D11-C** | Extinção após 365 dias sem acesso; o núcleo fica órfão e segue o fluxo de claim (decisão de 30/12/2026) |
 | **D11-D** | Destroço tem âncora física persistente; espaço profundo precisa contrato de presença/combate antes de liberação |
 | **D11-E** | Janelas finitas para claims sem autodestruição do núcleo e sem decidir guerra por timeout |
 | **D11-F** | Transferências com unicidade, versionamento, histórico, idempotência e localização revalidada |
 | **D11-G** | Cenários T49–T64 como critérios técnicos futuros, não executados |
 | **D11-H** | Gates de aprovação, localização, schema, segurança, UX e QA antes de implementar |
 
-**`APPROVED`:** D11-A–H e T49–T64 como contratos/QA futuros. **`OPEN`:** definição executável de espaço profundo, status autoritativo de extinção, neutralidade/alianças, prazos quantitativos, custódia de terceiros, resgate do proprietário histórico, propriedade da relíquia e colonização após repatriação. Nomes de enums, tabelas e campos não são definitivos.
+**`APPROVED`:** D11-A–H e T49–T64 como contratos/QA futuros. **`OPEN`:** definição executável de espaço profundo, neutralidade/alianças, prazos quantitativos, custódia de terceiros, resgate do proprietário histórico, propriedade da relíquia e colonização após repatriação. Nomes de enums, tabelas e campos não são definitivos.
 
 ### Atualização de escopo — desenvolvimento sem saves legados
 
@@ -166,7 +166,7 @@ O responsável dispensou retrocompatibilidade com **saves de desenvolvimento** e
 
 ## 12. Fechamento operacional inicial autorizado (implementação STARZ 3.0)
 
-`APPROVED`, resposta expressa do responsável em 08/11/2026: na entrega orbital inicial, exigir órbita de planeta próprio e naves militares locais; claims contestados encerram sem transferir custódia e permitem nova tentativa manual. Cessão bilateral só ocorre fora de guerra e não move o núcleo. Conquista de custódia exige uma nova janela e presença válida. Espaço profundo e extinção permanecem indisponíveis enquanto não houver contratos autoritativos correspondentes. Esse fechamento não fixa duração final das janelas ou custos.
+`APPROVED`, resposta expressa do responsável em 08/11/2026: na entrega orbital inicial, exigir órbita de planeta próprio e naves militares locais; claims contestados encerram sem transferir custódia e permitem nova tentativa manual. Cessão bilateral só ocorre fora de guerra e não move o núcleo. Conquista de custódia exige uma nova janela e presença válida. Espaço profundo permanece indisponível enquanto não houver contrato autoritativo; a extinção segue D11-C. Esse fechamento não fixa duração final das janelas ou custos.
 
 ### Retirada logística após cessão (`APPROVED`)
 

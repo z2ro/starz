@@ -134,7 +134,7 @@ Para saves de desenvolvimento antigos, substituir casos de **backfill legado** p
 | **D12-G** | QA rastreável B01–B18 e T01–T64, substituindo backfill legado por instalação limpa sem perder integridade runtime |
 | **D12-H** | Fechar schema/nomes, limites e lacunas antes de codificar; aprovação documental **não** autoriza implementação |
 
-**`OPEN`:** schema SQL final e migrations exatas; gerador de estrelas e órbitas; adjudicação de espaço profundo; status de império extinto; regras de neutralidade; contratos civis R3.0-D02; métricas e coeficientes de balanceamento; autorização de implementação, fixture de testes e ambientes. Não presumir que `D12` resolveu esses pontos só por apresentá-los.
+**`OPEN`:** schema SQL final e migrations exatas; gerador de estrelas e órbitas; adjudicação de espaço profundo; regras de neutralidade; contratos civis R3.0-D02; métricas e coeficientes de balanceamento; autorização de implementação, fixture de testes e ambientes. Não presumir que `D12` resolveu esses pontos só por apresentá-los.
 
 ## 11. Links
 

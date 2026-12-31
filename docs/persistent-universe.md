@@ -1,6 +1,5 @@
 # STARZ — Persistent Universe experiment
 
-Base: `a164425`. Branch: `experiment/persistent-universe`.
 STARZ é um universo assíncrono compartilhado. Não possui
 turnos, prazo final, objetivo obrigatório ou derrota final.
 
@@ -9,7 +8,6 @@ turnos, prazo final, objetivo obrigatório ou derrota final.
 Requisitos: Docker + Compose.
 
 ```bash
-git switch experiment/persistent-universe
 docker compose -f compose.persistent.yaml up -d --build --wait
 ```
 
@@ -97,6 +95,32 @@ a oferta retira recursos; aceitar paga a contraparte atomicamente; duas entregas
 por timestamp têm taxa explícita de 10% e duração por distância. É um **contrato de
 courier**, não uma nave visual do jogador. Cancelar oferta aberta devolve o depósito
 no planeta de origem. Logística 1 é exigida para aceitar.
+
+## Proteção, extinção e planeta natal
+
+Decisão do responsável de 30/12/2026. Os dois prazos estão em
+`game_data/lifecycle/empire_lifecycle.yaml`, em dias reais do relógio do servidor;
+`STARZ_SPEED` não os encurta.
+
+- **Proteção de iniciante:** 7 dias desde a criação do império. Ninguém declara guerra
+  contra um império protegido, nem lança contra ele ataque, míssil, ação de Stargrave
+  ou conquista de custódia; a chegada da ordem verifica de novo. Espionagem e
+  reconhecimento continuam permitidos. Declarar guerra encerra a própria proteção de
+  vez, para todos; propor aliança ou paz não a encerra.
+- **Extinção:** 365 dias sem acesso. Acesso é login, criação de conta ou requisição com
+  sessão válida. O registro é gravado no máximo uma vez por hora e arredondado para
+  cima, então a extinção pode atrasar até uma hora e não se adianta. Ela acontece na
+  ordem do tempo com as chegadas: uma ordem que vence antes ou no mesmo instante vale.
+  - Os planetas ficam livres e vazios. Naves, frotas, ordens, ofertas e diplomacia do
+    império terminam, e ele sai da lista de jogadores.
+  - Transportes, ataques e espionagem de outros impérios a caminho dele voltam com naves
+    e carga. Mísseis se autodestroem. Uma Stargrave de outro império conclui a viagem
+    sem combate. Um contrato de courier é desfeito: a outra parte recebe de volta, na
+    data prevista, tudo o que entregou.
+  - Núcleos, Stargraves e projetos seguem [D11-C](game-design/combat-custody-transfer.md).
+  - A conta continua. O próximo login funda um império novo, com a abertura normal e nova
+    proteção, e uma mensagem explica o que aconteceu até ser lida.
+- **Planeta natal e colônias:** nenhuma ação de guerra muda o dono de um planeta.
 
 ## Persistência e segurança
 
