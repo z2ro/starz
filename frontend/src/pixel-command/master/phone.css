@@ -58,7 +58,7 @@
  .master-ui .px-mission-planner:has(>.px-mission-confirm:not([hidden]))>.ux-empty>.button{display:flex;align-items:center;justify-content:center;min-height:44px}
  /* Step 2 of a mission: the whole option in each list, and the links of a mission 44 px high. */
  .master-ui .px-mission-destination a{display:flex;align-items:center;min-height:44px}
- .master-ui :is(.px-mission-destination,.workspace-dialog) :is(.universe-fields,section) select{padding-inline:8px;font-size:13px}
+ .master-ui .px-mission-destination :is(.universe-fields,section) select{padding-inline:8px;font-size:13px}
  .master-ui .page-item>[data-content-block]>:is(h2,h3,p){margin-block:0}
  .master-ui .viewport-panel-tabs .tabs>button{white-space:normal;line-height:1.2}
  .master-ui .installation-stats dt{font-size:10px;letter-spacing:0;overflow-wrap:normal;word-break:normal}
