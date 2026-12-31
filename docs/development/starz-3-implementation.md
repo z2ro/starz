@@ -90,7 +90,7 @@ Perfil `experimental-custody-v1`: estabilização e claim 86400 s cada, reconstr
 
 Evidência: 13 testes CPU de custódia (0,122 s), dez de transporte (0,117 s), dois de módulos (0,001 s) e sete integrações PostgreSQL (`.qa/runs/starz3-p5-db/`, 339,1 s incluindo ambiente). Integração inclui construção paga→movimento→derrota convencional→claim→relíquia; claims/destinos concorrentes; cessão bilateral privada; colonização real→transporte de módulos→reconstrução; repatriação com retorno; retirada cedida até órbita própria. Os demais casos usam precondições sintéticas explicitamente declaradas, sem simular como prova uma transição não executada.
 
-Espaço profundo, extinção de império e direitos especiais de terceiros permanecem condicionados. A regra inicial exige planeta próprio e forças locais, portanto não representa dois impérios simultaneamente elegíveis para posse numa soberania orbital fictícia.
+Espaço profundo e direitos especiais de terceiros permanecem condicionados. A regra inicial exige planeta próprio e forças locais, portanto não representa dois impérios simultaneamente elegíveis para posse numa soberania orbital fictícia.
 
 ## P6 — integração de interface e apresentação
 
@@ -111,7 +111,7 @@ A acumulação de impérios/ordens entre métodos do mesmo fixture tornava o lot
 ## Limites explícitos
 
 - Nenhum combate, custódia ou presença naval geral em espaço profundo foi inventado; a construção tem o sistema real de captura e as operações militares suportadas usam âncoras planetárias reais.
-- Offline não significa extinção. Custódia órfã, direitos de terceiros neutros e colonização após repatriação aguardam contratos próprios.
+- Um império fica extinto após 365 dias sem acesso, e a custódia dele fica órfã ([D11-C](../game-design/combat-custody-transfer.md)). Direitos de terceiros neutros e colonização após repatriação aguardam contratos próprios.
 - Automação logística civil, variações operacionais propostas em R3.0-D02 e reparo genérico de unidades não derrotadas não são apresentados como implementados.
 - Transporte retido sem âncora própria alcançável mantém núcleo e portador reais, sem travar a reconciliação nem permitir reaproveitar a frota. Cancelar pela custódia pode retomar retorno físico após regularizar âncora/reserva. Reabastecimento remoto e troca de portador não foram implementados.
 - Custos, HP, energia, tempos, salvamento e contestação EW são experimentais. Reserva de captura não possui limite/expiração novos inventados; esses parâmetros exigem decisão e simulação.
@@ -134,7 +134,7 @@ As correções de segurança incluem chegada hostil no mesmo timestamp independe
 | P2 | IMPLEMENTED no combate e missões suportados | `01a279e` | Seis salvas, doutrinas, escoltas, EW, perfil e interdição única; testes CPU e PG. |
 | P3 | IMPLEMENTED | `f2d4aab` | Fonte exclusiva, reserva versus colonização concorrente, módulos entregues e cinco fases reais. |
 | P4 | PARTIAL | `6197a09`, `15dc3c2` | Operação orbital, energia, subsistemas, derrota e bombardeio; espaço profundo bloqueado. |
-| P5 | PARTIAL | `a32db4f`, `15dc3c2` | Custódia, cessão, reconstrução, repatriação e relíquia; extinção e adjudicação geral fora das âncoras suportadas bloqueadas. |
+| P5 | PARTIAL | `a32db4f`, `15dc3c2` | Custódia, cessão, reconstrução, repatriação e relíquia; adjudicação geral fora das âncoras suportadas bloqueadas. |
 | P6 | IMPLEMENTED para as funções disponíveis | `15dc3c2` | Interface integrada, 198 cenários Chromium aprovados e capturas revisadas; isso não equivale a aprovação artística ou lançamento. |
 
 R3.0-D01 e C3.0-D01–D11 são rastreadas na [matriz T01–T64/B01–B18](starz-3-acceptance.md). Os estados PARTIAL/BLOCKED/WAIVED permanecem explícitos; não houve promoção automática a PASS. O resumo de ensaios numéricos permanece experimental: `balanced: false`.

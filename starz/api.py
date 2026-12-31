@@ -7,8 +7,10 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from .persistent.security import current_empire, COOKIE, token_hash
+from .persistent.lifecycle import record_access
 from .persistent.service import PersistentStore
 from .persistent.routes import router as persistent_router
 from .db.models import PlayerSession, PlayerAccount
@@ -79,6 +81,8 @@ async def account_context(request: Request, call_next):
         empire_id = account.empire_id if account else None
     if empire_id is None:
         return JSONResponse({'detail':'Entre na sua conta para acessar o império.'},status_code=401)
+    if not await run_in_threadpool(record_access, app.state.store, account):
+        return JSONResponse({'detail':'Seu império foi extinto por inatividade. Entre de novo para fundar outro.'},status_code=401)
     token = current_empire.set(empire_id)
     try:
         return await call_next(request)

@@ -10,6 +10,7 @@ from ..progression import level
 from ..data import DataValidationError
 from ..simulation import Engine
 from ..travel import travel_distance, travel_seconds
+from .lifecycle import may_harm
 from .combat_rules import combat_config, experiment_rules, STELLAR_RULES, SUBSYSTEMS, BOMBARD_PREPARATION
 from .stellar import identifier, require, _request, _order
 
@@ -114,7 +115,7 @@ def orbital_units(session, empire, e, planetid):
         m.StellarUnit.state.in_(('operational', 'damaged', 'incapacitated'))).order_by(m.StellarUnit.id)))
 
 
-def orbital_target(session, empire, e, planetid, unitid):
+def orbital_target(store, session, empire, e, planetid, unitid):
     row = session.get(m.StellarUnit, identifier(unitid))
     planet = session.get(m.Planet, identifier(planetid))
     system = session.get(m.StarSystem, planet.system_id) if planet else None
@@ -123,18 +124,15 @@ def orbital_target(session, empire, e, planetid, unitid):
             and row.empire_id != empire.id and row.planet_id == planet.id and row.system_id == planet.system_id
             and row.state in ('operational', 'damaged', 'incapacitated') and row.payload['hp'] > 0,
             'Alvo estelar indisponível nesta órbita.')
-    parties = sorted((str(empire.id), str(row.empire_id)))
-    war = any(o.payload.get('parties') == parties and o.payload.get('status') == 'war'
-              for o in session.scalars(select(m.UniverseOrder).where(
-                  m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy')))
-    require(war, 'Ataque orbital exige guerra com o proprietário da unidade.')
+    require(may_harm(store, session, empire.id, row.empire_id, e.state.last_updated),
+            'Ataque orbital exige guerra com o proprietário da unidade.')
     return row
 
 
-def authorize_aim(session, empire, e, targetplanet_id, unitID, subsystem):
+def authorize_aim(store, session, empire, e, targetplanet_id, unitID, subsystem):
     require(subsystem in SUBSYSTEMS and level(e.state, 'containment_warfare') >= 1,
             'Ataque dirigido exige Guerra de Contenção e subsistema válido.')
-    row = orbital_target(session, empire, e, targetplanet_id, unitID)
+    row = orbital_target(store, session, empire, e, targetplanet_id, unitID)
     planet = session.get(m.Planet, identifier(targetplanet_id))
     require(row is not None and planet is not None and row.universe_id == empire.universe_id
             and row.planet_id == planet.id and row.system_id == planet.system_id
@@ -209,12 +207,12 @@ def command(store, session, empire, e, data):
     require(level(e.state, 'gravitational_propulsion') >= 1, 'Requer Propulsão Gravitacional.')
     orbital = None
     if action == 'attack' and config.get('target_stellar_id'):
-        orbital = orbital_target(session, empire, e, target.id, config['target_stellar_id'])
+        orbital = orbital_target(store, session, empire, e, target.id, config['target_stellar_id'])
     if action == 'move':
         require(target.empire_id == empire.id, 'MOVE exige planeta próprio.')
     else:
         require(orbital is not None or (target.empire_id is not None and target.empire_id != empire.id
-                and store.relation(session, empire.id, target.empire_id)['status'] == 'war'),
+                and may_harm(store, session, empire.id, target.empire_id, e.state.last_updated)),
                 'Operação hostil exige guerra ativa.')
         require(row.payload['subsystems']['weapons'] > 0, 'Armamento incapacitado.')
         require(level(e.state, 'stellar_armaments') >= 1, 'Requer Armamentos Estelares.')
@@ -224,7 +222,7 @@ def command(store, session, empire, e, data):
             'Requer Ruptura de Escudos.')
     if config.get('target_subsystem'):
         require(action == 'attack', 'Ataque dirigido exige ATTACK.')
-        authorize_aim(session, empire, e, target.id, config['target_stellar_id'], config['target_subsystem'])
+        authorize_aim(store, session, empire, e, target.id, config['target_stellar_id'], config['target_subsystem'])
     now = e.state.last_updated
     # Preview must not mutate the ORM reserve or timestamp.
     original = deepcopy(row.payload)
@@ -312,12 +310,12 @@ def complete(store, session, order, engines):
     orbital = None
     if p['mission'] == 'attack' and p['combat'].get('target_stellar_id'):
         try:
-            orbital = orbital_target(session, empire, e, target.id, p['combat']['target_stellar_id']) if target else None
+            orbital = orbital_target(store, session, empire, e, target.id, p['combat']['target_stellar_id']) if target else None
         except DataValidationError:
             pass
     hostile = (orbital is not None or (not p['combat'].get('target_stellar_id') and target is not None
                and target.empire_id is not None and target.empire_id != empire.id
-               and store.relation(session, empire.id, target.empire_id)['status'] == 'war'))
+               and may_harm(store, session, empire.id, target.empire_id, e.state.last_updated)))
     if valid and p['mission'] in ('attack', 'bombard'):
         valid = hostile and row.payload['subsystems']['weapons'] > 0
         if not valid:

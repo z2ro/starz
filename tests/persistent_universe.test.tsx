@@ -36,3 +36,16 @@ it.each(['server','network'])('keeps account failures recoverable without presen
  fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));
  await screen.findByText('PRIVATE EMPIRE');client.clear();
 });
+it('tells once that the previous empire became extinct, before the new one opens',async()=>{
+ let notice:number|null=Date.UTC(2027,0,8,15)/1000;
+ const fetcher=vi.fn(async(path:string,_init?:RequestInit)=>{if(path==='/api/auth/extinction-notice')notice=null;return {ok:true,status:200,json:async()=>({username:'test',extinction_notice_at:notice})};});
+ vi.stubGlobal('fetch',fetcher);
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ render(<QueryClientProvider client={client}><SessionGate><p>PRIVATE EMPIRE</p></SessionGate></QueryClientProvider>);
+ await screen.findByRole('heading',{name:'Seu império anterior foi extinto'});
+ expect(screen.getByText(/inatividade em 08\/01\/2027/)).toBeTruthy();expect(screen.queryByText('PRIVATE EMPIRE')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Assumir o novo império'}));
+ await screen.findByText('PRIVATE EMPIRE');
+ expect(fetcher.mock.calls.filter(([path,init])=>path==='/api/auth/extinction-notice'&&init?.method==='POST')).toHaveLength(1);
+ client.clear();
+});

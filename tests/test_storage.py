@@ -2,7 +2,7 @@ import unittest
 
 from starz.economy import produce
 from starz.storage import BASE, GROWTH, storage_limits
-from tests.universe_state import universe_catalog
+from tests.universe_state import new_engine, universe_catalog
 
 
 class StorageTests(unittest.TestCase):
@@ -30,6 +30,14 @@ class StorageTests(unittest.TestCase):
         stocks = {'raw_ore': 500.0, 'volatiles': 500.0, 'refined_alloy': 50.0, 'components': 50.0}
         produce(self.catalog, stocks, {'processor': 1}, 3600, 1, {'refined_alloy': 50.0, 'components': 50.0})
         self.assertEqual(stocks, {'raw_ore': 500.0, 'volatiles': 500.0, 'refined_alloy': 50.0, 'components': 50.0})
+
+    def test_an_empire_does_not_produce_above_its_ceiling(self):
+        engine = new_engine(self.catalog)
+        engine.state.districts.update(ore_extractor=3, solar_field=20)
+        ceiling = engine.storage_limits()['raw_ore']
+        engine.state.stocks['raw_ore'] = ceiling - 1
+        engine.advance(30 * 86400)
+        self.assertEqual(engine.state.stocks['raw_ore'], ceiling)
 
     def test_resource_without_a_ceiling_keeps_growing(self):
         stocks = {'raw_ore': 0.0}

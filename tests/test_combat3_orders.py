@@ -24,7 +24,7 @@ class CombatOrders(unittest.TestCase):
         store,now,a,b=fixtures.DefensePersistence.prepare(self)
         target=store.run(b,lambda e:e.state.planet_id)
         ship=store.run(a,lambda e:e.build_ship('vanguard_hull',now=e.state.last_updated))
-        now[0]+=3500;store.tick()
+        now[0]+=7*86400;store.tick()
         store.transaction(a,lambda session,emp,e:store.diplomacy(session,emp,e,str(b),'war'))
         request={'ship_ids':[ship['id']],'mission':'ATTACK','target_planet_id':target,'x':0,'y':0,'cargo':{},'doctrine':'rupture','weapon_profile':'anti_shield'}
         return store,now,a,b,target,request

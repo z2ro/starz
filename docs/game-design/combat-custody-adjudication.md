@@ -154,7 +154,7 @@ Nenhuma dessas atividades executáveis está autorizada apenas por esta D10.
 | **D10-G** | Cenários adversariais T33–T48 como critérios de QA técnico |
 | **D10-H** | Gates de schema, transação, UI e QA antes de qualquer implementação |
 
-**`APPROVED`** como design: D10-A–H e T33–T48, **sem implementação nem execução**. **`OPEN` após aprovação:** tratamento de regiões em espaço livre, transferência de custódia por conquista/cessão, impérios extintos, aliados/neutros, limites temporais/numéricos, custódia de relíquia e destinação planetária após reinstalação. Esses são problemas reais a fechar, não permissões implícitas para inventar regras no código.
+**`APPROVED`** como design: D10-A–H e T33–T48, **sem implementação nem execução**. **`OPEN` após aprovação:** tratamento de regiões em espaço livre, transferência de custódia por conquista/cessão, aliados/neutros, limites temporais/numéricos, custódia de relíquia e destinação planetária após reinstalação. Esses são problemas reais a fechar, não permissões implícitas para inventar regras no código.
 
 ## 10.1. Proposta posterior — transferência de custódia
 

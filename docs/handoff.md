@@ -43,7 +43,7 @@ Decisões operacionais adicionais autorizadas durante a implementação:
 - Custódia orbital baseada em presença real, janela e revalidação; cessão bilateral não transfere estoques alheios nem teleporta o núcleo.
 - Retirada logística física de núcleo cedido como parte da reconstrução, não um quarto destino final.
 
-Continuam delimitados: presença/combate geral em espaço profundo, extinção autoritativa de império e contratos civis ainda não aprovados. Offline não significa império extinto. Não inventar regras para desbloquear esses casos. Balanceamento permanece experimental, não definitivo.
+Continuam delimitados: presença/combate geral em espaço profundo e contratos civis ainda não aprovados. A extinção por inatividade está em [Proteção, extinção e planeta natal](persistent-universe.md#proteção-extinção-e-planeta-natal). Não inventar regras para desbloquear esses casos. Balanceamento permanece experimental, não definitivo.
 
 O `full` histórico retornou **1**; houve complementos direcionados e correções posteriores. Não apresentar a evidência composta como uma nova execução integral aprovada. A matriz ainda contém critérios parciais/bloqueados além dos quatro fechamentos abaixo.
 

@@ -18,7 +18,7 @@ Atacantes são naves reais da frota; defensores são naves vinculadas ao planeta
 
 ## 4. Mudanças propostas
 
-`PROPOSED`: sinergias específicas de classes; subsistemas da Stargrave; batalha orbital seguida de preparação de bombardeio, interrupção e contramedidas. GDD sugere proteger contas novas e criar janelas de reação/offline; essas proteções específicas não são presumidas existentes. A hipótese de 12–24 h não é regra atual.
+`PROPOSED`: sinergias específicas de classes; subsistemas da Stargrave; batalha orbital seguida de preparação de bombardeio, interrupção e contramedidas. GDD sugere criar janelas de reação/offline; elas não são presumidas existentes. A proteção de iniciante, a extinção e o planeta natal estão `IMPLEMENTED` em [Proteção, extinção e planeta natal](../persistent-universe.md#proteção-extinção-e-planeta-natal). A hipótese de 12–24 h não é regra atual.
 
 ## 4.1. Combat 3.0 — continuação documental
 
@@ -72,7 +72,7 @@ Relatórios de batalha registram participantes, planeta, composição antes/depo
 
 ## 8. Questões abertas
 
-`OPEN`: modelos de targeting e absorção para subsistemas estelares; possibilidade de intervenção aliada; regras de interrupção e recuperação de destroços; limites de bombardeio e proteção de iniciantes. Não introduzir esses mecanismos por analogia com mísseis.
+`OPEN`: modelos de targeting e absorção para subsistemas estelares; possibilidade de intervenção aliada; regras de interrupção e recuperação de destroços; limites de bombardeio. Não introduzir esses mecanismos por analogia com mísseis.
 
 ## 9. Fontes
 
