@@ -27,6 +27,7 @@ import httpx
 import psycopg
 from alembic import command as alembic
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
@@ -831,6 +832,62 @@ class ServerProcess(Cores):
         battle = mine['battles'][0]
         self.assertEqual(battle['rounds'][0]['targeting']['attacker']['doctrine'], 'balanced')  # The warfare worked,
         self.assertEqual([ship['type'] for ship in battle['defending_fleet_before']], ['odyssey_hull'])  # and its source was seen.
+
+    def test_T16_a_report_without_ships_is_the_same_with_and_without_electronic_warfare(self):
+        a, home = self.player()
+        b, target = self.player()
+        self.ships(b, 1, 'odyssey_hull', 'nuclear_drive', 'fusion_fuel')
+        probes = {mission: self.ships(a, 1, 'scout_hull') for mission in ('RECON', 'ESPIONAGE')}
+        name = self.account(a)
+        known = repr(self.dump())
+
+        def answers(mission, warfare, counter):
+            """What the application answers in this process after the mission, against these levels of the enemy.
+
+            The transaction is given up, so each mission starts from the same rows.
+            """
+            with self.db.connect() as connection, connection.begin() as given_up:
+                store = PersistentStore(connection, self.catalog, clock=lambda: self.now[0])
+                with patch.object(app.state, 'store', store, create=True):
+                    store.run(b, lambda e: e.state.universe['levels'].update(electronic_warfare=warfare, counter_intelligence=counter,
+                                                                             sensor_array=9))
+                    start = self.now[0]
+                    self.now[0] = store.transaction(a, lambda s, empire, e: store.dispatch(s, empire, e, {
+                        'mission': mission, 'ship_ids': probes[mission], 'target_planet_id': target, 'cargo': {}, 'x': 0, 'y': 0}))['arrival_at']
+                    try:
+                        store.tick()
+                        client = TestClient(app, headers={'x-starz-request': '1'})
+                        self.login(client, name)
+                        read = {path: client.get(path.format(planet_id=home)) for path, methods in app.openapi()['paths'].items()
+                                if path.startswith('/api/') and 'get' in methods}
+                        read['preview'] = client.post('/api/universe/mission-preview', json={
+                            'mission': 'RECON', 'ship_ids': probes['ESPIONAGE' if mission == 'RECON' else 'RECON'], 'target_planet_id': target})
+                        stored = store.run(a, lambda e: deepcopy(e.state.universe['intelligence'][0]))
+                    finally:
+                        self.now[0] = start
+                        given_up.rollback()
+            for path, answer in read.items():
+                self.assertEqual(answer.status_code, 200, (path, answer.text))
+            read = {path: answer.json() for path, answer in read.items()}
+            read['/api/universe']['players'].sort(key=lambda player: player['id'])  # The game gives them in no fixed order.
+            # An order or a report that this mission made has a random id: it becomes its place among the new ids.
+            places = {}
+            whole = re.sub(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}', lambda found: found[0] if found[0] in known
+                           else f'new {places.setdefault(found[0], len(places))}', json.dumps(read))
+            return json.loads(whole), stored
+        for mission in probes:
+            with self.subTest(mission=mission):
+                plain, before = answers(mission, 0, 50)
+                jammed, after = answers(mission, 5, 50)
+                self.assertEqual([(r['quality'], r['ships']['status'], r['interference']) for r in (before, after)],
+                                 [(0, 'UNKNOWN', False), (0, 'UNKNOWN', True)])  # What is stored does tell them apart.
+                self.assertEqual(jammed, plain)
+                self.assertIsNone(jammed['/api/universe']['intelligence'][0]['interference'])
+                # The warfare alone takes the ships out of this report: it is the same as one that was too weak.
+                _, seen = answers(mission, 0, 10)
+                fallen, _ = answers(mission, 5, 10)
+                self.assertEqual(seen['quality'], 1)
+                self.assertEqual(fallen, plain)
 
 
 class Balance(unittest.TestCase):

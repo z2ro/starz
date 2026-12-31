@@ -3,7 +3,7 @@ import copy
 import unittest
 from starz.data import DataValidationError
 from starz.defenses import set_platform_mode, validate_defenses
-from starz.persistent.intelligence import gather_intelligence
+from starz.persistent.intelligence import gather_intelligence, intel_view
 import test_planetary_defense as fixtures
 
 
@@ -61,3 +61,27 @@ class ElectronicIntelligence(unittest.TestCase):
         self.assertEqual(report['planet_id'],self.a.state.planet_id)
         for key in ('ships','defenses','stocks','ammunition','infrastructure','technology'):
             self.assertEqual(report[key],{'status':'UNKNOWN','value':None})
+
+    def test_only_a_report_that_saw_the_ships_tells_the_player_of_interference(self):
+        from types import SimpleNamespace
+        levels,seen=self.a.state.universe['levels'],{}
+        self.b.state.universe['levels']['counter_intelligence']=10
+        self.fixture.ship(self.b,'odyssey_hull','emitter')
+        for intelligence in range(0,60):
+            levels['intelligence']=intelligence
+            for warfare in (0,1):
+                self.b.state.universe['levels']['electronic_warfare']=warfare
+                stored=copy.deepcopy(gather_intelligence(self.a,self.b,self.probes,'ESPIONAGE'))
+                view=intel_view(self.a.state,0)[0]
+                self.assertEqual(stored['interference'],bool(warfare))
+                self.assertEqual(self.a.state.universe['intelligence'][0],stored)
+                self.assertEqual(view,{**stored,'status':'CURRENT','interference':stored['interference'] if stored['quality'] else None})
+                seen.setdefault(stored['ships']['status'],set()).add((stored['interference'],view['interference']))
+        same={(False,False),(True,True)}
+        self.assertEqual(seen,{'UNKNOWN':{(False,None),(True,None)},'ESTIMATED':same,'CONFIRMED':same})
+        # An observation of a Stargrave never says which ships are in the orbit.
+        unit=SimpleNamespace(id='known-stellar-unit',state='operational',payload={'hp':5000})
+        report=gather_intelligence(self.a,self.b,self.probes,'ESPIONAGE',stellar_units=[unit],
+            observation={'planet_id':self.b.state.planet_id,'planet_name':'Órbita observada','coordinates':[0,0,0]})
+        self.assertTrue(report['interference'])
+        self.assertIsNone(intel_view(self.a.state,0)[0]['interference'])
