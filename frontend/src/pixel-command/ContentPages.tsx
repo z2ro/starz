@@ -7,12 +7,14 @@ function blocks(children:ReactNode,prefix='root'):ReactNode[]{return Children.to
 });}
 /** Two equal texts may come with the same key: the second takes its place in the list, or React would keep the old element and every page would be measured beside its part. */
 const itemKeys=(items:ReactNode[])=>{const seen=new Set<string>();return items.map((item,i)=>{let key=String(isValidElement(item)?item.key??i:i);if(seen.has(key))key+=`#${i}`;seen.add(key);return key;});};
-/** The keyboard of a phone may make the page lower: a field in which one types keeps its place until the keyboard closes. */
-const typingIn=(el:HTMLElement)=>el.contains(document.activeElement)&&!!document.activeElement?.matches('input');
 /** A part opened in the full screen. When it is higher than the screen its texts turn in pages, and its orders, from the first button on, stay in view. */
 function Expanded({item}:{item:ReactNode}){
  const mark=useRef<HTMLElement>(null),[tall,setTall]=useState(false);
- useLayoutEffect(()=>{const area=mark.current?.parentElement;if(!area||tall)return;const measure=()=>{if(!typingIn(area)&&area.scrollHeight>area.clientHeight+1)setTall(true);};const observer=new ResizeObserver(measure);observer.observe(area);measure();return()=>observer.disconnect();},[item,tall]);
+ useLayoutEffect(()=>{const area=mark.current?.parentElement;if(!area||tall)return;
+  let timer=0;
+  // Pages are new elements and would take a field away from the player who types in it: they wait until the field is left, and until the tap that left it is over.
+  const measure=()=>{const field=document.activeElement;if(!(field?.matches('input')&&area.contains(field))&&area.scrollHeight>area.clientHeight+1)setTall(true);},left=()=>{window.clearTimeout(timer);timer=window.setTimeout(measure,300);};
+  const observer=new ResizeObserver(measure);observer.observe(area);area.addEventListener('focusout',left);measure();return()=>{window.clearTimeout(timer);area.removeEventListener('focusout',left);observer.disconnect();};},[item,tall]);
  if(!tall||!isValidElement<{className?:string;children?:ReactNode}>(item)||typeof item.type!=='string')return <>{item}<i hidden ref={mark}/></>;
  const isTitle=(part:ReactNode):part is ReactElement<{children?:ReactNode}>=>isValidElement(part)&&part.type==='h3',parts=blocks(item.props.children),orders=parts.findIndex(part=>isValidElement(part)&&part.type==='button'),end=orders<0?parts.length:orders;
  // A heading stays with the part below it.
@@ -21,10 +23,10 @@ function Expanded({item}:{item:ReactNode}){
 }
 /** Finite pages measured from the available workspace, never a scrolling reading surface. */
 export function ContentPages({children,label='Conteúdo',resetKey,className=''}:{children:ReactNode;label?:string;resetKey?:string;className?:string}){
- const items=blocks(children),keys=itemKeys(items),ref=useRef<HTMLDivElement>(null),[groups,setGroups]=useState<number[][]>([]),[page,setPage]=useState(0),[large,setLarge]=useState<number[]>([]),[expanded,setExpanded]=useState<string>();const focusPending=useRef(true),measured=useRef(0);
+ const items=blocks(children),keys=itemKeys(items),ref=useRef<HTMLDivElement>(null),[groups,setGroups]=useState<number[][]>([]),[page,setPage]=useState(0),[large,setLarge]=useState<number[]>([]),[expanded,setExpanded]=useState<string>();const focusPending=useRef(true);
  useLayoutEffect(()=>{focusPending.current=true;setPage(0);setExpanded(undefined);},[resetKey]);
  useLayoutEffect(()=>{const el=ref.current;if(!el)return;let frame=0,disposed=false;
- const measure=()=>{if(disposed)return;cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const height=el.clientHeight; if(height<1||height<measured.current&&typingIn(el))return;measured.current=height;const nodes=Array.from(el.children) as HTMLElement[];const next:number[][]=[[]],oversized:number[]=[];let used=0;
+ const measure=()=>{if(disposed)return;cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const height=el.clientHeight; if(height<1)return;const nodes=Array.from(el.children) as HTMLElement[];const next:number[][]=[[]],oversized:number[]=[];let used=0;
  nodes.forEach((node,i)=>{const old=node.style.cssText,hidden=node.hidden;node.hidden=false;node.style.cssText='display:block;position:absolute;visibility:hidden;width:100%';const content=node.querySelector<HTMLElement>('[data-content-block]')!;const shown=content.hidden;content.hidden=false;const blockHeight=content.getBoundingClientRect().height;const h=blockHeight+8;content.hidden=shown;if(blockHeight>height+1)oversized.push(i);node.style.cssText=old;node.hidden=hidden;if(used+h>height&&next[next.length-1].length){next.push([]);used=0;}next[next.length-1].push(i);used+=h;});
  setLarge(old=>JSON.stringify(old)===JSON.stringify(oversized)?old:oversized);setGroups(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);const selected=items.findIndex(item=>isValidElement<{"aria-pressed"?:boolean}>(item)&&item.props['aria-pressed']===true);if(focusPending.current&&resetKey!==undefined&&selected>=0){focusPending.current=false;setPage(Math.max(0,next.findIndex(group=>group.includes(selected))));}else{focusPending.current=false;setPage(p=>Math.min(p,next.length-1));}});};
  const observer=new ResizeObserver(measure);observer.observe(el);el.querySelectorAll(':scope > .page-item > [data-content-block]').forEach(node=>observer.observe(node));void document.fonts?.ready.then(measure);measure();return()=>{disposed=true;observer.disconnect();cancelAnimationFrame(frame);};},[children]);

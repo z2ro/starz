@@ -257,11 +257,6 @@
  .master-ui .px-header-actions button>b{font-size:12px}
 }
 
-/* An upright phone this low has its keyboard open: the dock gives its row to the field. Its sectors stay in the menu. */
-@media(max-width:559px) and (max-height:500px){
- .master-ui .px-mobile-dock{display:none}
-}
-
 /* The account: two columns where the form is higher than a phone on its side. */
 @media(max-width:700px),(max-height:500px){
  .universe-login :is(input,button){min-height:44px}
