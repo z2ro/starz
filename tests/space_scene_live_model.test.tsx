@@ -4,7 +4,8 @@ import * as planets from '../frontend/src/planetlab/PlanetModel';
 import { FLEET_DESIGNS } from '../frontend/src/shipgeometrylab/FleetStudy';
 import * as lights from '../frontend/src/spacescenelab/NightLights';
 import { createVisualDescriptor } from '../frontend/src/visual-state/VisualStateAdapter';
-import { createLiveSceneModel } from '../frontend/src/space-scene-live/LiveSceneModel';
+import { createLiveSceneModel, VIEW_DIRECTION } from '../frontend/src/space-scene-live/LiveSceneModel';
+import { heroFrustum } from '../frontend/src/space-scene-live/heroFraming';
 import { geographicKey, liveGeneration } from '../frontend/src/space-scene-live/livePresentation';
 import { liveCatalog, realSnapshot, localFleetSnapshot, emptySnapshot, transitSnapshot, incompleteSnapshot } from './fixtures/liveSnapshots';
 
@@ -52,8 +53,49 @@ it('creates one identified compatible representative only for proved local prese
   model.setDescriptor(adapt(state)); expect(display.visible).toBe(true); expect(factory).toHaveBeenCalledTimes(1);
   const unknown = { ...state, ships: state.ships!.map(value => ({ ...value, hull_id: 'unmapped' })) };
   model.setDescriptor(adapt(unknown)); expect(display.visible).toBe(false); expect(factory).toHaveBeenCalledTimes(1);
-  const names: string[] = []; model.root.traverse(object => names.push(object.name));
-  expect(names.join(' ')).not.toMatch(/moon|station|orbit/i); model.dispose();
+  // The one orbital object is the station of the built shipyard; no moon and no orbit line.
+  expect(names(model).filter(name => /moon|station|orbit/i.test(name))).toEqual([STATION]); model.dispose();
+});
+
+const STATION = 'Orbital shipyard station';
+const names = (model: ReturnType<typeof createLiveSceneModel>) => { const list: string[] = []; model.root.traverse(object => list.push(object.name)); return list; };
+const withShipyard = (level?: number) => { const state = localFleetSnapshot(), { orbital_shipyard: _, ...rest } = state.districts!; return adapt({ ...state, districts: level === undefined ? rest : { ...rest, orbital_shipyard: level } }); };
+
+it('shows the shipyard station only while the shipyard is built, without a new planet', () => {
+  const factory = vi.spyOn(planets, 'createLabPlanet'), model = createLiveSceneModel();
+  for (const level of [undefined, 0]) { model.setDescriptor(withShipyard(level)); expect(names(model)).not.toContain(STATION); }
+  const planet = model.planet;
+  model.setDescriptor(withShipyard(1)); const station = model.root.getObjectByName(STATION)!;
+  expect(station).toBeDefined();
+  model.setDescriptor(withShipyard(2)); expect(model.root.getObjectByName(STATION)).toBe(station); // an upgrade keeps the same model
+  model.setDescriptor(withShipyard(0)); expect(names(model)).not.toContain(STATION);
+  model.setDescriptor(withShipyard(1)); expect(names(model).filter(name => name === STATION)).toHaveLength(1);
+  model.setDescriptor(null); expect(model.root.visible).toBe(false);
+  expect(model.planet).toBe(planet); expect(factory).toHaveBeenCalledTimes(1); expect(model.generationCount).toBe(1); model.dispose();
+});
+
+it('keeps the station in open space, clear of the planet and the ship and inside the frame', () => {
+  const model = createLiveSceneModel(); model.setDescriptor(withShipyard(1)); model.root.updateMatrixWorld(true);
+  const view = new THREE.Matrix4().lookAt(VIEW_DIRECTION, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert();
+  const seen = (object: THREE.Object3D) => { const box = new THREE.Box3(), point = new THREE.Vector3(); let nearest = Infinity;
+    object.traverse(item => { if (!(item instanceof THREE.Mesh)) return; const at = item.geometry.getAttribute('position'); for (let i = 0; i < at.count; i++) { point.fromBufferAttribute(at, i).applyMatrix4(item.matrixWorld); nearest = Math.min(nearest, point.length()); box.expandByPoint(point.applyMatrix4(view)); } });
+    return { box, nearest }; };
+  const station = seen(model.root.getObjectByName(STATION)!), ship = seen(model.ship!.root);
+  expect(station.nearest).toBeGreaterThan(planets.PLANET_OUTER_RADIUS); expect(station.box.min.x).toBeGreaterThan(ship.box.max.x);
+  for (const visible of [true, false]) expect(station.box.max.x).toBeLessThan(heroFrustum(374, 436, { top: 0, bottom: 0 }, visible).right);
+  expect(station.box.max.x - station.box.min.x).toBeLessThan(planets.PLANET_OUTER_RADIUS); model.dispose();
+});
+
+it('moves the station with the scene, stops it on pause and frees it once, even after demolition', () => {
+  const model = createLiveSceneModel(); model.setDescriptor(withShipyard(1));
+  const station = model.root.getObjectByName(STATION)!, pose = () => { const list: number[] = []; station.traverse(object => list.push(...object.position.toArray(), ...object.quaternion.toArray())); return list; };
+  const start = pose(); model.update(1, true, 300); expect(pose()).toEqual(start);
+  model.update(1, false, 300); expect(pose()).not.toEqual(start);
+  const resources = new Set<THREE.BufferGeometry | THREE.Material>();
+  station.traverse(object => { if (object instanceof THREE.Mesh) resources.add(object.geometry).add(object.material); });
+  const spies = [...resources].map(resource => { const spy = vi.fn(); resource.addEventListener('dispose', spy); return spy; });
+  expect(spies.length).toBeGreaterThan(2);
+  model.setDescriptor(withShipyard(0)); model.dispose(); model.dispose(); spies.forEach(spy => expect(spy).toHaveBeenCalledTimes(1));
 });
 
 it('clears the previous presentation during a switch and releases old geography once', () => {
