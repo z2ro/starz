@@ -344,3 +344,7 @@
 @media(max-width:700px),(max-height:500px){
  .master-ui .ux-development .build-review>a,.master-ui .workspace-dialog .build-review a{display:inline-flex;align-items:center;min-height:44px}
 }
+/* The comparison of all ships fits on a phone on its side. */
+@media(max-height:500px){
+ .master-ui .ship-comparison :is(th,td){padding-block:3px}
+}

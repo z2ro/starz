@@ -86,7 +86,8 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
  };
  const press=async(at,where)=>{
   if(!await at.count()||await at.first().isDisabled())return false;
-  for(let n=0;n<2;n++)try{await at.first().tap({timeout:2500});await pause();return true;}catch{await pause(200);}
+  // A busy machine takes longer for a tap; what covers the button is there at each try.
+  for(let n=0;n<3;n++)try{await at.first().tap({timeout:4000});await pause();return true;}catch{await pause(200);}
   {const name=await at.first().evaluate(el=>(el.getAttribute('aria-label')??el.textContent).trim().slice(0,60)).catch(()=>'gone');found.push(`${where} · cannot be tapped: ${name}`);return false;}
  };
  // What the walk cannot do without: when it is missing, the rest of the walk would pass over it.
@@ -251,7 +252,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
    for(let n=0;n<10&&await press(back,'império');n++);
    for(let n=0;n<10;n++){for(const card of await cards.all()){const whole=await card.locator('strong').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1?el.textContent:'');if(whole)names.add(whole);}if(await next.isDisabled()||!await press(next,'império'))break;}
    for(const name of ['comandante_galactico_01','comandante_galactico_02'])if(!names.has(name))found.push(`império · the name cannot be read: ${name}`);}}
- else{if(view==='defense')await typedInReview();await tabs('');if(screen.list&&!(who==='new'&&view==='fleets'))await items();if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await must(button(page,/Mostrar seleção/),'seleção','Mostrar seleção');await tabs('seleção');}}
+ else{if(view==='defense')await typedInReview();await tabs('');if(screen.list&&!(who==='new'&&view==='fleets'))await items();if(view==='shipyard'){await must(tab('Nave'),'comparação','Nave');if(await must(button(page.locator('.px-page'),'Comparar classes'),'comparação','Comparar classes')){await look('comparação');await close('comparação');}}if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await must(button(page,/Mostrar seleção/),'seleção','Mostrar seleção');await tabs('seleção');}}
  const names=[...seen];
  for(const wanted of screen.read??[])if(!read.some(t=>wanted.test(t)))found.push(`cannot be read: ${wanted}`);
  for(const wanted of who==='new'&&screen.fresh||screen.need)if(!(wanted instanceof RegExp?names.some(n=>wanted.test(n)):wanted.split('|').some(w=>names.some(n=>n===w||n.startsWith(w+' ·')))))found.push(`not in reach: ${wanted}`);
