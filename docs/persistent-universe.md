@@ -118,7 +118,8 @@ Decisão do responsável de 30/12/2026. Os dois prazos estão em
     e carga. Mísseis se autodestroem. Uma Stargrave de outro império conclui a viagem
     sem combate. Um contrato de courier é desfeito: a outra parte recebe de volta, na
     data prevista, tudo o que entregou.
-  - Núcleos, Stargraves e projetos seguem [D11-C](game-design/combat-custody-transfer.md).
+  - Núcleos, Stargraves e projetos seguem [D11-C](game-design/combat-custody-transfer.md). O núcleo de
+    uma Stargrave que nunca se moveu vai para a órbita do antigo planeta natal.
   - A conta continua. O próximo login funda um império novo, com a abertura normal e nova
     proteção, e uma mensagem explica o que aconteceu até ser lida.
 - **Planeta natal e colônias:** nenhuma ação de guerra muda o dono de um planeta.
