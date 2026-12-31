@@ -13,13 +13,16 @@ import { Metric } from '../components/ui/Metric';
 import { SectionHeader } from '../components/ui/SectionHeader';
 import type { ShellContext } from '../components/shell/AppShell';
 import type { IconName } from '../visual/IconRegistry';
+import { useMedia } from './useMedia';
 
 type StrategicAction = { title: string; detail: string; to: string; icon: IconName; tone?: 'warning' | 'research' | 'active' };
 
 export function OverviewView() {
   const { catalog, state, activePlanetId, setActivePlanetId } = useOutletContext<ShellContext>();
   const navigate = useNavigate();
-  const [area,setArea]=useState('worlds');
+  // Under 1181 px the panel of the current planet has no room beside the list and takes a tab.
+  const narrow = useMedia('(max-width: 1180px)');
+  const [chosen,setArea]=useState('worlds'), area = !narrow && chosen === 'planet' ? 'worlds' : chosen;
   const worlds = state.planets ?? [];
   const imperialPopulation = worlds.reduce((total, world) => total + world.population_total, 0);
   const arrived = state.fleets.filter(fleet => fleet.status === 'ARRIVED').length;
@@ -56,7 +59,7 @@ export function OverviewView() {
       <div><span className="eyebrow">COMANDO IMPERIAL</span><WorkspaceHeader as="div" title="Colônias" icon="empire"/></div>
     </header>
 
-    <Tabs label="Administração imperial" value={area} onChange={setArea} items={[{id:"worlds",label:"Colônias"},{id:"summary",label:"Resumo"},{id:"actions",label:"Ordens"}]}/><div className="colony-area" hidden={area!=="worlds"}>{worldRoster}
+    <Tabs label="Administração imperial" value={area} onChange={setArea} items={[{id:"worlds",label:"Colônias"},...(narrow?[{id:"planet",label:"Planeta"}]:[]),{id:"summary",label:"Resumo"},{id:"actions",label:"Ordens"}]}/><div className="colony-area" data-area={area} hidden={area!=="worlds"&&area!=="planet"}>{worldRoster}
       <section className="ux-inspector colony-inspector" aria-label="Planeta atual"><div className="px-building-heading"><span className="installation-art">{picture(60)}</span><div><h2>{planet.name}</h2><span className="eyebrow">PLANETA ATUAL{current?.home && ' · MUNDO NATAL'}</span></div></div>
         <p>{state.system.name} · {state.system.x}:{state.system.y}</p>
         <dl className="installation-stats" aria-label="Situação do planeta">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
