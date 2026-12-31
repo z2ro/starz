@@ -281,7 +281,7 @@ Com o B:
 
 ### A frota mais barata que a para
 
-Comando: `python scripts/balance/fortress.py` (cerca de 5 min com 8 processos). Medido em 31/12/2026: procura a frota mais barata, com ataques de hora em hora por até 20 h. Nível 5 é Armas, Blindagem e Escudos 5 e Doutrina naval 3; com mira, no controle.
+Comando: `python scripts/balance/fortress.py` (10 min com 2,5 processadores). Medido em 31/12/2026: procura a frota mais barata, com ataques de hora em hora por até 20 h. Nível 5 é Armas, Blindagem e Escudos 5 e Doutrina naval 3; com mira, no controle.
 
 | Dominion (e o que perde) | antes da regra | hoje |
 |---|---|---|
