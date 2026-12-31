@@ -6,6 +6,7 @@ payments are real. ``CoresAndOrders`` has a simulated clock, ``ServerProcess`` a
 import http.client
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -29,7 +30,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
-from starz.api import galaxy_snapshot
+from starz.api import app, galaxy_snapshot
 from starz.data import Catalog, DataValidationError
 from starz.db import models as m
 from starz.db.store import epoch, utc
@@ -768,14 +769,18 @@ class ServerProcess(Cores):
         self.assertEqual([str(op.id) for op in claims()], [again.json()['operation_id']])
 
     def test_T16_neither_the_log_nor_an_answer_shows_the_technology_of_an_enemy(self):
-        a, _ = self.player()
+        a, home = self.player()
         b, target = self.player()
         secrets = ('electronic_warfare', 'counter_intelligence', 'sensor_array', 'computing')
-        self.store.run(b, lambda e: e.state.universe['levels'].update(dict.fromkeys(secrets[1:], 9)))
+        # Levels that no game has, one for each technology and side: the number alone shows a leak, in any field or text.
+        levels = {empire: {key: round(base + (100 + index) / 1e5, 5) for index, key in enumerate(sorted(self.catalog.items['technologies']))}
+                  for empire, base in ((a, 5), (b, 9))}
+        for empire, chosen in levels.items():
+            self.store.run(empire, lambda e: e.state.universe['levels'].update(chosen))
         self.ships(b, 1, 'odyssey_hull', 'nuclear_drive', 'fusion_fuel')
         probe, attackers = self.ships(a, 1, 'odyssey_hull', 'nuclear_drive', 'fusion_fuel'), self.ships(a, 3, 'vanguard_hull')
         self.intent(a, b, 'war')
-        self.send(a, 'RECON', target, probe)
+        self.send(a, 'ESPIONAGE', target, probe)
         self.send(a, 'ATTACK', target, attackers, doctrine='rupture')
         names = self.account(a), self.account(b)
         # The first heartbeats fail while they write the levels of both empires.
@@ -788,8 +793,13 @@ class ServerProcess(Cores):
                 connection.execute(text('DROP FUNCTION fail() CASCADE'))
             self.login(attacker, names[0])
             self.login(defender, names[1])
+            reads = [path for path, methods in app.openapi()['paths'].items() if path.startswith('/api/') and 'get' in methods]
             stolen = [attacker.get(path, params={'planet_id': target}) for path in ('/api/state', '/api/universe', '/api/universe/stellar')]
-            mine, theirs = (player.get('/api/universe').json() for player in (attacker, defender))
+            answers = {(empire, path): player.get(path.format(planet_id=planet))
+                       for empire, planet, player in ((a, home, attacker), (b, target, defender)) for path in reads}
+            preview = '/api/universe/mission-preview'
+            answers[a, preview] = attacker.post(preview, json={'mission': 'ATTACK', 'ship_ids': attackers, 'target_planet_id': target})
+            mine, theirs = (answers[empire, '/api/universe'].json() for empire in (a, b))
             written = log()
         self.assertIn('UPDATE empire_progress', written)
         self.assertNotIn('[parameters:', written)  # SQLAlchemy cuts long values, so a name could hide in the part left out.
@@ -798,15 +808,28 @@ class ServerProcess(Cores):
         for answer in stolen:
             self.assertEqual(answer.status_code, 400)
             self.assertFalse([secret for secret in secrets if secret in answer.text])
+        def shows(answer, empire):
+            return [key for key, value in levels[empire].items() if re.search(rf'(?<![\d.]){re.escape(str(value))}(?!\d)', answer.text)]
+        self.assertGreaterEqual(set(reads), {'/api/state', '/api/planets', '/api/planets/{planet_id}', '/api/galaxy', '/api/universe',
+                                             '/api/universe/stellar', '/api/universe/stellar/custody'})
+        for (empire, path), answer in answers.items():
+            with self.subTest(path=path, side='attacker' if empire == a else 'defender'):
+                self.assertEqual(answer.status_code, 200, answer.text)
+                self.assertEqual(shows(answer, b if empire == a else a), [])
+        for empire in (a, b):  # The search does find levels: these are the player's own.
+            self.assertEqual(set(shows(answers[empire, '/api/state'], empire)), set(levels[empire]))
         report, = mine['intelligence']
         self.assertTrue(report['interference'])
+        self.assertIn('odyssey_hull', report['ships']['value'])  # The source is in the observation.
         self.assertEqual(report['technology']['status'], 'UNKNOWN')
         for view, side in ((mine, 'attacker'), (theirs, 'defender')):
             battle, = view['battles']
             self.assertEqual(set(battle['technology']), {side})
             shown = json.dumps([view[key] for key in ('battles', 'intelligence', 'reports', 'players')])
             self.assertFalse([secret for secret in secrets if secret in shown])
-        self.assertEqual(mine['battles'][0]['rounds'][0]['targeting']['attacker']['doctrine'], 'balanced')  # The warfare worked.
+        battle = mine['battles'][0]
+        self.assertEqual(battle['rounds'][0]['targeting']['attacker']['doctrine'], 'balanced')  # The warfare worked,
+        self.assertEqual([ship['type'] for ship in battle['defending_fleet_before']], ['odyssey_hull'])  # and its source was seen.
 
 
 class Balance(unittest.TestCase):
