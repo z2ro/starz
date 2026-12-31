@@ -2,6 +2,7 @@
 import unittest
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from starz.api import galaxy_snapshot
@@ -32,8 +33,9 @@ class OrdersAfterColony(unittest.TestCase):
     def ready_ship(self, hull='scout_hull'):
         def build(e):
             e.state.universe['levels']['astrophysics'] = 3
-            e.state.stocks.update(refined_alloy=50000, components=50000, volatiles=50000, ion_fuel=5000)
-            return e.build_ship(hull, 'chemical_drive', 'ion_fuel', now=e.state.last_updated)
+            e.state.stocks.update(refined_alloy=50000, components=50000, volatiles=50000, ion_fuel=5000, fusion_fuel=5000)
+            motor = self.catalog.get('ships', hull).compatible_propulsion[0]
+            return e.build_ship(hull, motor, self.catalog.get('propulsion', motor).compatible_fuels[0], now=e.state.last_updated)
         ship = self.run_engine(build)
         self.settle(ship['ready_at'] + 1)
         return ship['id']
@@ -168,17 +170,151 @@ class OrdersAfterColony(unittest.TestCase):
         self.settle(self.dispatch(ship, **reinforce, ship_ids=[ship, helper])['arrival_at'])
         self.assertEqual(self.dispatch(ship, home['x'] + 1, home['y'], planet_id=self.home)['status'], 'TRANSIT')
 
-    def test_a_survey_from_the_colony_does_not_send_the_player_to_the_home_planet(self):
-        """The return writes the planet of origin on the fleet, although it ends at the colony."""
+    def defenders(self, planet):
+        return self.run_engine(lambda e: [ship['id'] for ship in local_defenders(e, planet)])
+
+    def order_of(self, fleet_id, before=False, **changes):
+        """The open order of a fleet, with these changes in its payload; before: in the form that 0373c76 writes."""
+        with Session(self.db) as session, session.begin():
+            order = session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.resolved == False,
+                                                                 m.UniverseOrder.payload['fleet_id'].astext == fleet_id))
+            payload = {**order.payload, **changes}
+            if before:
+                payload.pop('departure_planet', None)
+                payload['origin_planet'] = self.home
+            order.payload = payload
+            return payload
+
+    def stock(self, planet, resource='raw_ore'):
+        return self.snapshot()['stocks_by_planet'][planet].get(resource, 0)
+
+    def survey_and_back(self, ship, x, y, **changes):
+        """Out and back with the home planet selected."""
+        survey = self.dispatch(ship, x, y, 'SURVEY', planet_id=self.home)
+        self.settle(survey['arrival_at'])
+        self.order_of(survey['id'], **changes)
+        self.settle(self.fleet(survey['id'])['arrival_at'])
+        return self.fleet(survey['id'])
+
+    def test_a_survey_from_the_colony_comes_back_to_the_colony(self):
         ship, fleet, colony = self.found()
         self.reserve(fleet['id'], 500)
-        survey = self.dispatch(ship, colony['x'] + 1, colony['y'], 'SURVEY', planet_id=self.home)
-        self.settle(survey['arrival_at'])
-        self.settle(self.fleet(survey['id'])['arrival_at'])
-        self.assertEqual((self.fleet(survey['id'])['x'], self.fleet(survey['id'])['y']), (colony['x'], colony['y']))
-        with self.assertRaisesRegex(DataValidationError, 'fora dos seus planetas'):
-            self.dispatch(ship, colony['x'] + 1, colony['y'], planet_id=colony['id'])
-        self.assertFalse(self.run_engine(can_colonize))
+        back = self.survey_and_back(ship, colony['x'] + 1, colony['y'])
+        self.assertEqual((back['x'], back['y']), (colony['x'], colony['y']))
+        self.assertEqual((self.defenders(colony['id']), self.defenders(self.home)), ([ship], []))
+        self.assertTrue(self.run_engine(can_colonize))
+        self.run_engine(lambda e: e.state.stocks.update(ion_fuel=1000), colony['id'])
+        self.assertEqual(self.dispatch(ship, colony['x'] + 1, colony['y'], planet_id=colony['id'])['status'], 'TRANSIT')
+
+    def science_ship(self):
+        def research(e):
+            for technology in self.catalog.items['technologies']:
+                e.state.universe['levels'][technology] = max(1, e.state.universe['levels'].get(technology, 0))
+                if technology not in e.state.research['completed']:
+                    e.state.research['completed'].append(technology)
+                    e.state.research['completed_at'][technology] = e.state.last_updated
+            e.state.population_total = 1000
+            e.state.districts['solar_field'] = 30
+        self.run_engine(research)
+        return self.ready_ship('odyssey_hull')
+
+    def test_an_expedition_from_the_colony_brings_its_cargo_to_the_colony(self):
+        _, _, colony = self.found()
+        ship = self.science_ship()
+        there = self.dispatch(ship, 0, 0, 'REINFORCE', planet_id=self.home, target_planet_id=colony['id'])
+        self.settle(there['arrival_at'])
+        self.reserve(there['id'], 5000)
+        out = self.dispatch(ship, colony['x'] + 1, colony['y'], 'EXPEDITION', planet_id=self.home)
+        self.settle(out['arrival_at'])
+        cargo = self.order_of(out['id'])['cargo']['raw_ore']
+        arrival = self.fleet(out['id'])['arrival_at']
+        self.settle(arrival - 1)
+        home, there = self.stock(self.home), self.stock(colony['id'])
+        self.settle(arrival)
+        self.assertGreater(cargo, 1)
+        self.assertGreaterEqual(self.stock(colony['id']) - there, cargo - .01)
+        self.assertLess(self.stock(self.home) - home, cargo / 2)  # One second of production.
+        self.assertIn(ship, self.defenders(colony['id']))
+
+    def test_an_order_of_the_version_before_comes_back_to_the_colony_with_its_cargo(self):
+        ship, fleet, colony = self.found()
+        self.reserve(fleet['id'], 500)
+        before = self.stock(colony['id'])
+        self.survey_and_back(ship, colony['x'] + 1, colony['y'], before=True, cargo={'raw_ore': 5000})
+        self.assertGreaterEqual(self.stock(colony['id']), before + 5000)
+        self.assertEqual((self.defenders(colony['id']), self.defenders(self.home)), ([ship], []))
+
+    def in_open_space(self, ship):
+        """The ship waits in a system without a planet of the player."""
+        home = self.snapshot()
+        away = self.dispatch(ship, home['system_x'] + 1, home['system_y'], planet_id=self.home)
+        self.settle(away['arrival_at'])
+        self.reserve(away['id'], 5000)
+        return home['system_x'] + 1, home['system_y']
+
+    def comes_back_to_open_space(self, fleet_id, place, cargo):
+        """The planet of origin gets this cargo at the arrival, once, and the fleet stands on no planet."""
+        arrival = self.fleet(fleet_id)['arrival_at']
+        self.settle(arrival - 1)
+        before = self.stock(self.home)
+        self.settle(arrival)
+        after = self.stock(self.home)
+        self.assertAlmostEqual(after - before, cargo, delta=1)  # One second of production.
+        self.settle(arrival + 1)
+        self.assertAlmostEqual(self.stock(self.home), after, delta=1)
+        back = self.fleet(fleet_id)
+        self.assertEqual((back['status'], back['x'], back['y']), ('ARRIVED', *place))
+        self.assertEqual(self.defenders(self.home), [])
+        self.assertIsNone(self.snapshot()['universe']['fleet_planets'][fleet_id])
+
+    def expedition_from_open_space(self, before):
+        ship = self.science_ship()
+        x, y = self.in_open_space(ship)
+        out = self.dispatch(ship, x + 1, y, 'EXPEDITION', planet_id=self.home)
+        self.order_of(out['id'], before)
+        self.settle(out['arrival_at'])
+        cargo = self.order_of(out['id'])['cargo']['raw_ore']
+        self.assertGreater(cargo, 5)
+        self.comes_back_to_open_space(out['id'], (x, y), cargo)
+
+    def transport_called_back_to_open_space(self, before):
+        """No order loads cargo in open space, so the cargo is written on the order of a flight."""
+        ship = self.ready_ship()
+        x, y = self.in_open_space(ship)
+        out = self.dispatch(ship, x + 1, y, 'SURVEY', planet_id=self.home)
+        self.order_of(out['id'], before, mission='TRANSPORT', target=self.home, cargo={'raw_ore': 5000})
+        self.settle(out['arrival_at'] - 1)
+        self.recall(out['id'])
+        self.comes_back_to_open_space(out['id'], (x, y), 5000)
+
+    def test_an_expedition_from_open_space_brings_its_cargo_to_the_planet_of_origin(self):
+        self.expedition_from_open_space(before=False)
+
+    def test_an_expedition_of_the_version_before_brings_its_cargo_to_the_planet_of_origin(self):
+        self.expedition_from_open_space(before=True)
+
+    def test_a_transport_called_back_to_open_space_brings_its_cargo_to_the_planet_of_origin(self):
+        self.transport_called_back_to_open_space(before=False)
+
+    def test_a_transport_of_the_version_before_called_back_brings_its_cargo_to_the_planet_of_origin(self):
+        self.transport_called_back_to_open_space(before=True)
+
+    def test_a_fleet_recorded_on_the_wrong_planet_is_read_where_it_stands(self):
+        ship, fleet, colony = self.found()
+        self.reserve(fleet['id'], 500)
+        back = self.survey_and_back(ship, colony['x'] + 1, colony['y'])
+        def record(**place):
+            # What 0373c76 leaves in the database after the return.
+            with Session(self.db) as session, session.begin():
+                progress = session.get(m.EmpireProgress, self.empire_id)
+                progress.payload = {**progress.payload, 'fleet_planets': {back['id']: self.home}}
+                for key, value in place.items():
+                    setattr(session.get(m.Fleet, UUID(back['id'])), key, value)
+        record()
+        self.assertEqual((self.defenders(colony['id']), self.defenders(self.home)), ([ship], []))
+        self.assertIn('eta_seconds', self.dispatch(ship, colony['x'] + 1, colony['y'], planet_id=colony['id'], preview=True))
+        record(x=colony['x'] + 50)
+        self.assertEqual((self.defenders(colony['id']), self.defenders(self.home)), ([], []))
 
     def test_the_map_looks_at_the_ready_ships_as_the_order_does(self):
         x, y, index = self.viable_target()
