@@ -18,7 +18,7 @@ from ..db.store import load, persist, utc, epoch, _planet_summary, validate_stat
 from ..simulation import Engine
 from ..universe import generate_system, colonization_viability
 from ..progression import effect, level, research_quote, building_quote
-from .. import pace
+from .. import pace, wording
 from ..defenses import defense_quote
 from .combat import resolve_battle, resolve_missiles, local_defenders, berth
 from .intelligence import gather_intelligence, intel_view, known_threat
@@ -227,7 +227,8 @@ class PersistentStore:
             self.lock(session)
             universe, now = self.universe(session), self.clock()
             self.settle(session, universe, now)
-            # One empire each time, the one that waits longest: the cost does not grow, and nobody stays far behind.
+            # One empire each time, the one that waits longest: the cost does not grow, and with N empires one waits about
+            # N heartbeats at most.
             oldest = session.scalar(select(m.Empire.id).join(m.EmpireProgress).where(m.Empire.universe_id == universe.id).order_by(m.Empire.last_updated, m.Empire.id).limit(1))
             if oldest:
                 self.engines(session, universe.id, now, only={oldest})
@@ -294,7 +295,7 @@ class PersistentStore:
         else: raise DataValidationError('Ação diplomática desconhecida.')
         if relation: relation.payload = payload
         else: session.add(m.UniverseOrder(universe_id=empire.universe_id, empire_id=empire.id,kind='diplomacy',payload=payload,resolved=True))
-        self.report(e, f'Diplomacia com {other.name}: {payload["status"]}.')
+        self.report(e, f'Diplomacia com {other.name}: {wording.RELATIONS[payload["status"]]}.')
         return payload
 
     def relation(self, session, a, b):
@@ -461,7 +462,8 @@ class PersistentStore:
                 planet=session.get(m.Planet,UUID(destination))
                 local=Engine(self.catalog,load(session,session.get(m.Empire,planet.empire_id),planet_id=planet.id,catalog=self.catalog))
                 for resource,amount in cargo.items():local.state.stocks[resource]=local.state.stocks.get(resource,0)+amount
-                self.report(local, f'Contrato desfeito: o outro império foi extinto. Devolvido: {cargo}.' if p.get('returned') else f'Contrato comercial entregue: {cargo}. Taxa logística já descontada.')
+                goods=wording.cargo(self.catalog,cargo)
+                self.report(local, f'Contrato desfeito: o outro império foi extinto. Devolvido: {goods}.' if p.get('returned') else f'Contrato comercial entregue: {goods}. Taxa logística já descontada.')
                 self.save(session,planet.empire_id,local);session.flush()
                 engines[str(planet.empire_id)]=Engine(self.catalog,load(session,session.get(m.Empire,planet.empire_id),catalog=self.catalog))
             return
@@ -508,7 +510,7 @@ class PersistentStore:
                 stellar_delivery.deliver_colony(session,order,e,target)
                 p={**deepcopy(p),'module_ids':[]}
             for r,n in p['cargo'].items():target_engine.state.stocks[r]=target_engine.state.stocks.get(r,0)+n
-            self.report(target_engine, f'Carga recebida: {p["cargo"]}.')
+            self.report(target_engine, f'Carga recebida: {wording.cargo(self.catalog,p["cargo"]) or "módulos estelares"}.')
         elif mission in {'ESPIONAGE','RECON'} and target and target_engine:
             observed=session.scalars(select(m.StellarUnit).where(m.StellarUnit.universe_id==order.universe_id,m.StellarUnit.empire_id==target.empire_id,m.StellarUnit.planet_id==target.id,m.StellarUnit.state.in_(['operational','damaged']))).all()
             observation=None
@@ -592,7 +594,7 @@ class PersistentStore:
             session.add(m.UniverseOrder(id=successor,universe_id=order.universe_id,empire_id=order.empire_id,kind='mission',payload=payload,due_at=utc(due),resolved=False))
         fleet.update(status='TRANSIT',arrival_at=due)
         order.resolved=True
-        self.report(attacker,f'Interdição na chegada: atraso único de {delay}s. Reserva de retorno preservada.')
+        self.report(attacker,f'Interdição na chegada: atraso único de {wording.duration(delay)}. Reserva de retorno preservada.')
         return True
 
     def recall(self,session,empire,e,fleet_id):
@@ -605,7 +607,7 @@ class PersistentStore:
             if order.payload['mission'] in {'CORE_PICKUP','CORE_TRANSPORT','CORE_RETURN'}:
                 from .stellar_transport import recall
                 return recall(self,session,empire,e,order)
-            require(order.payload['mission'] not in {'RETURN','COLONIZE'},'Retorno ou colonização já comprometidos; recall indisponível.')
+            require(order.payload['mission'] not in {'RETURN','COLONIZE'},'Retorno ou colonização já comprometidos; a frota não pode ser chamada de volta.')
             p=deepcopy(order.payload);duration=None
             require(fleet.get('fuel_reserve',0)>=p['fuel'],'Sem reserva de retorno.')
             order.resolved=True

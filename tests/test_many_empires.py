@@ -1,6 +1,7 @@
 """The cost of a request does not grow with the empires, and an empire that nobody touched loses nothing, on PostgreSQL."""
 import os
 import unittest
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import UUID
@@ -12,12 +13,19 @@ from starz import api
 from starz.data import DataValidationError
 from starz.db import models as m
 from starz.db.store import epoch, utc
+from starz.defenses import build_defense
 from starz.persistent.service import PersistentStore
 import test_empire_lifecycle as lifecycle_fixtures
+import test_stellar_custody as stellar_fixtures
+
+
+class Universe(lifecycle_fixtures.Universe):
+    def updated(self, empire):
+        return epoch(self.empire(empire).last_updated)
 
 
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
-class ManyEmpires(lifecycle_fixtures.Universe):
+class ManyEmpires(Universe):
     def queries(self, call):
         seen = []
         listener = lambda *args: seen.append(args[2])
@@ -27,9 +35,6 @@ class ManyEmpires(lifecycle_fixtures.Universe):
         finally:
             event.remove(self.db, 'after_cursor_execute', listener)
         return len(seen)
-
-    def updated(self, empire):
-        return epoch(self.empire(empire).last_updated)
 
     def freighter(self, empire):
         return self.ships(empire, 'wayfarer_hull')
@@ -160,3 +165,79 @@ class ManyEmpires(lifecycle_fixtures.Universe):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
+class PartiesOfAnOrder(Universe):
+    """A due order first advances each empire that it touches, however long ago that empire was read."""
+    prepare = stellar_fixtures.CustodyPersistence.prepare
+    commission = stellar_fixtures.CustodyPersistence.commission
+    adopt = lifecycle_fixtures.Stars.adopt
+    order = lifecycle_fixtures.Stars.order
+
+    def besieged(self):
+        """A Stargrave of the first empire above the home planet of the second."""
+        store, now, a, b, _, unit = self.commission()
+        self.adopt(store, now, a, b)
+        planet = self.home(b)
+        self.intent(a, b, 'war')
+        self.now[0] = self.order(a, 'attack', unit, planet)['arrival_at']
+        self.state(a)
+        return a, b, unit, planet
+
+    def test_a_stargrave_meets_the_cannon_that_its_target_finished_meanwhile(self):
+        store, now, a, b, _, unit = self.commission()
+        self.adopt(store, now, a, b)
+        planet = self.home(b)
+        cannon = self.store.run(b, lambda e: build_defense(e, 'point_defense'))
+        now[0] = cannon['complete_at'] - 1
+        self.intent(a, b, 'war')
+        attack = self.order(a, 'attack', unit, planet)
+        self.assertLess(self.updated(b), cannon['complete_at'])
+        now[0] = attack['arrival_at']
+        battle = self.state(a)['universe']['battles'][0]
+        self.assertEqual([defense['id'] for defense in battle['defenses_before']], cannon['unit_ids'])
+
+    def test_the_owner_of_an_attacked_stargrave_reads_of_it_at_the_time_of_the_battle(self):
+        a, b, unit, planet = self.besieged()
+        ship = self.store.run(b, lambda e: e.build_ship('vanguard_hull', now=e.state.last_updated))
+        self.now[0] = ship['ready_at']
+        attack = self.send(b, 'ATTACK', planet, [ship['id']], target_stellar_id=unit)
+        self.assertLess(self.updated(a), attack['arrival_at'])
+        self.now[0] = attack['arrival_at']
+        self.state(b)
+        self.now[0] += 5000
+        report = self.state(a)['universe']['reports'][0]
+        self.assertIn('Batalha', report['message'])
+        self.assertEqual(report['at'], attack['arrival_at'])
+
+    def test_a_bombardment_is_refused_by_the_cannon_that_the_target_finished_meanwhile(self):
+        a, b, unit, planet = self.besieged()
+        cannon = self.store.run(b, lambda e: build_defense(e, 'point_defense'))
+        self.now[0] = cannon['complete_at'] + 5000
+        self.assertLess(self.updated(b), cannon['complete_at'])
+        with self.assertRaisesRegex(DataValidationError, 'Sem superioridade orbital'):
+            self.order(a, 'bombard', unit, planet)
+
+    def test_a_trade_adds_its_cargo_to_what_both_sides_have_when_it_is_delivered(self):
+        """Ore that came too early would be processed before it was there."""
+        seller, buyer, other = self.player('seller', rich=True), self.player('buyer', rich=True), self.player('other')
+        for empire, stocks in ((seller, {'raw_ore': 0, 'volatiles': 500}), (buyer, {'raw_ore': 500, 'volatiles': 0})):
+            self.store.run(empire, lambda e: e.state.stocks.update(stocks))
+        market = lambda actor, **data: self.store.transaction(actor, lambda session, empire, e: self.store.market(session, empire, e, data))
+        offer = market(seller, action='offer', give='volatiles', give_amount=500, want='raw_ore', want_amount=500)
+        market(buyer, action='accept', order_id=offer['id'])
+        due = epoch(self.one(m.UniverseOrder, m.UniverseOrder.kind == 'trade_delivery').due_at)
+        def forecast(e):
+            e = deepcopy(e)
+            e.advance(due)
+            return e.state.stocks
+        expected = {empire: self.store.run(empire, forecast) for empire in (seller, buyer)}
+        expected[seller]['raw_ore'] += 450
+        expected[buyer]['volatiles'] += 450
+        self.now[0] = due
+        self.state(other)
+        for empire, stocks in expected.items():
+            found = self.state(empire)['stocks']
+            for resource, amount in stocks.items():
+                self.assertAlmostEqual(found[resource], amount, places=3, msg=resource)

@@ -178,10 +178,11 @@ gasto duplo, ataque com snapshots divergentes e dupla aceitação de oferta. É 
 escolha de correção para a escala local, não arquitetura de MMO de alta concorrência.
 
 Um heartbeat a cada 2 segundos resolve as ordens vencidas de todo o universo mesmo sem
-navegador aberto. Indústria e pesquisa avançam só no império que faz a requisição e nos
-que uma ordem vencida toca, até o instante dela. Para os outros, o heartbeat avança um
-império por vez, o mais atrasado. Uma troca de `STARZ_SPEED` ou de catálogo vale também
-para o tempo que um império ainda não avançou.
+navegador aberto. Indústria e pesquisa avançam no império que faz a requisição, no
+alvo de um bombardeio pedido e nos que uma ordem vencida ou uma extinção toca, até o
+instante dela. Para os outros, o heartbeat avança um império por vez, o mais atrasado.
+Uma troca de `STARZ_SPEED` ou de catálogo vale também para o tempo que um império ainda
+não avançou.
 Se o servidor ficar desligado, o próximo tick/requisição reconcilia
 os timestamps. Chegadas, pesquisa e construções são processadas em ordem temporal;
 não se gera um tick por segundo offline. Reiniciar não reinicia o universo.

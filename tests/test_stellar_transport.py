@@ -591,6 +591,8 @@ class CoreTransportPersistence(unittest.TestCase):
             {'mission': 'TRANSPORT', 'ship_ids': ships, 'module_ids': [tug_id], 'cargo': {},
              'target_planet_id': colony_id, 'x': x, 'y': y}))
         now[0] += 2*(cargo['arrival_at']-now[0])+1; store.tick()
+        with Session(self.db) as session:
+            self.assertIn('Carga recebida: módulos estelares.', list(session.scalars(select(m.Notice.message).where(m.Notice.empire_id == actor))))
         reinforcement = store.transaction(actor, lambda session, empire, e: store.dispatch(session, empire, e,
             {'mission': 'REINFORCE', 'ship_ids': ships, 'target_planet_id': colony_id, 'x': x, 'y': y, 'cargo': {}}))
         now[0] = reinforcement['arrival_at']; store.tick()

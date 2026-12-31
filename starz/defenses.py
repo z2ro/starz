@@ -1,5 +1,4 @@
 """Planet-owned structures and paid manufacturing queues; no fleet entities."""
-import re
 from copy import deepcopy
 from math import ceil, isfinite
 from uuid import uuid4, uuid5, NAMESPACE_URL
@@ -77,9 +76,6 @@ def defense_quote(engine,id,count=1,repair=None):
     if industrial<item.industrial_requirement:links.append({'label':'Ampliar indústria','path':'/development?building=processor'})
     if any('energia' in r for r in requirements):links.append({'label':'Ampliar energia','path':'/development?building=solar_field'})
     if any('Trabalhadores' in r for r in requirements):links.append({'label':'Gerenciar população','path':'/development?section=population'})
-    for entries in c.items.values():
-        for content in sorted(entries.values(),key=lambda d:-len(d.id)):
-            requirements=[re.sub(r'(?<![a-z0-9_])'+re.escape(content.id)+r'(?![a-z0-9_])',content.name,r) for r in requirements]
     return {'links':links,'id':id,'count':count,'unit_cost' :{r:v*factor for r,v in item.cost.items()},'work_rate':1+effect(c,s,'build_speed'),'cost':{r:ceil(v*count*factor) for r,v in item.cost.items()},'duration':pace.seconds(item.duration*count*factor/(1+effect(c,s,'build_speed'))),'requirements':requirements}
 
 
