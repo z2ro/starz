@@ -1,7 +1,8 @@
 """Scenarios of docs/development/starz-3-acceptance.md that no other test shows.
 
 The cores are synthetic wrecks with a paid history, as in the custody fixture; orders, battles, journeys and
-payments are real. ``CoresAndOrders`` has a simulated clock, ``ServerProcess`` a server that is killed.
+payments are real, but T24 empties a fuel reserve and T58 adds a colony by hand. ``CoresAndOrders`` has a simulated
+clock, ``ServerProcess`` a server that is killed.
 """
 import http.client
 import json
@@ -558,7 +559,7 @@ class CoresAndOrders(Cores):
         self.assertEqual((row.state, row.payload['energy']), ('sealed_relic', 0))
         self.assertIsNotNone(self.row(m.StellarSource, row.source_id).removed_at)
 
-    def test_T43_no_stellar_row_points_into_another_universe(self):
+    def test_T43_the_composite_keys_refuse_a_row_of_another_universe(self):
         a, home = self.player()
         b, _ = self.player()
         self.ships(a, 1, 'vanguard_hull')
