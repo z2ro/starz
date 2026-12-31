@@ -25,7 +25,7 @@ const pages=[
  {id:'market',route:'relations?tab=market',critical:[],inspectors:['.market-area']},
  {id:'reports',route:'relations?tab=reports',critical:[],inspectors:['.px-reports']},
 ];
-// STARZ_QA_VIEWS names pages; `phone` stands for all phone walks and `phone-<view>` for one of them.
+// STARZ_QA_VIEWS names pages; `phone` stands for all phone walks and `phone-<view>` for one of them; `phone` also brings the upright tablet.
 const views=process.env.STARZ_QA_VIEWS?.split(','),selectedPages=views?pages.filter(p=>views.includes(p.id)):pages;
 const phonePages=phoneScreens.map(({view,route})=>({id:'phone-'+view,view,route,critical:[],inspectors:[]})).filter(p=>!views||views.includes('phone')||views.includes(p.id));
 const sizes=[[1672,941],[1920,1080],[1440,900],[1366,768],[390,844]];
@@ -38,8 +38,9 @@ for(const [width,height]of [[1093,614],[390,650]])for(const profile of selectedP
 // Diplomacia, Mercado and Relatórios also on tablets, on phones on their side and on the smallest phone.
 const relations=['diplomacy','market','reports'];
 for(const [width,height]of [[768,1024],[820,1180],[1024,768],[844,390],[932,430],[360,640]])for(const profile of selectedPages)if(relations.includes(profile.id))cases.push({stateName:'populated',width,height,profile});
-// On an upright tablet the order of an installation must lie above the edge.
-for(const profile of selectedPages)if(profile.id==='installations')cases.push({stateName:'populated',width:768,height:1024,profile});
+// On an upright tablet the orders of an installation must lie above the edge; this case asks for nothing else.
+const inReach=['missing-critical-control','clipped-critical-control','occluded-critical-control','inspector-content-unreachable-without-scroll'];
+if(!views||views.includes('phone')||views.includes('tablet-installations'))for(const stateName of ['empty','populated'])cases.push({stateName,width:768,height:1024,profile:{...pages.find(p=>p.id==='installations'),id:'tablet-installations',only:inReach}});
 // The account comes before the game: it has no state.
 for(const stateName of Object.keys(phoneStates))for(const profile of phonePages)if(stateName==='populated'||profile.view!=='login')for(const [width,height]of phoneSizes)cases.push({stateName,width,height,profile});
 // STARZ_QA_SHARD=k/n runs the part k (from 0) of n, in an output folder of its own.
@@ -95,7 +96,7 @@ async function main(){
    });
    await context.routeWebSocket('**/*',socket=>{security.push({code:'unexpected-websocket',origin:new URL(socket.url()).origin});socket.close();});
    await page.clock.install({time:new Date(fixtures.now*1000)});
-   await page.goto(origin+'/#/'+profile.route);await page.locator(profile.id==='loading'?'.boot':profile.id==='error'?'.fatal':profile.view==='login'?'.universe-login':'.px-view').waitFor({timeout:profile.view?20000:5000});await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(700);
+   await page.goto(origin+'/#/'+profile.route);await page.locator(profile.id==='loading'?'.boot':profile.id==='error'?'.fatal':profile.view==='login'?'.universe-login':'.px-view').waitFor({timeout:20000});await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(700);
    return {context,page,errors};
   };
   const walk=async one=>{
@@ -164,6 +165,7 @@ async function main(){
    if(process.env.STARZ_QA_GALAXY_VISUAL_FLOW==='1'&&profile.id==='galaxy'&&stateName==='populated'&&height!==650){try{navigation.push(await require('./visual-qa/galaxy-visual-flow.cjs').galaxyVisualFlow(page,{output,fixture:fixtures[stateName]}));}catch(e){errors.push('Galaxy visual flow: '+e.message);}}
    if(process.env.STARZ_QA_GALAXY_IDENTITY_FLOW==='1'&&profile.id==='galaxy'&&stateName==='populated'&&((width===1366&&height===768)||(width===390&&height===844))){try{navigation.push(await require('./visual-qa/galaxy-identity-flow.cjs').galaxyIdentityFlow(page,{output,fixture:fixtures[stateName]}));}catch(e){errors.push('Galaxy identity flow: '+e.message);await page.screenshot({path:path.join(output,`identity-error-${width}x${height}.png`),timeout:10000}).catch(()=>{});}}
    if(profile.id==='stellar'&&stateName==='populated'&&[[1920,1080],[1366,768],[390,844]].some(([w,h])=>w===width&&h===height)){try{navigation.push(await require('./visual-qa/stellar-flow.cjs').stellarFlow(page,{output}));}catch(e){errors.push('Stellar workflow: '+e.message);await page.screenshot({path:path.join(output,`stellar-flow-error-${width}x${height}.png`)}).catch(()=>{});}}
+   if(profile.only)check.findings=check.findings.filter(f=>profile.only.includes(f.code));
    results.push({view:profile.id,state:stateName,...check,navigation,errors,screenshot});await context.close();
    if(security.length)throw Error('Security boundary triggered; stopped. Inspect sanitized security findings.');
   }

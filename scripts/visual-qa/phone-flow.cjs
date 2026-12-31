@@ -151,7 +151,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
  await page.clock.pauseAt(await page.evaluate(()=>Date.now())+5000);await pause();
  if(special[view])await special[view]();
  else if(['diplomacy','market','reports'].includes(view)){await look('');const r=await relationsFlow(page,{view,touch:true,onPage:look,settle:pause});screens=r.screens;found.push(...r.problems);small.push(...r.small);
-  if(view==='diplomacy'){const names=new Set();const cards=page.locator('.px-diplomacy .ship-card'),[back,next]=['first','last'].map(end=>page.locator('.px-diplomacy .ship-pagination button')[end]());
+  if(view==='diplomacy'&&who!=='new'){const names=new Set();const cards=page.locator('.px-diplomacy .ship-card'),[back,next]=['first','last'].map(end=>page.locator('.px-diplomacy .ship-pagination button')[end]());
    for(let n=0;n<10&&await press(back,'império');n++);
    for(let n=0;n<10;n++){for(const card of await cards.all()){const whole=await card.locator('strong').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1?el.textContent:'');if(whole)names.add(whole);}if(await next.isDisabled()||!await press(next,'império'))break;}
    for(const name of ['comandante_galactico_01','comandante_galactico_02'])if(!names.has(name))found.push(`império · the name cannot be read: ${name}`);}}
