@@ -1,4 +1,5 @@
 """The record of a match, as Markdown tables and as data."""
+import json
 from collections import Counter
 from statistics import median
 
@@ -62,12 +63,11 @@ def report(accounts, seconds, errors):
 
 def compare(first, second):
     """The two records side by side, in days of the designed pace."""
-    import json
     runs = [json.load(open(path)) for path in (first, second)]
     rows = []
     for name in runs[0]['accounts']:
         marks = [r['accounts'][name]['marks'] for r in runs]
-        for m in ('Primeira nave', 'Primeiro levantamento', 'Tier 2', 'Colônia 1 fundada', 'Colônia 1: processador', 'Tier 3'):
+        for m in ('Primeira nave', 'Primeiro levantamento', 'Tier 2', 'Colônia 1 fundada', 'Colônia 1: mina', 'Colônia 1: processador', 'Tier 3'):
             if all(m in x for x in marks):
                 a, b = marks[0][m], marks[1][m]
                 rows.append([name, m, f'{a:.2f}', f'{b:.2f}', f'{b - a:+.2f} ({100 * (b - a) / a:+.0f}%)'])

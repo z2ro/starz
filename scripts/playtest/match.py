@@ -1,6 +1,7 @@
 """Plays one match against a server that is already up and writes its record. run.sh starts both.
 
 Usage: python match.py HOST [--until stargrave|tier3] [--minutes 75] [--out DIR]
+``tier3`` ends when the three accounts have tier III and the first colony has a processor.
 """
 import argparse
 import json
@@ -44,7 +45,9 @@ def main():
             thread.start()
         while time.time() - began < args.minutes * 60:
             time.sleep(1)
-            if args.until == 'stargrave' and accounts[0].done or args.until == 'tier3' and all('Tier 3' in a.marks for a in accounts):
+            if args.until == 'stargrave' and accounts[0].done:
+                break
+            if args.until == 'tier3' and all('Tier 3' in a.marks for a in accounts) and 'Colônia 1: processador' in accounts[1].marks:
                 break
         stop.set()
         for thread in threads:
