@@ -210,7 +210,7 @@ class Colonization(Content):
 
 
 class Lifecycle(Content):
-    """Real days on the server clock; the universe speed does not shorten them."""
+    """``protection_days`` follow the universe speed; ``extinction_days`` are real days."""
     protection_days: Positive
     extinction_days: Positive
 

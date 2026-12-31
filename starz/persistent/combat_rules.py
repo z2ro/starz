@@ -16,6 +16,7 @@ SUBSYSTEMS = ('containment', 'shielding', 'control', 'propulsion', 'weapons')
 
 # Exceptional unit, never a hull/engine catalog entry. Strength chosen on 31/12/2026 (balance.md 4.9).
 # Stored units keep absolute values: a new maximum needs a migration like d09000000001.
+# ``energy_regen`` is per second of the designed pace; STARZ_SPEED multiplies it.
 STELLAR_RULES = {
     'structural_hp': 160_000, 'subsystem_hp': 12_000, 'shield_capacity': 40_000,
     'energy_capacity': 10000, 'containment_floor': 1000, 'energy_regen': 1,

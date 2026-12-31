@@ -284,8 +284,10 @@ class PersistentStore:
         if intent == 'war':
             require(not lifecycle.protected(self.catalog, other, e.state.last_updated), f'{other.name} está sob proteção de iniciante e não pode receber declaração de guerra.')
             if lifecycle.protected(self.catalog, empire, e.state.last_updated):
-                empire.protection_ended_at = utc(e.state.last_updated)
                 self.report(e, 'Sua proteção de iniciante terminou: você declarou guerra.')
+            # Written for both sides: a slower universe must not give the protection back in the middle of a war.
+            for side in (empire, other):
+                side.protection_ended_at = side.protection_ended_at or utc(e.state.last_updated)
             payload.update(status='war', proposal=None)
         elif intent == 'propose': payload.update(proposal=str(empire.id),proposal_status='allied')
         elif intent == 'accept':
