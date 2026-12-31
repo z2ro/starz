@@ -1,9 +1,11 @@
 import {WorkspaceHeader} from '../pixel-command/master/MasterUI';
 import {ContentPages} from '../pixel-command/ContentPages';
 import {Tabs} from '../components/ui/Tabs';
-import {useState} from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
-import { fmt, label } from '../app/format';
+import {useMemo,useState} from 'react';
+import {surfaceGeneration} from '../universe/PlanetDiorama';
+import {PlanetThumb} from '../galaxy/PlanetThumb';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
+import { fmt, formatTemperatureKelvin, label } from '../app/format';
 import { HomeworldBadge } from '../components/planet/HomeworldBadge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Icon } from '../components/ui/Icon';
@@ -26,28 +28,40 @@ export function OverviewView() {
   const selectedWorldId = activePlanetId ?? state.active_planet?.id;
   const actions: StrategicAction[] = [];
   if (!state.research.active) actions.push({ title: 'Pesquisa inativa', detail: 'Nenhum programa científico está em andamento.', to: '/research', icon: 'research', tone: 'research' });
-  if (state.capacities.construction_slots_available > 0) actions.push({ title: 'Capacidade de construção disponível', detail: `${fmt(state.capacities.construction_slots_available)} slot(s) livre(s) no planeta atual.`, to: '/development', icon: 'operations', tone: 'active' });
-  if (state.capacities.shipyard_slots_available > 0) actions.push({ title: 'Estaleiro disponível', detail: `${fmt(state.capacities.shipyard_slots_available)} slot(s) de montagem livre(s).`, to: '/shipyard', icon: 'shipyard', tone: 'active' });
+  if (state.capacities.construction_slots_available > 0) actions.push({ title: 'Capacidade de construção disponível', detail: `${fmt(state.capacities.construction_slots_available)} equipe(s) de construção livre(s) no planeta atual.`, to: '/development', icon: 'operations', tone: 'active' });
+  if (state.capacities.shipyard_slots_available > 0) actions.push({ title: 'Estaleiro disponível', detail: `${fmt(state.capacities.shipyard_slots_available)} vaga(s) de montagem livre(s).`, to: '/shipyard', icon: 'shipyard', tone: 'active' });
   if (transit > 0) actions.push({ title: 'Movimento em andamento', detail: `${fmt(transit)} frota(s) em trânsito.`, to: '/fleets', icon: 'fleets', tone: 'warning' });
   else if (arrived > 0) actions.push({ title: 'Frota disponível para ordens', detail: `${fmt(arrived)} frota(s) estacionada(s).`, to: '/fleets', icon: 'fleets', tone: 'active' });
   if (actions.length < 4 && worlds.length > 1) actions.push({ title: 'Gerenciar mundos', detail: `${fmt(worlds.length)} mundos sob controle imperial.`, to: '/universe', icon: 'planetActive', tone: 'active' });
   const visibleActions = actions.slice(0, 4);
 
+  // The server sends the climate of the current planet only, so only this one has its true picture here.
+  const generation = useMemo(() => surfaceGeneration(state, catalog), [state, catalog]);
+  const current = worlds.find(world => world.id === selectedWorldId);
+  const picture = (size: number) => generation ? <PlanetThumb settings={generation} size={size} /> : <Icon name="planetActive" className="ui-icon" />;
+  const { planet } = state.system, { total, available, capacity } = state.population;
+  const facts = [['População', `${fmt(total)} / ${fmt(capacity)}`], ['Mão de obra livre', fmt(available)], ['Energia livre', fmt(state.capacities.energy_generation - state.capacities.energy_consumption)], ['Temperatura', formatTemperatureKelvin(planet.temperature)], ['Água', `${fmt(planet.water)} %`], ['Obras', fmt(state.construction.length)]];
+
   const worldRoster = (<section className="overview-worlds" data-count={worlds.length} aria-label="Mundos imperiais">
         <SectionHeader title="Mundos imperiais" eyebrow="COLÔNIAS E MUNDO NATAL" count={worlds.length} />
         {worlds.length ? <ContentPages label="Colônias" className="world-roster">{worlds.map(world => {
           const selected = world.id === selectedWorldId;
-          return <button className={`world-row ${selected ? 'selected' : ''}`} type="button" key={world.id} onClick={() => setActivePlanetId(world.id)} aria-pressed={selected} aria-label={`Selecionar planeta ${world.name}`}><span className="world-row-icon"><Icon name={selected ? 'planetActive' : 'planet'} className="ui-icon" /></span><span className="world-row-name"><strong>{world.name}</strong><small>{world.x}:{world.y} · planeta {world.planet_index + 1}</small></span><span className="world-row-population"><span>POPULAÇÃO</span><strong>{fmt(world.population_total)}</strong></span>{world.home && <HomeworldBadge portuguese/>}<span className="world-row-chevron" aria-hidden="true">→</span></button>;
-        })}</ContentPages> : <EmptyState title="Sem mundos materializados" icon="planet">Os mundos sob controle aparecerão aqui.</EmptyState>}
+          return <button className={`world-row ${selected ? 'selected' : ''}`} type="button" key={world.id} onClick={() => setActivePlanetId(world.id)} aria-pressed={selected} aria-label={`Selecionar planeta ${world.name}`}><span className="world-row-icon">{selected ? picture(48) : <Icon name="planet" className="ui-icon" />}</span><span className="world-row-name"><strong>{world.name}</strong><small>{world.x}:{world.y} · planeta {world.planet_index + 1}</small></span>{world.home && <HomeworldBadge portuguese/>}<span className="world-row-population"><strong>{fmt(world.population_total)}</strong><span>habitantes</span></span><span className="world-row-state">{selected ? 'Atual' : 'Abrir →'}</span></button>;
+        })}</ContentPages> : <EmptyState title="Nenhum mundo" icon="planet">Os mundos do império aparecem aqui.</EmptyState>}
+        {worlds.length === 1 && <p className="world-hint">Para fundar uma colônia, escolha um planeta viável na <Link to="/galaxy">Galáxia</Link>.</p>}
       </section>);
 
-  return <div className="overview-command strategy-colonies">
+  return <div className="command-board overview-command strategy-colonies">
     <header className="overview-command-header">
-      <div><span className="eyebrow">COMANDO IMPERIAL</span><WorkspaceHeader as="div" title="Estado do império" icon="empire"/><p>{state.system.name} · {state.system.x}:{state.system.y} · {fmt(worlds.length)} mundo{worlds.length === 1 ? '' : 's'} controlado{worlds.length === 1 ? '' : 's'}</p></div>
-      <div className="overview-command-context"><Icon name="planetActive" className="ui-icon" /><span>PLANETA ATUAL</span><strong>{state.system.planet.name}</strong></div>
+      <div><span className="eyebrow">COMANDO IMPERIAL</span><WorkspaceHeader as="div" title="Colônias" icon="empire"/></div>
     </header>
 
-    <Tabs label="Administração imperial" value={area} onChange={setArea} items={[{id:"worlds",label:"Colônias"},{id:"summary",label:"Resumo"},{id:"actions",label:"Ordens"}]}/><div className="colony-area" hidden={area!=="worlds"}>{worldRoster}</div>
+    <Tabs label="Administração imperial" value={area} onChange={setArea} items={[{id:"worlds",label:"Colônias"},{id:"summary",label:"Resumo"},{id:"actions",label:"Ordens"}]}/><div className="colony-area" hidden={area!=="worlds"}>{worldRoster}
+      <section className="ux-inspector colony-inspector" aria-label="Planeta atual"><div className="px-building-heading"><span className="installation-art">{picture(60)}</span><div><h2>{planet.name}</h2><span className="eyebrow">PLANETA ATUAL{current?.home && ' · MUNDO NATAL'}</span></div></div>
+        <p>{state.system.name} · {state.system.x}:{state.system.y}</p>
+        <dl className="installation-stats" aria-label="Situação do planeta">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+        <div className="fleet-actions">{selectedWorldId && <button type="button" className="primary" onClick={() => setActivePlanetId(selectedWorldId)}>Abrir planeta</button>}<Link className="button" to="/development">Instalações</Link><Link className="button" to="/economy">Produção</Link></div></section>
+    </div>
     <div className="overview-command-main" hidden={area!=="summary"}>
       <section className="empire-summary" aria-label="Resumo imperial">
         <SectionHeader title="Resumo imperial" eyebrow="ESTADO ATUAL" />

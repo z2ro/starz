@@ -30,7 +30,9 @@ describe('Imperial Command Overview', () => {
     expect(screen.getByText('120')).toBeInTheDocument();
     expect(screen.getByText('1 estacionada(s) · 1 em trânsito')).toBeInTheDocument();
     expect(screen.getByText('Engenharia orbital')).toBeInTheDocument();
-    expect(screen.getByText('PLANETA ATUAL').parentElement).toHaveTextContent('Gaia');
+    const current = screen.getByRole('region', { name: 'Planeta atual' });
+    expect(current).toHaveTextContent('Gaia');
+    expect(current).toHaveTextContent('100 / 140');
     expect(screen.queryByText('Recursos essenciais')).not.toBeInTheDocument();
     expect(screen.queryByText('REGISTRO RECENTE')).not.toBeInTheDocument();
   });
@@ -40,9 +42,21 @@ describe('Imperial Command Overview', () => {
     expect(screen.getAllByLabelText('Homeworld — mundo principal do império')).toHaveLength(1);
     const homeworld = screen.getByRole('button', { name: 'Selecionar planeta Gaia' });
     expect(homeworld).toHaveAttribute('aria-pressed', 'true');
-    expect(homeworld.querySelector('.ui-icon')).toHaveStyle({ '--icon': "url('/static/icons/stellar-atlas/icon-planet-active.svg')" });
+    expect(homeworld.querySelector('.planet-thumb')).toBeInTheDocument();
+    expect(homeworld).toHaveTextContent('100habitantesAtual');
+    const colony = screen.getByRole('button', { name: 'Selecionar planeta Aurelia' });
+    expect(colony.querySelector('.planet-thumb')).toBeNull();
+    expect(colony).toHaveTextContent('Abrir');
     fireEvent.click(screen.getByRole('button', { name: 'Selecionar planeta Aurelia' }));
     expect(setActivePlanetId).toHaveBeenCalledWith('colony');
+  });
+
+  it('points to the galaxy while there is a single world', () => {
+    renderOverview();
+    expect(screen.queryByRole('link', { name: 'Galáxia' })).toBeNull();
+    cleanup();
+    renderOverview({ ...state, planets: state.planets!.slice(0, 1) });
+    expect(screen.getByRole('link', { name: 'Galáxia' })).toHaveAttribute('href', '/galaxy');
   });
 
   it('derives strategic actions from live state and routes them to real flows', () => {
