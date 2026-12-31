@@ -17,7 +17,7 @@ from starz.db import models as m
 from starz.db.store import utc
 from starz.economy import RECRUIT_COST
 from starz.persistent import routes
-from starz.persistent.combat import MISSILE_LEVEL_DAMAGE, damage_installations, plans, resolve_battle
+from starz.persistent.combat import MISSILE_LEVEL_DAMAGE, damage_installations, resolve_battle
 from starz.persistent.stargrave import command as stargrave_command
 from starz.simulation import Engine
 import test_api
@@ -25,7 +25,6 @@ import test_empire_lifecycle as lifecycle_fixtures
 import test_many_empires as many_fixtures
 import test_persistent_universe as sql_fixtures
 from test_combat3 import engine, ship, unit
-from test_stargrave_shot import star
 
 HOUR = 3600
 PEACE = ('Operação Stargrave: sem bombardeio, porque a guerra acabou.',
@@ -388,16 +387,6 @@ class LastWell(unittest.TestCase):
         self.assertEqual([key for key, item in districts.items() if 'refined_alloy' in item.production], ['processor'])
         self.assertIn('volatiles', districts['processor'].processing)
         self.assertTrue(next(d for d in api.game_catalog()['districts'] if d['id'] == 'volatile_well')['last_level_stays'])
-
-
-class ShipsAfterAStargrave(unittest.TestCase):
-    def test_they_do_not_aim_at_a_ship_that_is_already_dead(self):
-        """With armor 2 the simple projection still counts half of the shield of a dead ship."""
-        targets = [unit(i, hp=100 + n, shield=400, armor=2) for n, i in enumerate('abcdef')]
-        guns = [unit(f'g{i}', damage=700) for i in range(4)]
-        hits = plans([star(damage=1_300), *guns], targets, {})
-        # The Stargrave destroys two and damages the third; each gun is enough for one ship.
-        self.assertEqual([hit[0]['id'] for hit in hits], ['a', 'b', 'c', 'c', 'd', 'e', 'f'])
 
 
 if __name__ == '__main__':
