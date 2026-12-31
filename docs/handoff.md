@@ -118,7 +118,7 @@ O que está implementado:
 - **Terreno do planeta real.** `DevelopmentView` deriva semente, família e parâmetros com `createVisualDescriptor` e passa `generation` ao diorama. O chão é amostrado com `samplePlanet`/`planetSurfaceColor`, os mesmos do globo da Visão geral. Sem identidade ou família, usa o preset da família derivada (ou `terran`) com o ID do planeta como semente.
 - **Local de pouso determinístico**: primeira planície de terra firme entre candidatos semeados. A pegada da colônia é sempre terra; fora dela valem costa, oceano e biomas do gerador.
 - **Relevo em colunas de 0,25**, plano sob a colônia, em terraços ao fundo e limitado entre a câmera e os edifícios. As bordas escurecem até o fundo `#020711`.
-- **Pipeline de pixel aprovado** (`ShipPixelPipeline`, paleta padrão, contorno e dither), mirando cerca de 240 linhas de baixa resolução.
+- **Pipeline de pixel aprovado** (`ShipPixelPipeline`, paleta padrão, contorno e dither), mirando cerca de 320 linhas de baixa resolução em Instalações e 250 em Defesas, quando o painel tem altura para isso.
 - **Câmera dimétrica 2:1** (azimute 45°, elevação 30°), sem rotação; zoom contínuo de 0,6× a 3×.
 - **Natureza por bioma da célula** (árvores, arbustos, rochas, formações minerais, gelo), nunca sobre setores, vias ou à frente dos edifícios.
 - **Doze instalações com modelo procedural e microanimação**: as três anteriores mais `solar_field`, `processor`, `volatile_well`, `manufacturing`, `orbital_shipyard` (estação em órbita), `research_lab`, `civil_lab`, `military_lab` e `fundamental_lab`. `orbital_battery` não tem modelo, pois Instalações a oculta no modo persistente.
@@ -173,7 +173,7 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 **Produção**
 - Tela única, sem abas: capacidade no topo, diagrama da cadeia em colunas (`economyLayers`), detalhe à direita.
 - Cada recurso mostra produção, consumo e saldo líquido. A taxa antiga (`nominalRate`) é bruta.
-- Processador com insumo abaixo de 1 unidade fica marcado como sem insumo.
+- Processador com estoque zerado de um insumo só aparece parado se nenhuma instalação do planeta produz esse insumo (`productionStatus`, pelas regras de `starz.economy.produce`).
 - Os números são nominais: não descontam cobertura de energia ou de trabalhadores. Mostrar produção efetiva por instalação exigiria dado novo do servidor.
 - `buildingArt` saiu de DevelopmentView para [buildingArt](../frontend/src/universe/buildingArt.ts).
 
@@ -194,11 +194,12 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 
 - Estaleiro, Frotas, Colônias e Produção usam a classe `command-board`, que recebe os estilos do painel de Instalações, Defesas e Pesquisa. O bloco está no fim de `master-workspaces.css`.
 - [ShipThumb](../frontend/src/components/ships/ShipThumb.tsx) mostra a figura da nave nos cartões. [shipPictures](../frontend/src/components/ships/shipPictures.ts) desenha cada modelo uma vez por sessão, com os modelos e o pipeline já aprovados; sem WebGL fica o ícone de nave.
-- Estaleiro: custo, motivos da recusa e "Construir nave" ficam fora da paginação do painel.
-- Frotas: um cartão por frota e um para as naves disponíveis. Naves em montagem não contam como disponíveis.
-- Colônias: figura real só no planeta atual, porque o servidor envia o clima só dele. Os outros mundos usam o ícone de planeta.
+- Estaleiro: "Construir nave" fica fora da paginação do painel. Custo e motivos da recusa ficam junto dele; com até 700 px de largura ou 760 px de altura, são as primeiras páginas do painel. O botão espera a resposta da ordem e o estado novo.
+- Com até 700 px de largura ou 760 px de altura, o paginador e o botão do painel dividem a última linha em Estaleiro, Frotas e Produção.
+- Cartões com páginas ([CardPages](../frontend/src/views/CardPages.tsx)): trocar de página seleciona o primeiro cartão dela, em Frotas e no Estaleiro de celulares baixos.
+- Frotas: um cartão por frota e um para as naves disponíveis. Naves em montagem não contam como disponíveis. Missão e rota da frota ficam junto do botão de retorno.
+- Colônias: figura real só no planeta atual, porque o servidor envia o clima só dele. Os outros mundos usam o ícone de planeta. Com até 1180 px de largura, o painel do planeta atual é a aba Planeta.
 - Produção no celular: abas Cadeia, Detalhe e Capacidade; escolher um item da cadeia abre Detalhe.
-- Limite conhecido: em 390×650 a ação principal continua visível, mas o paginador do painel fica encoberto em Estaleiro e Produção.
 
 ## 6. Validação recente e evidências locais
 
@@ -319,7 +320,7 @@ A pasta `referencias/` está **não rastreada** e pertence ao responsável. Não
 2. Decidir a força da Stargrave em batalha: custa cerca de 40 Dominion e causa menos dano por salva que dois (`STELLAR_RULES`).
 3. Escalar recrutamento e combustível de viagem, que ficaram fora do passe de ritmo.
 4. Continuar a análise visual, uma tela por vez: Diplomacia, Mercado.
-5. Pendências pequenas: painel de detalhe da Produção no visual antigo; arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
+5. Pendências pequenas: arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
 
 Decisões respondidas pelo responsável:
 
