@@ -1,6 +1,6 @@
 """Exceptional units on real orbital anchors, using the existing combat and settler."""
 from copy import deepcopy
-from math import ceil, isfinite
+from math import ceil, floor, isfinite
 
 from sqlalchemy import select
 
@@ -39,6 +39,19 @@ def unit_view(row, now):
     return {'id': str(row.id), 'source_id': str(row.source_id), 'project_id': str(row.project_id),
             'system_id': str(row.system_id), 'planet_id': str(row.planet_id) if row.planet_id else None,
             'state': row.state, 'payload': deepcopy(row.payload), 'stocks': dict(row.stocks)}
+
+
+def energy_shortage(energy, cost):
+    """What a Stargrave lacks to begin an operation. The rate is in real seconds, at any STARZ_SPEED."""
+    need, capacity = cost + STELLAR_RULES['containment_floor'], STELLAR_RULES['energy_capacity']
+    text = (f'Energia insuficiente: a Stargrave tem {floor(energy)} e precisa de {need} '
+            f'({cost} para a operação e {STELLAR_RULES["containment_floor"]} de piso de contenção). ')
+    if need > capacity:
+        return text + f'Ela guarda no máximo {capacity}: escolha um destino mais perto.'
+    minutes, seconds = divmod(ceil((need-energy)/STELLAR_RULES['energy_regen']), 60)
+    hours, minutes = divmod(minutes, 60)
+    wait = ' '.join(f'{n} {unit}' for n, unit in ((hours, 'h'), (minutes, 'min'), (seconds, 's')) if n)
+    return text + f'No ritmo atual, de {STELLAR_RULES["energy_regen"]} por segundo, faltam {wait}.'
 
 
 def capable(snapshot, capability):
@@ -242,7 +255,8 @@ def command(store, session, empire, e, data):
         distance = travel_distance((origin.x, origin.y), (destination.x, destination.y), intra_system=True)
         duration = travel_seconds(distance, STELLAR_RULES['gravitational_speed'])
         cost = ceil(distance * STELLAR_RULES['travel_energy_per_distance'])
-    require(energy-cost >= STELLAR_RULES['containment_floor'], 'Energia insuficiente acima do piso de contenção.')
+    if energy-cost < STELLAR_RULES['containment_floor']:
+        raise DataValidationError(energy_shortage(energy, cost))
     result = {'unit_id': str(row.id), 'target_planet_id': str(target.id), 'action': action,
               'order_id': str(order_id), 'departure_at': now, 'arrival_at': now+duration,
               'energy_cost': cost, 'experiment': experiment, 'experimental': True}

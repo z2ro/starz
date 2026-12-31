@@ -83,7 +83,7 @@ class LocalPlanetEconomyTests(unittest.TestCase):
         state.stocks_by_planet['b']['ion_fuel'] = 100
         state.planet_id = 'b'
         state.stocks = state.stocks_by_planet['b']
-        with self.assertRaisesRegex(DataValidationError, 'Selecione o planeta onde'):
+        with self.assertRaisesRegex(DataValidationError, 'Selecione esse planeta para dar a ordem'):
             dispatch(engine, 1, 0, [ship['id']])
 
         state.planet_id = 'a'

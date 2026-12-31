@@ -197,7 +197,7 @@ class PostgresTests(unittest.TestCase):
         self.settle(outbound['arrival_at'])
         back = self.store.transaction(self.empire_id, lambda session, empire, e: self.store.recall(session, empire, e, outbound['id']))
         self.settle(back['arrival_at'])
-        with self.assertRaisesRegex(DataValidationError, 'Selecione o planeta onde'):
+        with self.assertRaisesRegex(DataValidationError, 'Selecione esse planeta para dar a ordem'):
             self.dispatch(ship['id'], x + 1, y, planet_id=second_id)
         before = self.store.run(self.empire_id, lambda e: copy.deepcopy(e.state.stocks_by_planet))
         mission = self.dispatch(ship['id'], x + 1, y, planet_id=home_id)

@@ -53,6 +53,29 @@ class StargraveOperations(unittest.TestCase):
             self.assertEqual(str(record.source_id),project['source_id'])
             self.assertIsNotNone(session.get(m.StellarSource,record.source_id).removed_at)
 
+    def test_a_refusal_for_energy_says_what_is_missing_and_how_long_it_takes(self):
+        store,now,a,b,project,unit=self.commission()
+        home=store.run(a,lambda e:e.state.planet_id)
+        request={'unit_id':unit,'action':'move','target_planet_id':home,'idempotency_key':uuid4().hex}
+        cost=self.command(store,a,{**request,'preview':True})['energy_cost']
+        with Session(self.db) as session,session.begin():
+            row=session.get(m.StellarUnit,UUID(unit));row.payload={**row.payload,'energy':250.5,'energy_at':now[0]}
+        wait=cost+1000-250  # 1 of energy per second, rounded up.
+        minutes,seconds=divmod(wait,60)
+        with self.assertRaises(DataValidationError) as refused:self.command(store,a,request)
+        self.assertEqual(str(refused.exception),f'Energia insuficiente: a Stargrave tem 250 e precisa de {cost+1000} ({cost} para a operação e 1000 de piso de contenção). '
+            f'No ritmo atual, de 1 por segundo, faltam {minutes} min'+(f' {seconds} s.' if seconds else '.'))
+        now[0]+=wait-1
+        with self.assertRaisesRegex(DataValidationError,'faltam 1 s'):self.command(store,a,request)
+        now[0]+=1
+        self.assertEqual(self.command(store,a,request)['energy_cost'],cost)
+
+    def test_a_journey_above_the_capacity_is_not_a_matter_of_time(self):
+        from starz.persistent.stargrave import energy_shortage
+        text=energy_shortage(10000,9100)
+        self.assertIn('precisa de 10100',text);self.assertIn('guarda no máximo 10000: escolha um destino mais perto',text);self.assertNotIn('faltam',text)
+        self.assertIn('faltam 2 h 30 min.',energy_shortage(0,8000))
+
     def test_conventional_fleet_can_defeat_real_commissioned_unit_without_containment(self):
         store,now,a,b,project,unit=self.commission()
         home=store.run(a,lambda e:e.state.planet_id)
