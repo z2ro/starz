@@ -5,9 +5,31 @@ import { FLEET_DESIGNS } from '../shipgeometrylab/FleetStudy';
 import { modelForDescriptor, type ShipDesignId } from '../visual/ShipDesignRegistry';
 import { presentationScale } from '../spacescenelab/orbit';
 import type { SpaceSceneDescriptor } from '../visual-state/types';
-import { geographicKey, liveGeneration, representativeShip } from './livePresentation';
+import { createVoxelBuilding } from '../universe/VoxelBuilding';
+import { geographicKey, hasShipyard, liveGeneration, representativeShip } from './livePresentation';
 
-/** Descriptor consumer only: no API, moon/station factories or orbital gameplay. */
+/** From the scene centre to the approved camera. */
+export const VIEW_DIRECTION = new THREE.Vector3(3.4, 3.5, 4.6);
+
+/** Display staging on the default view plane: over the upper right limb, clear of the ship, the title and the mode buttons.
+ *  `turn` and `tilt` show the station nearly from the side, where the wheel, the wings and the dock stay apart. */
+const STATION = { right: 0.88, up: 0.92, toward: 1.75, scale: 0.36, turn: 0.45, tilt: 0.3 };
+
+/** The voxel station of the colony scene, posed for the approved camera. */
+function createStation() {
+  const model = createVoxelBuilding('orbital_shipyard', false)!, { group } = model;
+  model.animate(0);
+  group.position.copy(new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3())).negate();
+  // A short lamp on the camera side keeps the shaded faces readable; its range ends before the planet and the ship.
+  const lamp = new THREE.PointLight('#d6eff5', 1.6, 1.25, 1);
+  const staging = new THREE.Group(), pose = new THREE.Group(); staging.name = 'Orbital shipyard station';
+  pose.add(group); pose.position.set(STATION.right, STATION.up, STATION.toward); pose.rotation.set(STATION.tilt, STATION.turn, 0); pose.scale.setScalar(STATION.scale);
+  lamp.position.set(STATION.right, STATION.up, STATION.toward + 0.65);
+  staging.add(pose, lamp); staging.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(VIEW_DIRECTION, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+  return { root: staging, animate: model.animate, dispose: model.dispose };
+}
+
+/** Descriptor consumer only: no API, moon factory or orbital gameplay. */
 export function createLiveSceneModel() {
   const root = new THREE.Group(); root.name = 'Gameplay-driven scene'; root.visible = false;
   const shipDisplay = new THREE.Group(); root.add(shipDisplay);
@@ -16,6 +38,7 @@ export function createLiveSceneModel() {
   type ProceduralShip = ReturnType<typeof FLEET_DESIGNS[number]['create']>;
   let ship: ProceduralShip | null = null;
   const shipCache = new Map<ShipDesignId, ProceduralShip>();
+  let station: ReturnType<typeof createStation> | null = null;
   let key: string | null = null, descriptor: SpaceSceneDescriptor | null = null, disposed = false, visualTime = 0;
   let generationCount = 0;
   const sun = new THREE.Vector3();
@@ -44,6 +67,9 @@ export function createLiveSceneModel() {
         cities.material.uniforms.uIntensity.value = next.civilization.intensity;
         cities.material.uniforms.uSun.value.copy(sun);
       }
+      const shipyard = hasShipyard(next);
+      if (shipyard && !station) station = createStation();
+      if (station) { if (shipyard) root.add(station.root); else root.remove(station.root); }
       const selected = representativeShip(next);
       const design = selected ? modelForDescriptor(selected.design) : null;
       ship = design ? shipCache.get(design) ?? null : null;
@@ -79,11 +105,12 @@ export function createLiveSceneModel() {
       visualTime += delta;
       planet.root.rotation.y = visualTime * 0.035;
       planet.cloudLayer.rotation.y = visualTime * 0.035 * 1.35;
+      station?.animate(visualTime);
     },
     dispose() {
       if (disposed) return; disposed = true;
       if (planet) disposeLabObject(planet.root);
-      shipCache.forEach(item => item.dispose()); shipCache.clear(); root.clear();
+      shipCache.forEach(item => item.dispose()); shipCache.clear(); station?.dispose(); root.clear();
     },
   };
 }
