@@ -61,6 +61,8 @@ class District(Content):
     science_domain: Literal["civil", "military", "fundamental"] | None = None
     duration: float = Field(gt=0)
     workforce: int = Field(ge=0)
+    # It uses its workers when it operates, but an order to build it does not ask for free ones.
+    builds_without_free_workers: bool = False
     energy_generation: float = Field(default=0, ge=0)
     energy_consumption: float = Field(default=0, ge=0)
     production: dict[str, Positive] = Field(default_factory=dict)

@@ -349,7 +349,7 @@ class Engine:
         district: District = self.catalog.get("districts", district_id)  # type: ignore[assignment]
         require_available(self.catalog, self.state, district)
         capacities = self.capacities()
-        if capacities["available_population"] < district.workforce:
+        if capacities["available_population"] < district.workforce and not district.builds_without_free_workers:
             raise DataValidationError("população disponível insuficiente")
         if district.energy_consumption > 0 and capacities["energy_generation"] - capacities["energy_consumption"] < district.energy_consumption:
             raise DataValidationError("capacidade energética insuficiente")

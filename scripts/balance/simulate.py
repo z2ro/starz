@@ -79,7 +79,7 @@ class Player:
         limits = self.e.storage_limits()
         if any(n > limits[r] for r, n in quote['cost'].items()) and key != 'storage_depot':
             return self.build('storage_depot', now, depth + 1)
-        if caps['available_population'] < district.workforce:
+        if caps['available_population'] < district.workforce and not district.builds_without_free_workers:
             housing = (100 + sum(self.c.get('districts', k).population_capacity * n for k, n in self.s.districts.items()))
             room = housing - self.s.population_total
             amount = min(room, max(20, district.workforce))
