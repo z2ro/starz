@@ -56,6 +56,9 @@
  .master-ui .px-mission-planner:has(>.px-mission-confirm:not([hidden]))>.ux-empty{display:block;margin:0 0 4px;padding:0;border:0;background:none}
  .master-ui .px-mission-planner:has(>.px-mission-confirm:not([hidden]))>.ux-empty>:is(h3,p){display:none}
  .master-ui .px-mission-planner:has(>.px-mission-confirm:not([hidden]))>.ux-empty>.button{display:flex;align-items:center;justify-content:center;min-height:44px}
+ /* Step 2 of a mission: the whole option in each list, and the links of a mission 44 px high. */
+ .master-ui .px-mission-destination a{display:flex;align-items:center;min-height:44px}
+ .master-ui :is(.px-mission-destination,.workspace-dialog) :is(.universe-fields,section) select{padding-inline:8px;font-size:13px}
  .master-ui .page-item>[data-content-block]>:is(h2,h3,p){margin-block:0}
  .master-ui .viewport-panel-tabs .tabs>button{white-space:normal;line-height:1.2}
  .master-ui .installation-stats dt{font-size:10px;letter-spacing:0;overflow-wrap:normal;word-break:normal}
@@ -88,6 +91,19 @@
  .master-ui .ux-inspector .installation-stats:not([aria-label="Situação do planeta"]){grid-template-columns:repeat(3,minmax(min-content,1fr))}
  .master-ui .build-review .installation-stats{grid-template-columns:repeat(3,minmax(min-content,1fr))}
 }
+/* The fields of a mission: one list below the other, and a resource takes more room than its amount. */
+@media(max-width:700px){
+ .master-ui .px-mission-destination .universe-fields:has(select){display:grid;gap:4px 8px}
+ .master-ui .px-mission-destination .universe-fields:has(select):has(input){grid-template-columns:minmax(0,206px) minmax(0,1fr)}
+ .master-ui .px-mission-destination .universe-fields:has(select) label{margin:0;gap:2px}
+ .master-ui .px-mission-destination .universe-fields select{margin-top:0}
+}
+/* On a low phone the short names of the doctrines stand beside their label, so that the weapon profile stays on the page. */
+@media(max-width:700px) and (max-height:760px){
+ .master-ui .px-mission-destination .universe-fields:has(select):not(:has(input)) label:first-child{flex-flow:row wrap;align-items:center;gap:0 8px}
+ .master-ui .px-mission-destination .universe-fields:has(select):not(:has(input)) label:first-child>select{flex:1;width:auto}
+ .master-ui .px-mission-destination .universe-fields:has(select):not(:has(input)) label:first-child>small{flex-basis:100%}
+}
 @media(max-width:375px){
  .master-ui .resource-indicator{padding:2px;gap:4px}
  .master-ui .resource-indicator>.px-icon{width:18px;height:18px}
@@ -119,6 +135,8 @@
  .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm))):has(>.content-pages:not(.inactive-pages)>nav[hidden])>:is(button,.travel-planner,.stellar-confirm){grid-column:1/-1}
  .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm))):has(>.content-pages){grid-template-rows:repeat(4,auto) minmax(0,1fr) auto}
  .master-ui :is(.mission-step,.galaxy-spatial-detail,.stellar-detail:where(:has(>.stellar-confirm)))>.content-pages>nav small{display:none}
+ /* The pages of a step take all the free height, whatever lies in them: a part that once was too high would else keep the area too low for itself. */
+ .master-ui .mission-step:not([hidden]):has(>.content-pages){grid-template-rows:repeat(4,auto) minmax(0,1fr) auto}
  .master-ui .galaxy-spatial-detail>.travel-planner>:is(p,small){display:none}
  .master-ui .galaxy-spatial-detail>.travel-planner>.planet-order-buttons{display:flex;gap:4px;margin:0}
  .master-ui .galaxy-spatial-detail .travel-planner>.planet-order-buttons>*{flex:1 1 auto;min-width:min-content;overflow-wrap:normal;word-break:normal;letter-spacing:0;font-size:12px!important;min-height:44px;margin:0}
