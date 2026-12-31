@@ -242,6 +242,8 @@ class Straight(Commander):
         order = self.home.order('/api/universe/stargrave', {'unit_id': self.unit['id'], 'action': action, 'target_planet_id': planet['id'],
                                                            'idempotency_key': str(uuid4())})
         self.tell(what, order and f'custa {order["energy_cost"]} de energia, conclui em {order["arrival_at"] - order["departure_at"]:.0f} s reais', calls)
+        if order and action == 'attack':
+            self.war[-1]['attack'] = (planet['id'], 'attacker', order['departure_at'])
         if order:  # Until the next reading, which has what the order did.
             self.unit['payload']['active_order_id'] = order['order_id']
         return order
@@ -263,7 +265,6 @@ class Straight(Commander):
                 return False
             if not self.stellar_command(f'Stargrave ataca {name} ({n}ª batalha)', 'attack', planet):
                 return False
-            self.mark('Stargrave ataca')
             yield from self.wait(lambda: not self.unit.get('payload', {}).get('active_order_id'), 60)
             self.news()
             self.condition(f'depois de atacar {name}')
@@ -741,7 +742,6 @@ class Guard(Commander):
                 elif 'indisponível nesta órbita' in detail:
                     orbit = None
             if fleet:
-                self.mark('Stargrave é atacada')
                 known = len(self.battles)
                 yield from self.wait(lambda: time.time() > fleet['home_at'] + .3)
                 self.news()

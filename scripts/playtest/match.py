@@ -2,7 +2,8 @@
 
 Usage: python match.py HOST [--until stargrave|tier3] [--minutes 75] [--out DIR]
 ``stargrave`` ends with the peace after the Stargrave attacked and was attacked. ``tier3`` ends when the accounts have tier III and the first
-colony has a processor. Exit code 3: the limit of minutes passed before the Stargrave attacked and was attacked, or before the end of ``tier3``.
+colony has a processor. Exit code 3: the battle reports do not have the Stargrave as attacker and as defender, or the limit of minutes passed
+before the end of ``tier3``.
 """
 import argparse
 import json
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from plans import GUARD, PREY, RAIDER, STAR, Casual, Fleets, Guard, Straight
 from record import report
+from war import fought
 
 
 def live(account, stop, errors):
@@ -61,9 +63,9 @@ def main():
     (args.out / f'{args.host}.json').write_text(json.dumps(data, ensure_ascii=False, indent=1))
     (args.out / f'{args.host}.md').write_text(text)
     print(text, flush=True)
-    fought = 'Stargrave ataca' in accounts[0].marks and 'Stargrave é atacada' in accounts[3].marks
-    if not (fought if args.until == 'stargrave' else ended):
-        print(f'O limite de {args.minutes:g} min passou antes de ' + ('a Stargrave atacar e ser atacada.' if args.until == 'stargrave' else 'as contas chegarem ao fim.'), file=sys.stderr)
+    if not (fought(accounts) if args.until == 'stargrave' else ended):
+        print('Os relatórios de batalha não têm a Stargrave atacando e sendo atacada.' if args.until == 'stargrave' else
+              f'O limite de {args.minutes:g} min passou antes de as contas chegarem ao fim.', file=sys.stderr)
         sys.exit(3)
 
 

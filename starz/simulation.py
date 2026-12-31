@@ -438,7 +438,7 @@ class Engine:
 
     def _pay(self, costs: dict[str, float]) -> None:
         stocks = self.state.stocks
-        missing = [f"{wording.name(self.catalog, key)} ({wording.amount(amount)})" for key, amount in costs.items() if stocks.get(key, 0) < amount]
+        missing = [f"{wording.name(self.catalog, key)} ({wording.needed_amount(amount)})" for key, amount in costs.items() if stocks.get(key, 0) < amount]
         if missing:
             raise DataValidationError("recursos locais insuficientes: " + ", ".join(missing))
         for key, amount in costs.items():
