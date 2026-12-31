@@ -1,5 +1,7 @@
 """Recruitment and travel in the pace of the persistent universe: a new account meets no wall and a fleet that left home can return."""
+import json
 import os
+import subprocess
 import sys
 import unittest
 from types import SimpleNamespace
@@ -105,6 +107,28 @@ class Prices(unittest.TestCase):
     def test_the_recruitment_technology_does_not_make_the_components_cheaper(self):
         self.assertAlmostEqual(self.paid(0)['components'], 40)
         self.assertAlmostEqual(self.paid(3)['components'], 40)
+
+    def test_the_screen_shows_the_price_that_the_server_charges(self):
+        """Runs the helper of the screen in Node, with the catalog and the levels that the API sends."""
+        e = new_engine(universe_catalog())
+        # No technology has a recruitment milestone today; this one keeps the two formulas equal if one gets it.
+        e.catalog.get('technologies', 'habitation').milestones = {2: {'recruitment': .05}}
+        cases = [{}, {'recruitment': 1}, {'recruitment': 50}, {'habitation': 1}, {'habitation': 2, 'recruitment': 3}]
+        script = '''import {readFileSync} from 'node:fs';
+            import {RECRUIT_PEOPLE, recruitPrice} from './frontend/src/universe/recruitment.ts';
+            const {technologies, cases} = JSON.parse(readFileSync(0, 'utf8'));
+            console.log(JSON.stringify({people: RECRUIT_PEOPLE, prices: cases.map(empire_levels => recruitPrice({technologies}, {empire_levels}))}));'''
+        technologies = [t.model_dump() for t in e.catalog.items['technologies'].values()]
+        run = subprocess.run(['node', '--experimental-strip-types', '--input-type=module', '-e', script], cwd=ROOT, text=True, capture_output=True,
+                             input=json.dumps({'technologies': technologies, 'cases': cases}))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        screen = json.loads(run.stdout)
+        for levels, shown in zip(cases, screen['prices'], strict=True):
+            with self.subTest(levels=levels):
+                e.state.universe['levels'] = levels
+                charged = recruit_cost(screen['people'], effect(e.catalog, e.state, 'recruitment'))
+                self.assertEqual(shown.keys(), charged.keys())
+                for resource, amount in charged.items(): self.assertAlmostEqual(shown[resource], amount)
 
 
 class WayHome(unittest.TestCase):
