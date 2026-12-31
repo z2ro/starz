@@ -105,7 +105,7 @@ Desde `ce9f547` a rota `#/development` tem **uma única tela**, no formato pedid
 
 - O seletor de visualização e a **Colônia 2D foram removidos** a pedido do responsável. `LivingColonyScene.tsx` e seu teste foram apagados; a arte em `frontend/assets/buildings/living-colony/` continua no repositório, sem uso.
 - A grade de cartões antiga permanece apenas como **fallback automático sem WebGL** (é também o caminho exercitado pelos testes em jsdom).
-- `solar_field` e `volatile_well` não têm arte de conceito e aparecem com ícone genérico na faixa.
+- Todas as instalações da faixa têm arte de conceito; `solar_field`, `volatile_well` e `storage_depot` receberam a delas em 31/12/2026.
 
 ### Superfície 2.5D: reescrita em 15/11/2026 (`d6a6cdc`)
 
@@ -149,7 +149,7 @@ Resultado de uma análise visual geral pedida pelo responsável, que aprovou com
 - **Abas**: um estilo único para todo `.tabs[role=tablist]` em `master-ui.css`. Afeta todas as telas.
 - Barra lateral: o selo "Universo persistente" é ocultado abaixo de 960 px de altura, onde cobria o item Mercado.
 
-Recomendações da análise ainda não feitas: estilo único para selects, campos e barras de rolagem; arte de `solar_field` e `volatile_well`.
+Recomendações da análise ainda não feitas: estilo único para selects, campos e barras de rolagem.
 
 ### Paleta, Defesas, Pesquisa e Produção (`17ee6ce`, 16/11/2026)
 
@@ -207,6 +207,8 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 - `diplomacyOrders` lista as quatro ordens. Desligadas: aceitar sem proposta recebida e guerra contra império sob proteção. Toda declaração de guerra passa por um aviso.
 - O item escolhido é guardado pela chave. Se ele sai da lista, o painel diz isso e não oferece ordem.
 - Depois de uma ordem, os botões esperam o estado novo e pelo menos 700 ms, para um clique duplo enviar uma ordem só.
+- "Publicar oferta" usa cartões só com mais de 1180 px de largura e 860 px de altura. Abaixo disso, os campos ficam nas páginas do painel, como no celular: o que fica fora de `ContentPages` é cortado pelo shell.
+- `STARZ_QA_VIEWS=diplomacy,market,reports node scripts/visual-qa.cjs` percorre abas, cartões e páginas e falha se um campo, texto ou ação ficar fora de alcance ([relations-flow.cjs](../scripts/visual-qa/relations-flow.cjs)). Inclui tablets e celular deitado.
 - Mercado abre em "Ofertas abertas". O estado não traz o prazo de entrega, então a tela não mostra um número.
 
 ## 6. Validação recente e evidências locais
@@ -325,7 +327,6 @@ A pasta `referencias/` está **não rastreada** e pertence ao responsável. Não
 ## 9. Próximo passo recomendado, sem autorização implícita
 
 1. Jogar com `STARZ_SPEED` alto e ajustar o ritmo pela experiência real.
-2. Pendências pequenas: arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
 
 Decisões respondidas pelo responsável:
 
