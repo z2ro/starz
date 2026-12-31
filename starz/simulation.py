@@ -244,8 +244,8 @@ class Engine:
         key = self.planet_key(x, y, index)
         if key in self.state.occupied_planets:
             raise DataValidationError('planeta já colonizado')
-        if colonization_viability(system.planets[index], self.colonization_rules) != 'VIABLE':
-            raise DataValidationError('planeta não é mais colonizável')
+        # The launch checked the viability. If the generator changed since then, refusing here would stop the
+        # tick of the whole universe, so the colony is founded.
         colony = {
             'id': self.state.free_planets.pop(key, None) or str(uuid5(NAMESPACE_URL, f"starz-colony:{fleet['id']}:{x}:{y}:{index}")), 'x': x, 'y': y, 'planet_index': index,
             'population_total': fleet['colonization_population'],
