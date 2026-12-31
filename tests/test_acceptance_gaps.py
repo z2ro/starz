@@ -46,6 +46,10 @@ DAY = 86400
 PASSWORD = 'twelve-good-characters'
 STELLAR = (m.StellarSource, m.StellarProject, m.StellarModule, m.StellarUnit, m.StellarOperation, m.StellarLedger)
 WAR_FLEET = ('leviathan_hull', 'nuclear_drive', 'fusion_fuel')
+# The server of the tests. It ends when its standard input closes, so also when the process of the tests is killed.
+SERVER = '''import os, sys, threading, uvicorn
+threading.Thread(target=lambda: (sys.stdin.read(), os._exit(1)), daemon=True).start()
+uvicorn.run('starz.api:app', host='127.0.0.1', port=int(sys.argv[1]))'''
 
 
 def together(*calls):
@@ -608,8 +612,8 @@ class ServerProcess(Cores):
         env = {**os.environ, 'DATABASE_URL': os.environ['PERSISTENT_TEST_DATABASE_URL'], 'PGOPTIONS': '-csearch_path=' + self.schema,
                'PGAPPNAME': 'server-under-test'}
         with tempfile.TemporaryFile('w+') as log:
-            process = subprocess.Popen([sys.executable, '-m', 'uvicorn', 'starz.api:app', '--host', '127.0.0.1', '--port', str(port)],
-                                       env=env, stdout=log, stderr=subprocess.STDOUT)
+            process = subprocess.Popen([sys.executable, '-c', SERVER, str(port)], env=env,
+                                       stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
 
             def read():
                 log.seek(0)
@@ -629,7 +633,7 @@ class ServerProcess(Cores):
                 yield client, read
             finally:
                 process.send_signal(signal.SIGKILL)
-                process.wait()
+                process.communicate()
 
     def until(self, condition):
         limit = time.monotonic() + 30
