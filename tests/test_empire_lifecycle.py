@@ -6,6 +6,8 @@ from datetime import timedelta
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -530,6 +532,28 @@ class Access(Universe):
         self.store.tick()
         self.assertEqual(visitor.get('/api/universe').status_code, 401)
         self.assertIsNone(self.one(m.PlayerSession))
+
+    def test_down_and_up_again_after_an_extinct_player_returned(self):
+        extinct = []
+        self.enter('someone', 'register')
+        for _ in range(2):
+            self.now[0] += 366 * DAY
+            extinct.append(self.one(m.Empire, m.Empire.extinct_at.is_(None)).id)
+            self.enter('someone')
+        # A name that already ends like the mark of the downgrade.
+        with Session(self.db) as session, session.begin():
+            session.get(m.Empire, extinct[0]).name = f'someone (extinto {extinct[0]})'
+        before = self.dump()['empire']
+        self.assertEqual(len(before), 3)
+        config = Config('alembic.ini')
+        for call, revision in ((command.downgrade, 'd07000000001'), (command.upgrade, 'head')) * 2:
+            with self.db.begin() as connection:
+                config.attributes['connection'] = connection
+                call(config, revision)
+        self.assertEqual(self.dump()['empire'], before)
+        with self.db.begin() as connection:
+            config.attributes['connection'] = connection
+            command.check(config)
 
     def test_two_logins_at_once_make_one_new_empire(self):
         self.enter('someone', 'register')
