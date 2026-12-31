@@ -21,7 +21,7 @@ const phoneScreens=[
  {view:'diplomacy',route:'relations',need:[]},{view:'market',route:'relations?tab=market',need:[]},{view:'reports',route:'relations?tab=reports',need:[]},
  {view:'stellar',route:'stellar',fresh:['Reservar estrela'],need:[/^Revisar custódia/]},
 ];
-// Who plays: an empire with everything, one that can pay for nothing, and an account of the first minute without orders. The value is the shared data under it.
+// Who plays: an empire with everything, one that is short of everything, and an account of the first minute without orders. The value is the shared data under it.
 const phoneStates={populated:'populated',poor:'populated',new:'empty'};
 /** States that the shared data has not: names of 24 letters that differ at the end, a proposal under protection, high costs, a battle, the news of a return. */
 function phoneData(source,view,who='populated'){
@@ -62,7 +62,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
  };
  const scope=async()=>await page.locator('dialog[open]').count()?page.locator('dialog[open]').last():page.locator('#app');
  const button=(area,name)=>area.getByRole('button',{name,exact:typeof name==='string'}).filter({visible:true});
- const tab=name=>page.locator('.px-page').getByRole('tab',{name,exact:true}).filter({visible:true});
+ const tab=name=>page.locator('.px-page').getByRole('tab',{name,exact:typeof name==='string'}).filter({visible:true});
  const close=async where=>{const before=await page.locator('dialog[open]').count();await press(button(await scope(),'Fechar'),where);if(await page.locator('dialog[open]').count()===before)await page.keyboard.press('Escape');await pause();};
  /** Every page of every deck in view; a part too large for its page is opened in the full screen. */
  const pages=async(where,depth=0)=>{
@@ -106,6 +106,32 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
    }
   }
  };
+ /** The browser changes the size of the page while a field is in use: the keyboard comes and goes, or the phone turns and turns back. The frame stays in its place and the button acts. What went wrong came only in some runs. */
+ const resized=async(where,{runs=10,start,field,type,sizes,button:name,acted})=>{
+  const whole=page.viewportSize();if(who!=='populated'||whole.width!==390||whole.height!==844)return;
+  for(let run=0;run<runs;run++){
+   await start();const at=field();if(!await press(at,where))return;
+   for(const [width,height]of [...sizes,[390,844]]){
+    // The clock runs while the size changes: the layouts on the way are measured too, as in a real browser.
+    await page.clock.resume();await page.setViewportSize({width,height});await page.waitForTimeout(250);await page.clock.pauseAt(await page.evaluate(()=>Date.now())+1000);await pause();
+    // Typing goes to the field in use: a tap would first move it into view.
+    if(height===sizes[0][1]){await page.keyboard.press('Control+a');await page.keyboard.type(type);await pause();if(height===400)continue;}
+    const size=`${where} ${width}x${height}`;await look(size);refuse(true);await press(button(page.locator('.px-page'),name),size);await page.waitForTimeout(50);await pause(200);refuse(false);
+    if(!await acted())found.push(`${size} · the button does nothing: ${name}`);
+    const toast=page.locator('.toast button');if(await toast.count())await press(toast.first(),size);
+    if([width,height].join()!=='390,844'){await start();await press(field(),size);}
+   }
+  }
+ };
+ /** The keyboard leaves a review in the full screen less room than it needs: the field in use stays and keeps what is typed. */
+ const typedInReview=async()=>{
+  const {width,height}=page.viewportSize();if(who!=='populated'||width!==390||height!==650)return;
+  await press(tab(screen.detail),'quantidade');await press(button(page.locator('.px-page'),'Revisar'),'quantidade');
+  const field=page.locator('dialog[open]').getByLabel('Quantidade',{exact:true});if(!await field.isVisible()||!await press(field,'quantidade')){found.push('quantidade · not in reach: Quantidade');return;}
+  await page.setViewportSize({width,height:400});await page.waitForTimeout(100);await pause(200);await page.keyboard.press('Control+a');await page.keyboard.type('4');await pause();
+  const value=await field.inputValue().catch(()=>'gone');if(value!=='4')found.push(`quantidade · the field lost what was typed: ${value}`);
+  await page.setViewportSize({width,height});await page.waitForTimeout(100);await pause(200);await look('quantidade');await close('quantidade');
+ };
  const special={
   async login(){
    await look('entrar');await press(button(page,/independente/),'entrar');await look('criar conta');await press(button(page,/Já tenho/),'criar conta');
@@ -130,6 +156,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
    await press(step(3),'3 sem naves');await pages('3 sem naves');await press(step(2),'2');await pages('2 sem naves');await press(step(1),'1');await tabs('1',['Etapas da missão']);
    if(who==='new')return;
    await press(tab('Por classe'),'1');const amount=page.getByLabel('Quantidade Horizon'),more=page.locator('.px-mission-ships [data-qa-next]:visible');for(let n=0;n<20&&!await amount.isVisible()&&await more.count()&&await press(more,'1');n++);if(await amount.isVisible())await amount.fill('1');else found.push('1 · not in reach: Quantidade Horizon');
+   const count=page.locator('.px-mission-ships input[type=number]:visible');await resized('1 em uso',{start:async()=>{await press(step(1),'1');await pause();},field:()=>count.first(),type:'1',sizes:[[844,390]],button:/^Escolher destino/,acted:async()=>await step(2).getAttribute('aria-selected')==='true'});await press(step(1),'1');
    await press(button(page,/^Escolher destino/),'1');const mission=page.getByLabel('Missão',{exact:true});
    for(const value of await mission.locator('option').evaluateAll(all=>all.map(o=>o.value))){if(!await mission.isVisible()){found.push('2 · not in reach: Missão');break;}await mission.selectOption(value);await pause();await pages(`2 ${value}`);}
    await press(button(page,/^Revisar missão/),'2');await pages('3 com naves');
@@ -151,11 +178,12 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
  await page.clock.pauseAt(await page.evaluate(()=>Date.now())+5000);await pause();
  if(special[view])await special[view]();
  else if(['diplomacy','market','reports'].includes(view)){await look('');const r=await relationsFlow(page,{view,touch:true,onPage:look,settle:pause});screens=r.screens;found.push(...r.problems);small.push(...r.small);
+  if(view==='market')await resized('oferta em uso',{start:async()=>{await press(tab(/^Ofertas abertas/),'oferta');await press(tab('Publicar oferta'),'oferta');},field:()=>page.getByLabel('Quantidade oferecida',{exact:true}),type:'2',sizes:[[390,400]],button:'Publicar oferta',acted:async()=>await page.locator('.toast').count()>0});
   if(view==='diplomacy'&&who!=='new'){const names=new Set();const cards=page.locator('.px-diplomacy .ship-card'),[back,next]=['first','last'].map(end=>page.locator('.px-diplomacy .ship-pagination button')[end]());
    for(let n=0;n<10&&await press(back,'império');n++);
    for(let n=0;n<10;n++){for(const card of await cards.all()){const whole=await card.locator('strong').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1?el.textContent:'');if(whole)names.add(whole);}if(await next.isDisabled()||!await press(next,'império'))break;}
    for(const name of ['comandante_galactico_01','comandante_galactico_02'])if(!names.has(name))found.push(`império · the name cannot be read: ${name}`);}}
- else{await tabs('');if(screen.list&&!(who==='new'&&view==='fleets'))await items();if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await press(button(page,/Mostrar seleção/),'seleção');await tabs('seleção');}}
+ else{if(view==='defense')await typedInReview();await tabs('');if(screen.list&&!(who==='new'&&view==='fleets'))await items();if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await press(button(page,/Mostrar seleção/),'seleção');await tabs('seleção');}}
  const names=[...seen];
  for(const wanted of screen.read??[])if(!read.some(t=>wanted.test(t)))found.push(`cannot be read: ${wanted}`);
  for(const wanted of who==='new'&&screen.fresh||screen.need)if(!(wanted instanceof RegExp?names.some(n=>wanted.test(n)):wanted.split('|').some(w=>names.some(n=>n===w||n.startsWith(w+' ·')))))found.push(`not in reach: ${wanted}`);
