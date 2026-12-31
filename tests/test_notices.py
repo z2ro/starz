@@ -165,9 +165,11 @@ class Bombardment(many_fixtures.Universe):
         a, b, unit, order, before = self.prepared()
         self.intent(a, b, 'neutral')
         self.intent(b, a, 'accept')
+        self.assertEqual([self.reports(empire)[0] for empire in (a, b)], [
+            'Operação Stargrave: sem bombardeio, porque a guerra acabou.',
+            'O bombardeio estelar detectado não aconteceu, porque a guerra acabou.'])
         before = {empire: self.reports(empire) for empire in (a, b)}
-        mine, theirs = self.finish(order, before)
-        self.assertEqual((len(mine), theirs), (1, ['O bombardeio estelar detectado não aconteceu, porque a guerra acabou.']))
+        self.assertEqual(self.finish(order, before), [[], []])
 
     def test_a_bombardment_that_comes_names_the_planet_and_is_told_once(self):
         a, b, unit, order, before = self.prepared()

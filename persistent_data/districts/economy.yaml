@@ -93,6 +93,7 @@
   duration: 875
   workforce: 4
   builds_without_free_workers: true
+  last_level_stays: true
   energy_consumption: 2
   production:
     volatiles: 10

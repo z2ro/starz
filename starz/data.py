@@ -63,6 +63,8 @@ class District(Content):
     workforce: int = Field(ge=0)
     # It uses its workers when it operates, but an order to build it does not ask for free ones.
     builds_without_free_workers: bool = False
+    # Its last level on a planet cannot be demolished: inhabitants and alloy need what it alone produces. War can still destroy it.
+    last_level_stays: bool = False
     energy_generation: float = Field(default=0, ge=0)
     energy_consumption: float = Field(default=0, ge=0)
     production: dict[str, Positive] = Field(default_factory=dict)

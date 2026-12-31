@@ -18,7 +18,7 @@ Separar fórmulas executadas de hipóteses do [GDD §10 e §13](STARZ-GDD-v1.md)
 | Slots de frotas em trânsito | `2 + fleet_slots_bonus`. |
 | Limite colonial | `1 + int(colonies_bonus)`, considerando missões coloniais comprometidas. |
 | Carga | Soma das capacidades dos hulls × `(1 + cargo_bonus)`. |
-| Saque | Vitória atacante, até 25% de cada estoque, limitado pela carga sobrevivente. |
+| Saque | Vitória atacante, até 25% de cada estoque, limitado pela carga sobrevivente; se ela não basta, todos os recursos são cortados na mesma proporção. |
 
 `IMPLEMENTED`: no cálculo-base de viagem, combustível é `ceil(massa × distância × fator_do_modo / (eficiência_da_propulsão × densidade_do_combustível))`. Tempo-base: `max(1, round(distância × 180 × fator_do_modo / fator_de_velocidade))`. Movimento persistente usa modo `NORMAL`, aplica bônus `speed` ao ETA e `fuel` ao consumo; `TRANSPORT` também considera `transport`. Expedição acrescenta tempo próprio. Reserva de retorno é real; estes valores não vêm da geometria do mapa.
 
@@ -74,10 +74,10 @@ O que mudou:
 - Custos e durações de instalações, tecnologias, naves e defesas do catálogo persistente × 35 ([rescale.py](../../scripts/balance/rescale.py)). Produção por minuto inalterada.
 - Projetos únicos (avanços de tier e descobertas) com multiplicador extra por tier: III × 2, IV × 16, V × 14.
 - Geração de energia cresce 15% por nível do gerador (`ENERGY_GROWTH`), só no universo persistente. Antes o Campo solar era ~3/4 de toda a Liga gasta.
-- Distrito civil não exige trabalhadores (evita o travamento de habitação cheia). Desde 31/12/2026, o Poço de voláteis se constrói sem trabalhadores livres e os ocupa quando pronto. Nova medição nessa data: os marcos do jogador guloso são os da coluna "Depois" de 4.8.
+- Distrito civil não exige trabalhadores (evita o travamento de habitação cheia). Desde 31/12/2026, o Poço de voláteis se constrói sem trabalhadores livres e os ocupa quando pronto; o último do planeta não pode ser demolido, mas a guerra ainda o destrói. Nova medição nessa data: os marcos do jogador guloso são os da coluna "Depois" de 4.8.
 - Stargrave: módulo custa 175.000 Liga + 110.000 Componentes, 6.000.000 de trabalho industrial; fase dura 3 dias.
 - Tetos de estoque × 35; estoque inicial × 10.
-- Velocidade do universo: `STARZ_SPEED` ([pace.py](../../starz/pace.py)). 1 é o ritmo projetado. Escala produção, pesquisa, construção, estaleiro, defesas, viagem, montagem estelar e, desde 31/12/2026, a proteção de iniciante e a energia da Stargrave. Não escala janelas de custódia estelar nem preparação de bombardeio. Ordens já emitidas mantêm o prazo recebido.
+- Velocidade do universo: `STARZ_SPEED` ([pace.py](../../starz/pace.py)). 1 é o ritmo projetado. Escala produção, pesquisa, construção, estaleiro, defesas, viagem, montagem estelar e, desde 31/12/2026, a proteção de iniciante, a energia da Stargrave e a preparação de bombardeio. Não escala janelas de custódia estelar. Ordens já emitidas mantêm o prazo recebido.
 
 `OPEN` depois deste passe: colônias não entram na medição. Recrutamento e combustível foram tratados em 4.8; combate e saque, em 4.5 e 4.7.
 
@@ -162,13 +162,13 @@ Medido de novo em 31/12/2026, com os números novos. Comando: `python scripts/ba
 
 | Saque a 5 sistemas, 2× o orçamento da defesa | Liga + Componentes | Outros recursos | Perda do atacante | Fusão |
 |---|---|---|---|---|
-| planeta vazio, 20 Wayfarer | 43.750 | 82.250 | 0 | 4.124 |
-| defesa de 1 Dominion, 20 Wayfarer | 37.100 | 70.000 | 5.670 | 4.124 |
-| defesa de 2,5 Dominion, 20 Wayfarer | 21.875 | 41.225 | 41.720 | 7.578 |
+| planeta vazio, 20 Wayfarer | 37.059 | 88.941 | 0 | 4.124 |
+| defesa de 1 Dominion, 20 Wayfarer | 31.500 | 75.600 | 5.670 | 4.124 |
+| defesa de 2,5 Dominion, 20 Wayfarer | 18.559 | 44.541 | 41.720 | 7.578 |
 | defesa de 2,5 Dominion, 80 Wayfarer | 43.750 | 105.000 | 41.720 | 12.062 |
 | defesa de 10 Dominion | sem vitória, sem saque | | 269.640 | 22.586 |
 
-- **Saque:** 20 Wayfarer custam 37.800 e se pagam em um ataque a um planeta cheio e sem defesa. O limite agora é 25% de cada estoque: 43.750 é cerca de 1,4 h da produção de Liga + Componentes do planeta no dia 30. Uma defesa de 2,5 Dominion leva do atacante quase o mesmo valor.
+- **Saque:** 20 Wayfarer custam 37.800 e trazem 37.059 de Liga + Componentes e 88.941 de outros recursos de um planeta cheio e sem defesa. O limite agora é 25% de cada estoque: 43.750 é cerca de 1,4 h da produção de Liga + Componentes do planeta no dia 30. Uma defesa de 2,5 Dominion leva do atacante quase o mesmo valor.
 
 Mudanças de 31/12/2026, uma de cada vez, com o número de antes só na memória do script (`warfare.py changes`):
 
@@ -177,7 +177,7 @@ Mudanças de 31/12/2026, uma de cada vez, com o número de antes só na memória
 | Instalação cai com 2.000 de dano de míssil, não 200: uma salva | 25 níveis | 2 níveis |
 | Míssil estratégico a 1.400, não 280: 5 salvas sem interceptação | 4,4× o custo | 0,9× |
 | Interceptador derruba 6 por salva, não 2: 1 salva, 10% em interceptação | 18 de 50 | 50 de 50 |
-| Carga da Wayfarer 6.300, não 180: 20 naves, defesa de 1 Dominion | saque 3.060 | saque 37.100 |
+| Carga da Wayfarer 6.300, não 180: 20 naves, defesa de 1 Dominion | saque 900 | saque 31.500 |
 | Escudos a 25% por nível, não 7%: só Escudos 5, 1× | 57 / 55 | 60 / 47 |
 
 O bombardeio da Stargrave continua a 200 de dano por nível.
@@ -298,7 +298,7 @@ O responsável escolheu esta regra em 31/12/2026: cerca de 40 Dominion para uma 
 
 O que a regra deixa como está ou piora:
 
-- **Planeta só com naves:** a Stargrave o ataca uma vez por hora. Com frota mista de nível 5, 30 Dominion a destroem; 28 caem. Antes, 18 bastavam. Sem tecnologia, nem 40 bastam; antes, 20.
+- **Planeta só com naves:** a Stargrave o ataca uma vez por hora. Com frota mista de nível 5, 30 Dominion a destroem; 28 caem. Antes, 16 bastavam. Sem tecnologia, nem 40 bastam; antes, 20.
 - **Energia:** quinze Horizon mandadas uma a uma, sem intervalo, ainda levam a energia de 10.000 ao piso, por 0,35 Dominion. Cada batalha custa um tiro e uma rodada de escudo.
 
 Esses dois pontos foram medidos com `siege` e com batalhas de uma nave, fora das tabelas do script.
