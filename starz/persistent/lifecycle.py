@@ -164,7 +164,10 @@ def _seal_stars(session, empire, now):
     from .stellar_custody import ACTIVE, _terminal
     units = list(session.scalars(select(m.StellarUnit).where(or_(
         and_(m.StellarUnit.empire_id == empire.id, m.StellarUnit.state.in_(('operational', 'damaged', 'incapacitated', 'transit'))),
-        and_(m.StellarUnit.custodian_empire_id == empire.id, m.StellarUnit.state.in_(('sealed_wreck', 'rebuilding', 'core_transit')))))))
+        and_(m.StellarUnit.custodian_empire_id == empire.id, m.StellarUnit.state.in_(('sealed_wreck', 'rebuilding', 'core_transit'))),
+        # Destroyed on a journey: a wreck already, that nobody holds and nobody can reach.
+        and_(m.StellarUnit.empire_id == empire.id, m.StellarUnit.custodian_empire_id.is_(None),
+             m.StellarUnit.state == 'sealed_wreck', m.StellarUnit.planet_id.is_(None))))))
     anchors = {}
     for op in session.scalars(select(m.StellarOperation).where(m.StellarOperation.status.in_(ACTIVE), or_(
             m.StellarOperation.actor_id == empire.id, m.StellarOperation.recipient_id == empire.id,
@@ -177,6 +180,11 @@ def _seal_stars(session, empire, now):
             order = session.get(m.UniverseOrder, UUID(unit.payload['active_order_id'])) if unit.state == 'transit' else None
             anchor = session.get(m.Planet, UUID(order.payload['target_planet_id']) if order else anchors[unit.id])
             unit.system_id, unit.planet_id = anchor.system_id, anchor.id
+        elif unit.planet_id is None:
+            # Never moved, or its journey failed. In deep space nobody could claim the core, so it changes place
+            # without a journey.
+            home = session.get(m.Planet, empire.home_planet_id)
+            unit.system_id, unit.planet_id = home.system_id, home.id
         p = deepcopy(unit.payload)
         for key in ('core_fleet_id', 'withdrawal_grant'):
             p.pop(key, None)

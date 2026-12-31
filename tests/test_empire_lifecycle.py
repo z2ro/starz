@@ -656,8 +656,29 @@ class Stars(Universe):
         self.assertIsNotNone(self.one(m.StellarSource, m.StellarSource.id == UUID(project['source_id'])).removed_at)
         return row
 
-    def claim_to_the_end(self, actor, unit, place):
-        """Settle the freed planet, bring a military ship there and claim the core."""
+    def second(self, unit, empire, x):
+        """Another Stargrave of this empire that never moved, in a system of its own."""
+        with Session(self.db) as session, session.begin():
+            row = session.get(m.StellarUnit, UUID(unit))
+            now, universe = utc(self.now[0]), row.universe_id
+            system = m.StarSystem(universe_id=universe, x=x, y=9, created_at=now)
+            session.add(system)
+            session.flush()
+            source = m.StellarSource(id=stellar.canonical_source_id(system.id), universe_id=universe, origin_system_id=system.id,
+                                     removed_at=now, created_at=now)
+            session.add(source)
+            session.flush()
+            project = m.StellarProject(id=uuid4(), universe_id=universe, source_id=source.id, empire_id=empire, status='commissioned',
+                                       completed_phases=5, phase_records=[], stocks={}, created_at=now, updated_at=now)
+            session.add(project)
+            session.flush()
+            session.add(m.StellarUnit(id=project.id, universe_id=universe, source_id=source.id, project_id=project.id, empire_id=empire,
+                                      system_id=system.id, planet_id=None, state='operational', stocks={}, created_at=now,
+                                      payload={**row.payload, 'original_owner_id': str(empire)}))
+            return str(project.id), {'source_id': str(source.id)}
+
+    def claim_to_the_end(self, actor, unit, place, *others):
+        """Settle the freed planet, bring a military ship there and claim the core, and the others in the same orbit."""
         self.expire(actor, self.now[0] + 9999 * DAY)
         key = f"{place['system_x']}:{place['system_y']}"
         self.store.run(actor, self.enrich)
@@ -675,11 +696,12 @@ class Stars(Universe):
         guard = self.store.run(actor, lambda e: e.build_ship('vanguard_hull', now=e.state.last_updated), planet_id=planet)
         self.now[0] = max(guard['ready_at'], self.unit(unit).payload['defeated_at'] + custody.STABILIZATION_SECONDS)
         self.store.tick()
-        claim = self.act(self.store, actor, unit, 'claim', planet_id=planet)
+        claims = [self.act(self.store, actor, core, 'claim', planet_id=planet) for core in (unit, *others)]
         self.assertIsNone(self.unit(unit).custodian_empire_id)
-        self.now[0] = claim['complete_at']
+        self.now[0] = claims[-1]['complete_at']
         self.store.tick()
-        self.assertEqual(self.unit(unit).custodian_empire_id, actor)
+        for core in (unit, *others):
+            self.assertEqual(self.unit(core).custodian_empire_id, actor)
 
     def test_a_sealed_core_stays_and_another_empire_claims_it(self):
         store, now, a, b, project, unit, home = self.wreck()
@@ -725,31 +747,172 @@ class Stars(Universe):
         store.tick()
         self.assertEqual(self.dump()['stellar_unit'], before['stellar_unit'])
 
-    def test_a_stargrave_that_never_left_its_system_is_a_wreck_in_deep_space(self):
+    def test_the_core_of_a_stargrave_that_never_moved_is_claimed_at_the_old_home_planet(self):
         store, now, a, b, project, unit = self.commission()
         self.adopt(store, now, a, b)
-        self.assertIsNone(self.unit(unit).planet_id)
+        place, before = self.state(a), self.unit(unit)
+        home = self.one(m.Planet, m.Planet.id == UUID(place['planet_id']))
+        self.assertEqual((before.state, before.planet_id), ('operational', None))
+        self.assertNotEqual(before.system_id, home.system_id)
+        self.expire(b, now[0] + 9999 * DAY)
         self.extinguish(a)
-        self.assertEqual((self.unit(unit).state, self.unit(unit).planet_id), ('sealed_wreck', None))
-        now[0] += custody.STABILIZATION_SECONDS
-        with self.assertRaisesRegex(DataValidationError, 'espaço profundo'):
-            self.act(store, b, unit, 'claim')
+        row = self.assert_sealed_at(unit, place['planet_id'], project)
+        self.assertEqual((row.system_id, row.payload['defeated_at']), (home.system_id, now[0]))
+        with self.assertRaisesRegex(DataValidationError, 'em órbita'):
+            self.reserve(b, place)
+        self.claim_to_the_end(b, unit, place)
+
+    def test_a_stargrave_whose_journey_failed_goes_to_the_old_home_planet(self):
+        store, now, a, b, project, unit = self.commission()
+        self.adopt(store, now, a, b)
+        wreck, wreck_project = self.second(unit, a, 9)
+        now[0] += DAY
+        place = self.state(a)
+        arrival = max(self.order(a, 'move', key, place['planet_id'])['arrival_at'] for key in (unit, wreck))
+        # No action reaches a Stargrave in transit today; the code of the arrival foresees it.
+        with Session(self.db) as session, session.begin():
+            row = session.get(m.StellarUnit, UUID(unit))
+            row.payload = {**row.payload, 'subsystems': {**row.payload['subsystems'], 'control': 0}}
+            row = session.get(m.StellarUnit, UUID(wreck))
+            row.payload = {**row.payload, 'hp': 0}
+        now[0] = arrival
+        store.tick()
+        self.assertEqual([(self.unit(key).state, self.unit(key).planet_id) for key in (unit, wreck)],
+                         [('incapacitated', None), ('sealed_wreck', None)])
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        self.assert_sealed_at(unit, place['planet_id'], project)
+        self.assert_sealed_at(wreck, place['planet_id'], wreck_project)
+        self.claim_to_the_end(b, unit, place, wreck)
+
+    def test_two_cores_in_the_orbit_of_the_old_home_planet_are_both_claimed(self):
+        store, now, a, b, project, unit = self.commission()
+        self.adopt(store, now, a, b)
+        unmoved, unmoved_project = self.second(unit, a, 9)
+        place = self.state(a)
+        now[0] = self.order(a, 'move', unit, place['planet_id'])['arrival_at']
+        store.tick()
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        self.assert_sealed_at(unit, place['planet_id'], project)
+        self.assert_sealed_at(unmoved, place['planet_id'], unmoved_project)
+        self.claim_to_the_end(b, unit, place, unmoved)
+
+    def test_an_unmoved_stargrave_of_another_empire_stays_where_it_is(self):
+        store, now, a, b, project, unit = self.commission()
+        self.adopt(store, now, a, b)
+        other, _ = self.second(unit, b, 9)
+        sealed, _ = self.second(unit, b, 10)
+        with Session(self.db) as session, session.begin():
+            session.get(m.StellarUnit, UUID(sealed)).state = 'sealed_wreck'
+        def places():
+            return [(row.state, row.system_id, row.planet_id, row.custody_version) for row in map(self.unit, (other, sealed))]
+        before = places()
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        self.assertIsNotNone(self.unit(unit).planet_id)
+        self.assertEqual(places(), before)
+        self.assertEqual([row[2] for row in before], [None, None])
+
+    def test_the_migration_moves_the_wreck_of_an_older_extinction(self):
+        store, now, a, b, project, unit = self.commission()
+        self.adopt(store, now, a, b)
+        living, _ = self.second(unit, b, 9)
+        place, built_in = self.state(a), self.unit(unit).system_id
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        after = self.dump()
+        # As the version before left it: a wreck in deep space, where the Stargrave was built.
+        with Session(self.db) as session, session.begin():
+            row = session.get(m.StellarUnit, UUID(unit))
+            row.system_id, row.planet_id = built_in, None
+            session.get(m.StellarUnit, UUID(living)).state = 'sealed_wreck'
+        kept = self.unit(living)
+        config = Config('alembic.ini')
+        for call, revision in ((command.downgrade, 'd10000000001-1'), (command.upgrade, 'head')):
+            with self.db.begin() as connection:
+                config.attributes['connection'] = connection
+                call(config, revision)
+        self.assert_sealed_at(unit, place['planet_id'], project)
+        self.assertEqual((self.unit(living).system_id, self.unit(living).planet_id), (kept.system_id, None))
+        with Session(self.db) as session, session.begin():
+            session.get(m.StellarUnit, UUID(living)).state = 'operational'
+        self.assertEqual(self.dump(), after)
+        self.claim_to_the_end(b, unit, place)
+
+    def test_the_universe_goes_on_and_the_same_player_claims_the_core_after_the_return(self):
+        store, now, a, b, project, unit = self.commission()
+        self.adopt(store, now, a, b)
+        place, name = self.state(a), self.empire(a).name
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        with Session(self.db) as session, session.begin():
+            new = store.create_player(session, name).id
+            account = session.scalar(select(m.PlayerAccount).where(m.PlayerAccount.username == name))
+            account.empire_id, account.last_access_at = new, utc(now[0])
+        self.assertNotEqual(self.home(new), place['planet_id'])
+        self.claim_to_the_end(new, unit, place)
+        haulers = self.ships(b, 'wayfarer_hull')
+        def grow(e):
+            e.state.stocks.update(refined_alloy=10 ** 9, components=10 ** 9, ion_fuel=100000)
+            if e.capacities()['construction_slots_available']:
+                e.build('civil_district', now=e.state.last_updated)
+        def play(days):
+            now[0] += days * DAY
+            for actor in (new, b):
+                self.expire(actor, now[0] + 99999 * DAY)
+                store.run(actor, grow)
+        for month in range(24):
+            play(30)
+        # An ion ship needs decades for this distance.
+        for journey in range(3):
+            sent = self.send(b, 'TRANSPORT', place['planet_id'], haulers, {'components': 5})
+            now[0] = 2 * sent['arrival_at'] - sent['departure_at']
+            store.tick()
+            play(30)
+        self.assertEqual(sum('Carga recebida' in text for text in self.reports(new)), 3)
+        self.assertEqual(self.unit(unit).custodian_empire_id, new)
+        # The second empire ends too. The core keeps its orbit, and the next owner of the planet claims it.
+        self.extinguish(new)
+        self.assert_sealed_at(unit, place['planet_id'], project)
+        self.claim_to_the_end(b, unit, place)
+
+    def tow(self, actor, unit):
+        """Collect the core to take the star back to its system."""
+        self.store.run(actor, self.enrich)
+        tugs = self.ships(actor, 'wayfarer_hull', 'wayfarer_hull')
+        module = self.store.transaction(actor, lambda session, empire, e: stellar.manufacture(session, empire, e, 'propulsion', uuid4().hex))
+        self.now[0] = module['complete_at']
+        self.store.tick()
+        self.store.run(actor, lambda e: e.state.stocks.update(ion_fuel=1000000, fusion_fuel=1000000))
+        towed = self.act(self.store, actor, unit, 'repatriate', ship_ids=tugs, module_ids=[module['module_id']])
+        self.now[0] = towed['fleet']['arrival_at']
+        self.store.tick()
+        self.assertEqual((self.unit(unit).state, self.unit(unit).planet_id), ('core_transit', None))
+        return towed
+
+    def test_a_star_that_was_given_back_stays_in_its_system(self):
+        store, now, a, b, project, unit, home = self.wreck()
+        self.adopt(store, now, a, b)
+        now[0] = self.act(store, a, unit, 'claim')['complete_at']
+        store.tick()
+        towed = self.tow(a, unit)
+        now[0] = epoch(self.one(m.StellarOperation, m.StellarOperation.id == UUID(towed['operation_id'])).due_at)
+        store.tick()
+        before = self.unit(unit)
+        self.assertEqual((before.state, before.planet_id), ('reinstalled', None))
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        after = self.unit(unit)
+        self.assertEqual((after.state, after.system_id, after.planet_id, after.payload), (before.state, before.system_id, None, before.payload))
+        self.assertIsNone(self.one(m.StellarSource, m.StellarSource.id == UUID(project['source_id'])).removed_at)
 
     def test_a_core_in_tow_goes_back_to_the_orbit_where_it_was(self):
         store, now, a, b, project, unit, home = self.wreck()
         self.adopt(store, now, a, b)
         now[0] = self.act(store, a, unit, 'claim')['complete_at']
         store.tick()
-        store.run(a, self.enrich)
-        tugs = self.ships(a, 'wayfarer_hull', 'wayfarer_hull')
-        module = store.transaction(a, lambda session, empire, e: stellar.manufacture(session, empire, e, 'propulsion', uuid4().hex))
-        now[0] = module['complete_at']
-        store.tick()
-        store.run(a, lambda e: e.state.stocks.update(ion_fuel=1000000, fusion_fuel=1000000))
-        towed = self.act(store, a, unit, 'repatriate', ship_ids=tugs, module_ids=[module['module_id']])
-        now[0] = towed['fleet']['arrival_at']
-        store.tick()
-        self.assertEqual((self.unit(unit).state, self.unit(unit).planet_id), ('core_transit', None))
+        self.tow(a, unit)
         self.expire(b, now[0] + 9999 * DAY)
         self.extinguish(a)
         self.assert_sealed_at(unit, home, project)
