@@ -36,13 +36,13 @@ const buildings = [
   {id:'planetary_shield', name:'Gerador de escudo planetário'},
   {id:'orbital_platform', name:'Plataforma orbital de defesa'},
 ] as const;
-// Fixed sectors: industry along the front row, civil core and energy in the middle row, science on the
+// Fixed sectors: industry along the front row, storage, civil core and energy in the middle row, science on the
 // back row. A sector stays natural ground until its installation exists. The orbital shipyard has no sector.
 const sites:Record<string,readonly [number,number]> = {
   civil_district:[-1.9,-1.9],ore_extractor:[-2.1,2],fuel_refinery:[2,-2.1],
   processor:[2,2],volatile_well:[-5.9,2],manufacturing:[5.8,2],solar_field:[5.8,-2],
   civil_lab:[-5.9,-5.7],research_lab:[-2,-5.7],fundamental_lab:[2,-5.7],military_lab:[5.8,-5.7],
-  storage_depot:[9.7,2],
+  storage_depot:[-5.9,-2],
   // Defences have their own scene (the Defesas screen), so they reuse the central sectors: shield in the middle, guns around it.
   planetary_shield:[-1.9,-1.9],point_defense:[-2.1,2],heavy_em_cannon:[2,2],orbital_missile_battery:[2,-2.1],
   missile_interceptor:[-5.9,-2],orbital_platform:[5.8,-2],
@@ -104,7 +104,7 @@ type Scene = {update:(sites:Site[], selected:string|null)=>void; reset:()=>void;
 // and SPAN how much of the globe one scene unit covers, in radians.
 const CX=-.75,CZ=-.75,CELL=.25,REACH=20,SPAN=.017;
 // Normal framing of the defence scene: all six lots with their tallest models.
-const DEFENSE_FRAME={u:1.2,v:1.45,extent:4.1,reach:6.3};
+const DEFENSE_FRAME={u:1.2,v:1.45,extent:4.45,reach:6.7};
 type Ground={top:number;colour:THREE.Color;biome:PlanetBiome|'water'};
 // Scenery tones taken from the generator's biome colours and the approved pixel palette.
 const TONES={

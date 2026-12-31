@@ -13,7 +13,7 @@ export function viewOf(point:THREE.Vector3) { const d=point.clone().sub(VIEW.cen
 /** Where the shipyard floats: the middle of the station, past the limb and far above the roofs. */
 export const STATION={u:-8,v:4.6,toward:4,height:2.07,halfWidth:2.15,halfHeight:1.6};
 /** Normal framing with the station and the whole colony: centre on the view plane, half height, and the least half width. */
-export const FRAME={u:-.6,v:1,extent:5.4,reach:9.8};
+export const FRAME={u:.1,v:1,extent:5.4,reach:10.4};
 
 /** Air glow along the limb and the stars beyond it, as one unlit mesh drawn before everything else. */
 export function createSky(seed:string,air:THREE.ColorRepresentation) {
