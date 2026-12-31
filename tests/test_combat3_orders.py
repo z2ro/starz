@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starz import wording
 from starz.db import models as m
 from starz.data import DataValidationError
 from starz.defenses import build_defense, set_platform_mode
@@ -66,6 +67,8 @@ class CombatOrders(unittest.TestCase):
             self.assertEqual(successor.payload['combat'],predecessor.payload['combat'])
         self.assertFalse(store.run(a,lambda e:e.state.universe.get('battles',[])))
         self.assertEqual(store.run(a,lambda e:e.state.fleets[0]['status']),'TRANSIT')
+        delay=wording.duration(due-now[0])
+        self.assertEqual(store.run(a,lambda e:e.state.universe['reports'][0]['message']),f'Interdição na chegada: atraso único de {delay}. Reserva de retorno preservada.')
         store.tick()
         with Session(self.db) as session:
             self.assertEqual(len(list(session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.empire_id==a,m.UniverseOrder.kind=='mission')))),2)

@@ -158,7 +158,7 @@ def galaxy_snapshot(engine, center: tuple[int, int], radius: int):
     home = (engine.state.home_system_x if engine.state.home_system_x is not None else engine.state.system_x, engine.state.home_system_y if engine.state.home_system_y is not None else engine.state.system_y)
     valid_centers = {home, *((fleet['x'], fleet['y']) for fleet in engine.state.fleets if fleet['status'] == 'ARRIVED')}
     if center not in valid_centers:
-        raise DataValidationError('centro do mapa deve ser o homeworld ou uma frota em sistema')
+        raise DataValidationError('centro do mapa deve ser o planeta natal ou uma frota em sistema')
     systems, ready = [], can_colonize(engine)
     for x in range(center[0] - radius, center[0] + radius + 1):
         for y in range(center[1] - radius, center[1] + radius + 1):

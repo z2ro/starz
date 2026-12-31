@@ -1,5 +1,6 @@
 """Only supported effect: technology unlocks, derived from completed research."""
 from .data import Catalog, Content, DataValidationError, Technology
+from .wording import name
 
 
 def unlock_content(technology: Technology, unlocked: set[str]) -> None:
@@ -21,8 +22,8 @@ def require_available(catalog: Catalog, state, item: Content) -> None:
     completed = state.research['completed']
     if any(target == item.id for tech in catalog.items['technologies'].values() for target in tech.unlocks):
         if item.id not in unlocked_content(catalog, completed):
-            raise DataValidationError(f'conteúdo bloqueado por pesquisa: {item.id}')
+            raise DataValidationError(f'conteúdo bloqueado por pesquisa: {item.name}')
     for ref in item.requires:
         met = ref in completed if ref in catalog.items['technologies'] else state.districts.get(ref, 0) > 0
         if not met:
-            raise DataValidationError(f'{item.id}: requer {ref}')
+            raise DataValidationError(f'{item.name}: requer {name(catalog, ref)}')

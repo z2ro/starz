@@ -9,7 +9,7 @@ from ..db import models as m
 from ..db.store import utc, epoch
 from ..data import DataValidationError
 from ..progression import level
-from .. import pace
+from .. import pace, wording
 from ..universe import star_count
 from .combat_rules import STELLAR_RULES
 
@@ -48,7 +48,7 @@ def canonical_source_id(system_id):
 
 def _science(engine, *keys):
     require(all(level(engine.state, key) >= 1 for key in keys),
-            'Pesquisa estelar necessária: ' + ', '.join(keys))
+            'Pesquisa estelar necessária: ' + ', '.join(wording.name(engine.catalog, key) for key in keys))
 
 
 def _request(session, empire, key, action, data):
@@ -227,7 +227,7 @@ def start_phase(session, empire, engine, project_id, idempotency_key):
     module = session.scalar(select(m.StellarModule).where(m.StellarModule.project_id == project.id,
                             m.StellarModule.kind == kind, m.StellarModule.status == 'delivered')
                             .order_by(m.StellarModule.id).limit(1))
-    require(module is not None, 'Fase exige módulo físico entregue: ' + kind)
+    require(module is not None, 'Fase exige módulo físico entregue: ' + wording.MODULES[kind])
     now = engine.state.last_updated
     result = {'project_id': str(project.id), 'phase': phase, 'module_id': str(module.id),
               'order_id': str(order_id), 'complete_at': now + pace.seconds(PHASE_SECONDS), 'profile': PROFILE}

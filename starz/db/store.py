@@ -3,7 +3,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import create_engine, delete, select
+from sqlalchemy import create_engine, delete, exists, select
 from sqlalchemy.orm import Session
 
 from starz.data import Catalog, DataValidationError
@@ -52,7 +52,7 @@ def load(session: Session, empire: m.Empire, planet_id=None, catalog: Catalog | 
         return session.scalars(select(model).where(model.empire_id == empire.id)).all()
 
     owned = session.execute(select(m.Planet, m.StarSystem).join(m.StarSystem).where(m.Planet.empire_id == empire.id).order_by(m.StarSystem.x, m.StarSystem.y, m.Planet.planet_index)).all()
-    located = session.execute(select(m.Planet, m.StarSystem).join(m.StarSystem).where(m.StarSystem.universe_id == empire.universe_id)).all()
+    located = session.execute(select(m.Planet.id, m.Planet.empire_id, m.Planet.planet_index, m.StarSystem.x, m.StarSystem.y).join(m.StarSystem).where(m.StarSystem.universe_id == empire.universe_id)).all()
     research = session.get(m.Research, empire.id)
     completed = sorted(rows(m.CompletedTechnology), key=lambda row: (row.completed_at, row.technology_id))
     jobs = session.scalars(select(m.Construction).where(m.Construction.planet_id == active.id).order_by(m.Construction.started_at, m.Construction.id)).all()
@@ -80,16 +80,16 @@ def load(session: Session, empire: m.Empire, planet_id=None, catalog: Catalog | 
         system_knowledge={f'{row.system_x}:{row.system_y}': epoch(row.surveyed_at) for row in rows(m.SystemKnowledge)},
         planet_id=str(active.id), planet_index=active.planet_index, home_planet_id=str(home.id), home_system_x=home_system.x, home_system_y=home_system.y,
         planets=[_planet_summary(planet, system, planet.id == home.id) for planet, system in owned],
-        occupied_planets=[f'{system.x}:{system.y}:{planet.planet_index}' for planet, system in located if planet.empire_id is not None],
-        free_planets={f'{system.x}:{system.y}:{planet.planet_index}': str(planet.id) for planet, system in located if planet.empire_id is None},
+        occupied_planets=[f'{row.x}:{row.y}:{row.planet_index}' for row in located if row.empire_id is not None],
+        free_planets={f'{row.x}:{row.y}:{row.planet_index}': str(row.id) for row in located if row.empire_id is None},
         colonization_claims={f'{x}:{y}:{index}': str(fleet_id) for fleet_id, x, y, index in claims},
         planet_last_updated=epoch(active.last_updated),
         universe=deepcopy(progress.payload),
     )
-    for source, origin in session.execute(select(m.StellarSource, m.StarSystem).join(m.StarSystem, m.StarSystem.id == m.StellarSource.origin_system_id).where(m.StellarSource.universe_id == empire.universe_id)):
-        reserved = session.scalar(select(m.StellarProject.id).where(m.StellarProject.source_id == source.id, m.StellarProject.status != 'cancelled')) is not None
+    held = exists().where(m.StellarProject.source_id == m.StellarSource.id, m.StellarProject.status != 'cancelled')
+    for source, origin, reserved in session.execute(select(m.StellarSource, m.StarSystem, held).join(m.StarSystem, m.StarSystem.id == m.StellarSource.origin_system_id).where(m.StellarSource.universe_id == empire.universe_id)):
         state.stellar_states[f'{origin.x}:{origin.y}'] = {'canonical_star_id': str(source.id), 'present': source.removed_at is None, 'reserved': reserved, 'lifecycle': 'absent' if source.removed_at is not None else 'reserved' if reserved else 'available'}
-    missions = {row.payload.get('fleet_id'): row.payload.get('mission') for row in rows(m.UniverseOrder) if row.kind == 'mission' and not row.resolved}
+    missions = {row.payload.get('fleet_id'): row.payload.get('mission') for row in session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.empire_id == empire.id, m.UniverseOrder.kind == 'mission', m.UniverseOrder.resolved == False))}
     for fleet in state.fleets:
         fleet['operation'] = missions.get(fleet['id'], fleet['mission'])
     if catalog is not None:
@@ -116,6 +116,12 @@ def load(session: Session, empire: m.Empire, planet_id=None, catalog: Catalog | 
 
 
 def persist(session: Session, empire: m.Empire, planet: m.Planet, state: GameState):
+    # The session forgets a row that nothing refers to. While this list lives, get() and merge() below find the rows
+    # here, without one query for each.
+    rows = [session.scalars(select(model).where(owner)).all() for model, owner in (
+        (m.PlanetStock, m.PlanetStock.planet_id.in_([planet.id, *map(UUID, state.stocks_by_planet)])),
+        (m.District, m.District.planet_id == planet.id),
+        *((model, model.empire_id == empire.id) for model in (m.CompletedTechnology, m.Ship, m.Fleet, m.SystemKnowledge)))]
     session.merge(m.PlanetDefenseState(planet_id=planet.id,payload=deepcopy(state.defenses)))
     stamp = utc(state.last_updated)
     empire.last_updated, planet.population_total, planet.last_updated = stamp, state.population_total, stamp
@@ -167,7 +173,7 @@ def persist(session: Session, empire: m.Empire, planet: m.Planet, state: GameSta
         session.merge(m.Fleet(id=UUID(fleet['id']), empire_id=empire.id, name=fleet['name'], x=fleet['x'], y=fleet['y'], destination_x=fleet['destination_x'], destination_y=fleet['destination_y'], status=fleet['status'], mission=fleet.get('mission', 'MOVE'), target_planet_index=fleet.get('target_planet_index'), colonization_population=fleet.get('colonization_population'), colonization_origin_planet_id=UUID(fleet['colonization_origin_planet_id']) if fleet.get('colonization_origin_planet_id') else None, fuel_reserve=fleet.get('fuel_reserve', 0), departure_at=utc(fleet['departure_at']), arrival_at=utc(fleet['arrival_at']), propulsion_id=fleet['propulsion'], mode=fleet['mode'], fuel_cost=fleet['fuel_cost']))
         session.flush()
         for ship_id in fleet['ship_ids']:
-            session.merge(m.FleetShip(fleet_id=UUID(fleet['id']), ship_id=UUID(ship_id), empire_id=empire.id))
+            session.add(m.FleetShip(fleet_id=UUID(fleet['id']), ship_id=UUID(ship_id), empire_id=empire.id))
     existing_notices = session.scalars(select(m.Notice).where(m.Notice.empire_id == empire.id).order_by(m.Notice.sequence.desc()).limit(100)).all()
     added, sequence = len(state.notices) - len(existing_notices), (existing_notices[0].sequence + 1 if existing_notices else 0)
     for message in reversed(state.notices[:added]):
@@ -177,6 +183,7 @@ def persist(session: Session, empire: m.Empire, planet: m.Planet, state: GameSta
         x, y = (int(value) for value in key.split(':', 1))
         session.merge(m.SystemKnowledge(empire_id=empire.id, system_x=x, system_y=y, knowledge_level='SURVEYED', surveyed_at=utc(surveyed_at)))
     state.new_colonies.clear()
+    del rows
 
 
 def validate_state(catalog: Catalog, state: GameState):

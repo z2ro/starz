@@ -864,7 +864,6 @@ class Stars(Universe):
                 store.run(actor, grow)
         for month in range(24):
             play(30)
-        # An ion ship needs decades for this distance.
         for journey in range(3):
             sent = self.send(b, 'TRANSPORT', place['planet_id'], haulers, {'components': 5})
             now[0] = 2 * sent['arrival_at'] - sent['departure_at']

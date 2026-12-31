@@ -1,5 +1,6 @@
 """Critical shared-universe rules on an isolated PostgreSQL schema and simulated clock."""
 import os
+import re
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
@@ -7,6 +8,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine,text,select
 from sqlalchemy.orm import Session
+from starz import wording
 from starz.data import Catalog,DataValidationError
 from starz.db import models as m
 from starz.db.store import load
@@ -15,6 +17,16 @@ from starz.persistent.security import password_hash,verify_password
 from starz.simulation import Engine
 from starz.progression import research_quote,effect,building_quote,EFFECTS
 from tests.universe_state import new_engine
+
+def raw_lines(db,catalog):
+    """Lines of the diary with an id of the catalog, a word of the program, a brace or a timestamp."""
+    program={*wording.RELATIONS,*wording.MODULES,*wording.MISSIONS,*wording.OPERATIONS}.union(*catalog.items.values())
+    raw=re.compile(r'[{}\[\]]|\d{5,}|(?<!\w)(?:'+'|'.join(map(re.escape,program))+r')(?!\w)')
+    with Session(db) as session:
+        lines=set(session.scalars(select(m.Notice.message)));names=set(session.scalars(select(m.Empire.name)))
+    # The players choose the names of the empires, and those of the tests have long numbers.
+    chosen=re.compile(r'(?<!\w)(?:'+'|'.join(sorted(map(re.escape,names),key=len,reverse=True))+r')(?!\w)') if names else None
+    return sorted(line for line in lines if raw.search(chosen.sub('',line) if chosen else line))
 
 class ProgressionRules(unittest.TestCase):
     def test_content_effects_and_password(self):
@@ -59,9 +71,11 @@ class SharedUniverse(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        raw=raw_lines(cls.db,cls.catalog)
         cls.db.dispose()
         with cls.admin.begin() as conn:conn.execute(text('DROP SCHEMA '+cls.schema+' CASCADE'))
         cls.admin.dispose()
+        if raw:raise AssertionError(f'The diary shows words or data of the program: {raw}')
 
     def test_two_empires_offline_levels_missions_combat_trade_concurrency(self):
         now=[1000.0];store=PersistentStore(self.db,self.catalog,clock=lambda:now[0])

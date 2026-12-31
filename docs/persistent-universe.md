@@ -66,6 +66,10 @@ motor/combustível. A nave mais lenta define a duração; o custo de combustíve
 as naves. Navegação divide tempo por `(1 + bônus de velocidade)` e consumo por
 `(1 + eficiência + bônus de transporte quando aplicável)`. O preview mostra ETA,
 combustível e carga. As reservas de retorno são físicas e persistidas.
+A frota volta ao planeta de onde partiu, não ao planeta selecionado, e entrega nele a
+carga que trouxe. Se partiu do espaço aberto, volta para lá e não defende planeta algum,
+salvo no sistema do planeta onde as naves foram feitas: ali volta a ele. Sem planeta seu
+no sistema, a carga trazida é creditada ao planeta onde as naves foram feitas.
 
 - **MOVE:** permanece no sistema de destino. Pode voltar usando a reserva; não pode
   dividir frota remota sem abastecimento.
@@ -173,8 +177,13 @@ Todas as ações/ticks obtêm o mesmo advisory lock transacional do universo: im
 gasto duplo, ataque com snapshots divergentes e dupla aceitação de oferta. É uma
 escolha de correção para a escala local, não arquitetura de MMO de alta concorrência.
 
-Um heartbeat a cada 2 segundos resolve indústria, pesquisa e missões mesmo sem
-navegador aberto. Se o servidor ficar desligado, o próximo tick/requisição reconcilia
+Um heartbeat a cada 2 segundos resolve as ordens vencidas de todo o universo mesmo sem
+navegador aberto. Indústria e pesquisa avançam no império que faz a requisição, no
+alvo de um bombardeio pedido e nos que uma ordem vencida ou uma extinção toca, até o
+instante dela. Para os outros, o heartbeat avança um império por vez, o mais atrasado.
+Uma troca de `STARZ_SPEED` ou de catálogo vale também para o tempo que um império ainda
+não avançou.
+Se o servidor ficar desligado, o próximo tick/requisição reconcilia
 os timestamps. Chegadas, pesquisa e construções são processadas em ordem temporal;
 não se gera um tick por segundo offline. Reiniciar não reinicia o universo.
 

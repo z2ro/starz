@@ -19,6 +19,7 @@ from starz.db.store import load, utc
 from starz.persistent.service import PersistentStore
 from starz.universe import colonization_viability, generate_system
 from starz.settings import Settings
+from test_persistent_universe import raw_lines
 from tests.universe_state import new_engine, universe_catalog
 
 
@@ -58,10 +59,12 @@ class PostgresTests(unittest.TestCase):
         self.store.tick()
 
     def cleanup(self):
+        raw = raw_lines(self.db, self.catalog)
         self.db.dispose()
         with self.admin.begin() as connection:
             connection.execute(text(f'DROP SCHEMA {self.schema} CASCADE'))
         self.admin.dispose()
+        self.assertEqual(raw, [])
 
     def snapshot(self):
         with Session(self.db) as session:
