@@ -149,7 +149,7 @@ Resultado de uma análise visual geral pedida pelo responsável, que aprovou com
 - **Abas**: um estilo único para todo `.tabs[role=tablist]` em `master-ui.css`. Afeta todas as telas.
 - Barra lateral: o selo "Universo persistente" é ocultado abaixo de 960 px de altura, onde cobria o item Mercado.
 
-Recomendações da análise ainda não feitas: levar o padrão de painel de detalhe ao Estaleiro; estilo único para selects, campos e barras de rolagem; arte de `solar_field` e `volatile_well`.
+Recomendações da análise ainda não feitas: estilo único para selects, campos e barras de rolagem; arte de `solar_field` e `volatile_well`.
 
 ### Paleta, Defesas, Pesquisa e Produção (`17ee6ce`, 16/11/2026)
 
@@ -189,6 +189,16 @@ Recomendações da análise ainda não feitas: levar o padrão de painel de deta
 - **Velocidade do universo**: `STARZ_SPEED` ([pace.py](../starz/pace.py)); 1 é o ritmo projetado.
 - **Instalações em voxels**: 13 modelos animados em [VoxelBuilding](../frontend/src/universe/VoxelBuilding.ts), borda do lote na cor da categoria.
 - **"Liberar tudo"**: `STARZ_DEV_UNLOCK=1` mostra o botão e habilita `POST /api/dev/unlock` ([devtools.py](../starz/devtools.py)). Desligado por padrão, a rota responde 404. Nunca ligar em servidor público.
+
+### Estaleiro, Frotas, Colônias e painel de Produção (31/12/2026)
+
+- Estaleiro, Frotas, Colônias e Produção usam a classe `command-board`, que recebe os estilos do painel de Instalações, Defesas e Pesquisa. O bloco está no fim de `master-workspaces.css`.
+- [ShipThumb](../frontend/src/components/ships/ShipThumb.tsx) mostra a figura da nave nos cartões. [shipPictures](../frontend/src/components/ships/shipPictures.ts) desenha cada modelo uma vez por sessão, com os modelos e o pipeline já aprovados; sem WebGL fica o ícone de nave.
+- Estaleiro: custo, motivos da recusa e "Construir nave" ficam fora da paginação do painel.
+- Frotas: um cartão por frota e um para as naves disponíveis. Naves em montagem não contam como disponíveis.
+- Colônias: figura real só no planeta atual, porque o servidor envia o clima só dele. Os outros mundos usam o ícone de planeta.
+- Produção no celular: abas Cadeia, Detalhe e Capacidade; escolher um item da cadeia abre Detalhe.
+- Limite conhecido: em 390×650 a ação principal continua visível, mas o paginador do painel fica encoberto em Estaleiro e Produção.
 
 ## 6. Validação recente e evidências locais
 
@@ -308,7 +318,7 @@ A pasta `referencias/` está **não rastreada** e pertence ao responsável. Não
 1. Jogar com `STARZ_SPEED` alto e ajustar o ritmo pela experiência real.
 2. Decidir a força da Stargrave em batalha: custa cerca de 40 Dominion e causa menos dano por salva que dois (`STELLAR_RULES`).
 3. Escalar recrutamento e combustível de viagem, que ficaram fora do passe de ritmo.
-4. Continuar a análise visual, uma tela por vez: Estaleiro, Frotas, Diplomacia, Colônias, Mercado.
+4. Continuar a análise visual, uma tela por vez: Diplomacia, Mercado.
 5. Pendências pequenas: painel de detalhe da Produção no visual antigo; arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
 
 Decisões respondidas pelo responsável:
