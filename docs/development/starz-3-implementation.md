@@ -114,7 +114,7 @@ A acumulação de impérios/ordens entre métodos do mesmo fixture tornava o lot
 - Um império fica extinto após 365 dias sem acesso, e a custódia dele fica órfã ([D11-C](../game-design/combat-custody-transfer.md)). Direitos de terceiros neutros e colonização após repatriação aguardam contratos próprios.
 - Automação logística civil, variações operacionais propostas em R3.0-D02 e reparo genérico de unidades não derrotadas não são apresentados como implementados.
 - Transporte retido sem âncora própria alcançável mantém núcleo e portador reais, sem travar a reconciliação nem permitir reaproveitar a frota. Cancelar pela custódia pode retomar retorno físico após regularizar âncora/reserva. Reabastecimento remoto e troca de portador não foram implementados.
-- Custos, HP, energia, tempos, salvamento e contestação EW são experimentais. Reserva de captura não possui limite/expiração novos inventados; esses parâmetros exigem decisão e simulação.
+- Custos, tempos, salvamento e contestação EW são experimentais. Reserva de captura não possui limite/expiração novos inventados; esses parâmetros exigem decisão e simulação.
 - Captura não recalcula clima, geografia ou economia planetária por analogia. Não há vitória automática, planetocídio ou explosão estelar temporizada.
 - Capturas são fixtures locais explicitamente identificadas; provam renderização/interação, não execução de partidas reais. O fluxo persistente foi verificado em PostgreSQL sintético descartável. O ambiente do responsável não foi migrado ou reiniciado.
 
