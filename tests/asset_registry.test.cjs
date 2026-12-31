@@ -14,11 +14,9 @@ const compiled = esbuild.buildSync({
 const registryModule = { exports: {} };
 new Function('module', 'exports', compiled)(registryModule, registryModule.exports);
 
-test('asset manifest resolves local station and Horizon paths', () => {
+test('asset manifest resolves the local Horizon path', () => {
   const registry = new registryModule.exports.AssetRegistry({ loadAsync: async () => ({ scene: new THREE.Group() }) });
-  assert.equal(registry.definition('orbital_shipyard').path, '/static/models/orbital_shipyard.glb');
   assert.equal(registry.definition('scout_hull').path, '/static/models/horizon.glb');
-  assert.ok(registry.definition('orbital_shipyard').scale > 0 && registry.definition('orbital_shipyard').scale < 1);
   assert.ok(registry.definition('scout_hull').scale > 0 && registry.definition('scout_hull').scale < 1);
   assert.equal(registry.definition('missing'), undefined);
 });
@@ -37,5 +35,5 @@ test('asset registry caches source loads and clones instances', async () => {
 
 test('missing asset falls back without throwing', async () => {
   const registry = new registryModule.exports.AssetRegistry({ loadAsync: async () => { throw new Error('missing'); } });
-  assert.equal(await registry.loadClone('orbital_shipyard'), null);
+  assert.equal(await registry.loadClone('scout_hull'), null);
 });

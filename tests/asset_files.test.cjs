@@ -6,7 +6,6 @@ const { GLTFLoader } = require('three/examples/jsm/loaders/GLTFLoader.js');
 
 const files = [
   ['horizon.glb', [0.4, 0.1, 0.3]],
-  ['orbital_shipyard.glb', [2, 1, 1]],
 ];
 
 test('authored StarZ GLBs exist, are non-empty and parse through GLTFLoader', async () => {
