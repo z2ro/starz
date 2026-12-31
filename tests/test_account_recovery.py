@@ -6,15 +6,15 @@ import re
 import statistics
 import threading
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import redirect_stderr, redirect_stdout
-from time import perf_counter
+from time import monotonic, perf_counter
 from unittest.mock import patch
 from uuid import UUID
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 from sqlalchemy.orm import Session
 
 from starz import admin
@@ -29,6 +29,13 @@ REFUSED = {'detail': 'Nome ou código de recuperação inválido.'}
 
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
 class Accounts(Access):
+    def setUp(self):
+        super().setUp()
+        # The server processes of the connections that this test has in use. Other modules may work on the same database.
+        self.processes = set()
+        event.listen(self.db, 'checkout', lambda connection, *_: self.processes.add(connection.info.backend_pid))
+        event.listen(self.db, 'checkin', lambda connection, *_: self.processes.discard(connection.info.backend_pid))
+
     def register(self, name='someone'):
         visitor, account = self.enter(name, 'register')
         return visitor, account, account['recovery_code']
@@ -52,6 +59,40 @@ class Accounts(Access):
         with patch.object(admin, 'database_engine', return_value=self.db), redirect_stdout(out), redirect_stderr(err):
             code = admin.main(['reset-password', *arguments])
         return code, out.getvalue(), err.getvalue()
+
+    def printed(self, output):
+        password, = re.findall(r'someone: (\S+)$', output, re.M)
+        return password
+
+    def one_waits_for_another(self):
+        """Whether a connection of this test waits for a lock that another connection of this test holds."""
+        own = list(self.processes)
+        with self.admin.connect() as connection:
+            return connection.scalar(text('SELECT count(*) FROM unnest(CAST(:own AS int[])) AS own(pid) '
+                                          'WHERE pg_blocking_pids(own.pid) && CAST(:own AS int[])'), {'own': own}) > 0
+
+    def during(self, call, meanwhile, owner=None, name='lock'):
+        """Hold ``call`` where it first calls ``owner.name``, start ``meanwhile``, and let ``call`` go on when ``meanwhile``
+        has ended or waits for a lock of ``call``. Both results. Without an owner it is the lock of the universe: the
+        password or the code has been checked, and nothing is written."""
+        owner = owner or self.store
+        reached, go, first, plain = threading.Event(), threading.Event(), threading.Lock(), getattr(owner, name)
+
+        def held(*arguments, **options):
+            if first.acquire(blocking=False):
+                reached.set()
+                self.assertTrue(go.wait(60))
+            return plain(*arguments, **options)
+        with patch.object(owner, name, side_effect=held), ThreadPoolExecutor(2) as pool:
+            try:
+                one = pool.submit(call)
+                self.assertTrue(reached.wait(30), f'the call did not reach {name}')
+                other, limit = pool.submit(meanwhile), monotonic() + 30
+                while not wait([other], .02).done and not self.one_waits_for_another():
+                    self.assertLess(monotonic(), limit, 'the other call neither ended nor waited')
+            finally:
+                go.set()
+            return one.result(30), other.result(30)
 
 
 # Access has tests of its own, which its module runs.
@@ -181,41 +222,48 @@ class Recovery(Accounts):
         self.assertEqual([self.login(password).status_code for password in passwords], [401, 200] if winner else [200, 401])
         self.assertEqual(self.recover(answers[winner].json()['recovery_code']).status_code, 200)
 
-    def during(self, call, meanwhile):
-        """Run ``meanwhile`` after ``call`` has checked its password or code and before it writes."""
-        checked, go = threading.Event(), threading.Event()
-        plain = self.store.lock
-        first = threading.Lock()
-
-        def lock(session):
-            if first.acquire(blocking=False):
-                checked.set()
-                self.assertTrue(go.wait(30))
-            plain(session)
-        with patch.object(self.store, 'lock', side_effect=lock), ThreadPoolExecutor(1) as pool:
-            waiting = pool.submit(call)
-            self.assertTrue(checked.wait(30))
-            try:
-                meanwhile()
-            finally:
-                go.set()
-            return waiting.result()
-
     def test_a_login_with_the_old_password_that_waits_for_a_recovery_opens_no_session(self):
         _, _, code = self.register()
-        answer = self.during(lambda: self.login(PASSWORD), lambda: self.assertEqual(self.recover(code).status_code, 200))
+        answer, recovery = self.during(lambda: self.login(PASSWORD), lambda: self.recover(code))
+        self.assertEqual(recovery.status_code, 200)
         self.assertEqual((answer.status_code, answer.json()), (401, {'detail': 'Credenciais inválidas.'}))
         self.assertEqual(self.sessions(), 1)
 
     def test_a_reset_during_a_login_or_a_recovery_wins(self):
         _, _, code = self.register()
         for call in (lambda: self.login(PASSWORD), lambda: self.recover(code)):
-            self.assertEqual(self.during(call, lambda: self.assertEqual(self.reset('someone')[0], 0)).status_code, 401)
+            answer, (status, _, _) = self.during(call, lambda: self.reset('someone'))
+            self.assertEqual((answer.status_code, status), (401, 0))
             self.assertEqual(self.sessions(), 0)
             self.assertIsNone(self.row().recovery_code_hash)
             with Session(self.db) as session, session.begin():
                 account = session.scalar(select(m.PlayerAccount))
                 account.password_hash, account.recovery_code_hash = security.password_hash(PASSWORD), security.code_hash(code)
+
+    def test_a_reset_after_the_last_check_of_a_login_ends_the_session_of_that_login(self):
+        self.register()
+        visitor = self.visitor()
+        entered, (status, out, _) = self.during(
+            lambda: visitor.post('/api/auth/login', json={'username': 'someone', 'password': PASSWORD}),
+            lambda: self.reset('someone'), routes, 'enter')
+        self.assertEqual((entered.status_code, status), (200, 0))
+        self.assertEqual(visitor.get('/api/universe').status_code, 401, 'a session of the old password outlives the reset')
+        self.assertEqual(self.sessions(), 0)
+        self.assertEqual([self.login(password).status_code for password in (PASSWORD, self.printed(out))], [401, 200])
+
+    def test_a_reset_after_the_last_check_of_a_recovery_wins(self):
+        _, _, code = self.register()
+        visitor = self.visitor()
+        # The recovery makes the hash of its new code between that check and its first write.
+        recovered, (status, out, _) = self.during(lambda: self.recover(code, visitor=visitor), lambda: self.reset('someone'),
+                                                  routes, 'code_hash')
+        self.assertEqual((recovered.status_code, status), (200, 0))
+        self.assertEqual([self.login(password).status_code for password in (self.printed(out), PASSWORD, NEW)], [200, 401, 401],
+                         'the printed password is not the only one that works')
+        self.assertEqual(visitor.get('/api/universe').status_code, 401)
+        self.assertEqual(self.sessions(), 1)  # The login with the printed password.
+        self.assertIsNone(self.row().recovery_code_hash)
+        self.assertEqual([self.recover(one).status_code for one in (code, recovered.json()['recovery_code'])], [401, 401])
 
     def test_no_password_is_hashed_while_the_universe_is_locked(self):
         visitor, _, code = self.register()
@@ -304,7 +352,7 @@ class Administrator(Accounts):
         kept = {name: rows for name, rows in self.dump().items() if name not in ('player_account', 'player_session')}
         status, out, err = self.reset('SomeOne')
         self.assertEqual((status, err), (0, ''))
-        password, = re.findall(r'someone: (\S+)$', out, re.M)
+        password = self.printed(out)
         self.assertEqual({name: rows for name, rows in self.dump().items() if name in kept}, kept)
         self.assertEqual(self.sessions(), 0)
         self.assertEqual(visitor.get('/api/universe').status_code, 401)
@@ -318,6 +366,21 @@ class Administrator(Accounts):
         fresh = visitor.post('/api/auth/recovery-code', json={'password': password}).json()['recovery_code']
         self.assertEqual(self.recover(fresh).status_code, 200)
         self.assertEqual([self.login(one).status_code for one in (password, NEW)], [401, 200])
+
+    def test_a_code_asked_for_during_a_reset_does_not_survive_it(self):
+        self.register()
+        # The first reset leaves an account without a code, so the second one has no code to take away.
+        first = self.printed(self.reset('someone')[1])
+        visitor = self.visitor()
+        self.assertEqual(visitor.post('/api/auth/login', json={'username': 'someone', 'password': first}).status_code, 200)
+        # The reset builds its DELETE of the sessions between the read of the account and the first write.
+        (status, out, _), asked = self.during(lambda: self.reset('someone'),
+                                              lambda: visitor.post('/api/auth/recovery-code', json={'password': first}), admin, 'delete')
+        self.assertEqual(status, 0)
+        self.assertIsNone(self.row().recovery_code_hash, 'a code outlives the reset')
+        self.assertEqual((asked.status_code, asked.json()), (403, {'detail': 'Senha incorreta.'}))
+        self.assertEqual(self.sessions(), 0)
+        self.assertEqual([self.login(password).status_code for password in (first, self.printed(out))], [401, 200])
 
     def test_an_unknown_user_changes_nothing(self):
         self.register()
