@@ -1,6 +1,6 @@
 // Every screen in the browser of a phone: walks tabs, cards, pages and dialogs by taps and tells what a player cannot reach.
 const {inspectReach,relationsFlow}=require('./relations-flow.cjs');
-const phoneSizes=[[390,844],[390,650],[360,640],[844,390]];
+const phoneSizes=[[390,844],[390,650],[360,640],[844,390],[667,375],[640,360]];
 const pans='.map-pan,.galaxy-space,.orbital-host,.economy-flow,.spatial-map-stage,.orbital-viewport,.planet-diorama-canvas';
 // `list` holds what a player chooses from; `from` shows it and `detail` is the tab about the choice. `need` are the actions that must be in reach.
 const phoneScreens=[
@@ -36,6 +36,8 @@ function phoneData(source,view,who='populated'){
  if(who==='poor'){for(const key of Object.keys(state.stocks))state.stocks[key]=40;Object.assign(state.capacities,{construction_slots_available:0,energy_generation:state.capacities.energy_consumption});state.population.available=0;}
  else for(const quote of u.buildings)if(quote.id==='manufacturing'||quote.id==='ore_extractor'&&view!=='shell')for(const key of Object.keys(quote.cost))quote.cost[key]=48217.4;
  if(view==='shell'&&who!=='poor'){state.construction=[];state.capacities.construction_slots_available=1;}
+ // The longest line in the list of planets: a long name with long coordinates.
+ if(view==='missions')Object.assign(a.planets[0],{x:-100,y:-100,index:12});
  // A Stargrave of another empire over a known planet, and an answer to "Calcular missão" with all that it may bring.
  if(view==='missions'){
   const known=value=>({status:'CONFIRMED',value}),planet_id=a.planets[0].id,unit='84000000-0000-4000-8000-000000000009',report={...u.intelligence[0],id:'intel-stellar',planet_id,planet_name:a.name,quality:3};
@@ -52,12 +54,30 @@ function phoneVisit({universe,state}){
  return ['starz.last-visit.v1.'+universe.empire_id,JSON.stringify({at:state.observed_at-3600,planet:state.active_planet.id,stocks:{},levels:state.empire_levels,districts:state.districts,fleets:{},ships:{},notices:state.notices.slice(0,-1),unlocks:state.unlocked_content})];
 }
 
+/** Runs in the browser: the choices of a list that breaks them into lines, and whose lines do not fit in the closed list. The others are measured in one line. */
+function wrappedLists(){
+ const wraps=[],cut=[];
+ for(const el of document.querySelectorAll('select')){
+  const s=getComputedStyle(el);if(!el.checkVisibility()||!s.whiteSpace.startsWith('normal'))continue;
+  const name=[...el.labels[0]?.childNodes??[]].filter(n=>n.nodeType===3).map(n=>n.data).join('').trim(),copy=document.createElement('div');wraps.push(name);
+  // The arrow of the list takes 16 px.
+  copy.style.cssText=`position:fixed;visibility:hidden;font:${s.font};letter-spacing:${s.letterSpacing};line-height:${s.lineHeight};overflow-wrap:${s.overflowWrap};width:${el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-16}px`;el.parentElement.append(copy);
+  for(const option of el.options){copy.textContent=option.text;if(copy.offsetHeight>el.clientHeight+1)cut.push(`option "${option.text}" does not fit in ${name}`);}
+  copy.remove();
+ }
+ return {wraps,cut};
+}
+// The longest answer of the server to an order for ships (`elsewhere` in starz/persistent/service.py).
+const longRefusal='STAGED: Há naves neste sistema fora dos seus planetas e sem reserva para retornar à origem. Traga de um planeta seu em outro sistema uma frota com o mesmo motor e combustível e com reserva para todas as naves. Depois, com aquele planeta selecionado, mande todas juntas reforçar um planeta seu deste sistema.';
+
 async function phoneFlow(page,{view,who='populated',onPage,refuse}){
  const screen=phoneScreens.find(s=>s.view===view),read=[],found=[],small=[],walked=[],seen=new Set(),known=new Set();let screens=0,near=new Set();
  // The clock of the page stands still and moves by hand: the 3D scenes draw only the frames that a step needs.
  const pause=async(ms=40)=>{await page.clock.runFor(ms);await page.waitForTimeout(16);await page.clock.runFor(40);};
+ // The answer to an order comes later on a busy machine.
+ const answered=async()=>{for(let n=0;n<40&&!await page.locator('.toast').count();n++){await page.waitForTimeout(50);await pause();}};
  const look=async (where,part)=>{
-  const inspect=()=>page.evaluate(inspectReach,{whole:true,pans,part});screens++;let r=await inspect();
+  const inspect=async()=>{const r=await page.evaluate(inspectReach,{whole:true,pans,part}),lists=await page.evaluate(wrappedLists);return {...r,problems:r.problems.filter(p=>!(p.startsWith('option "')&&lists.wraps.some(name=>p.endsWith(` does not fit in ${name}`)))).concat(lists.cut)};};screens++;let r=await inspect();
   // The pages are measured again after a change; only what stays is a problem.
   for(let n=0;n<4&&[...r.problems,...r.small].some(p=>!known.has(p));n++){await page.waitForTimeout(n*80);await pause(200);r=await inspect();}
   for(const p of [...r.problems,...r.small])known.add(p);
@@ -156,7 +176,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
    await tabs('');if(await tab('Ampliação').count())await press(tab('Ampliação'),'aviso');
    const review=button(page.locator('.px-page'),/em tela cheia/);if(await review.count())await press(review,'aviso');
    const order=(await scope()).locator('.build-review .button').first();if(who!=='populated'&&await order.isDisabled())return;
-   refuse(true);await press(order,'aviso');await page.waitForTimeout(50);await pause(800);refuse(false);
+   refuse(true);await press(order,'aviso');await answered();await pause(800);refuse(false);
    while(await page.locator('dialog[open]').count())await close('aviso');
    const toast=page.locator('.toast');
    if(!await toast.count())found.push('aviso · no message after a refused order');
@@ -203,6 +223,11 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
     walked.push(value);await must(step(2),`3 ${value}`,'2');
    }
    if(!options.length)found.push('2 · nothing to choose from in Missão');
+   // A refusal stays above the steps: the first one keeps its fields and its button free.
+   await must(step(3),'recusa','3');refuse(longRefusal);await reachIn('.px-mission-confirm',/^Calcular missão/,'recusa');await answered();await pause(200);refuse(false);
+   const toast=page.locator('.toast button');if(await toast.count())await press(toast.first(),'recusa');
+   if(!await page.locator('.ux-operations>.ux-warning').count())found.push('recusa · no message above the steps');
+   await must(step(1),'recusa','1');await tabs('recusa 1',['Etapas da missão']);
   },
   async galaxy(){
    await tabs('');await press(tab('Mapa'),'mapa');const strange=page.locator('.spatial-system.unknown');if(await strange.count()){await strange.first().dispatchEvent('click');await pause();await must(tab('Sistema e missão'),'desconhecido','Sistema e missão');await pages('desconhecido');}else found.push('mapa · no unknown system');
