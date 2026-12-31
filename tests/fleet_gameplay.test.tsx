@@ -1,6 +1,6 @@
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { ShipyardView } from '../frontend/src/views/ShipyardView';
 import { FleetsView } from '../frontend/src/views/FleetsView';
@@ -9,13 +9,16 @@ import { SHIP_DESIGNS, designForHull } from '../frontend/src/visual/ShipDesignRe
 import { createVisualDescriptor } from '../frontend/src/visual-state/VisualStateAdapter';
 import { homeworld, systemWithFleet } from './fixtures/visualState';
 import captured from './fixtures/fleet-api-catalog.json';
+import { duration } from '../frontend/src/app/format';
 import type { Catalog } from '../frontend/src/types/game';
 vi.mock('../frontend/src/components/ships/ShipPreview', () => ({ ShipPreview: ({ hull, action }: { hull?: { name: string }; action?: React.ReactNode }) => <><div data-testid="preview">{hull?.name}</div>{action}</> }));
-afterEach(cleanup);
+const desktop = [window.innerWidth, window.innerHeight], media = window.matchMedia;
+function phone(width: number, height: number) { Object.assign(window, { innerWidth: width, innerHeight: height }); window.matchMedia = query => ({ ...media(query), matches: /max-width: 700px/.test(query) }); }
+afterEach(() => { cleanup(); execute.mockClear(); Object.assign(window, { innerWidth: desktop[0], innerHeight: desktop[1] }); window.matchMedia = media; });
 const catalog = captured as Catalog;
 function ready() { const state = homeworld(); state.districts.orbital_shipyard = 1; state.capacities.shipyard_slots = 1; state.capacities.shipyard_slots_available = 1; state.research.completed = ['orbital_engineering', 'nuclear_propulsion', 'military_tier_2', 'military_tier_3', 'military_tier_4', 'military_tier_5']; state.unlocked_content = ['nuclear_drive', 'fusion_fuel']; state.stocks = { refined_alloy: 50000, components: 50000, ion_fuel: 10000, fusion_fuel: 10000 }; state.population.available = 1000; return state; }
 const execute = vi.fn(async () => ({}));
-function view(element: React.ReactNode, state = ready()) { return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Routes><Route element={<Outlet context={{ catalog, state, execute, busy: false }} />}><Route path="/" element={element} /></Route></Routes></MemoryRouter></QueryClientProvider>); }
+function view(element: React.ReactNode, state = ready(), shell = {}) { return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Routes><Route element={<Outlet context={{ catalog, state, execute, busy: false, ...shell }} />}><Route path="/" element={element} /></Route></Routes></MemoryRouter></QueryClientProvider>); }
 it('maps exactly eleven visual designs and ten gameplay hulls without Stargrave or substitution', () => {
   expect(SHIP_DESIGNS).toHaveLength(11); expect(catalog.ships).toHaveLength(10);
   for (const hull of catalog.ships) { expect(designForHull(hull)).not.toBeNull(); expect(designForHull({ ...hull, role: 'wrong' })).toBeNull(); }
@@ -77,4 +80,41 @@ it('keeps ships in assembly out of the available count and guides an empty hanga
   expect(screen.getByRole('button', { name: 'Naves disponíveis, 1 nave, Mais 1 em montagem' })).toBeInTheDocument(); expect(screen.getByText(/Em montagem · 2min/)).toBeInTheDocument();
   cleanup(); view(<FleetsView />, { ...state, ships: [] });
   expect(screen.getByRole('link', { name: 'Construir minha primeira nave' })).toHaveAttribute('href', '/shipyard'); expect(screen.getByTestId('preview')).toHaveTextContent('Horizon');
+});
+it('sends one order while the answer is pending and allows the next one after it', async () => {
+  let answer = () => {}; execute.mockImplementationOnce(() => new Promise(resolve => { answer = () => resolve({}); }));
+  view(<ShipyardView />); const button = screen.getByRole('button', { name: 'Construir nave' });
+  fireEvent.click(button); fireEvent.click(button); expect(execute).toHaveBeenCalledTimes(1); expect(button).toBeDisabled();
+  answer(); await waitFor(() => expect(button).toBeEnabled()); fireEvent.click(button); expect(execute).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(button).toBeEnabled());
+});
+it('releases the button after a refused order', async () => {
+  execute.mockImplementationOnce(() => Promise.reject(new Error('Sem vaga'))); view(<ShipyardView />);
+  const button = screen.getByRole('button', { name: 'Construir nave' }); fireEvent.click(button); expect(button).toBeDisabled(); await waitFor(() => expect(button).toBeEnabled());
+});
+it('blocks the order while the planet synchronizes', () => {
+  view(<ShipyardView />, ready(), { snapshotReady: false }); const button = screen.getByRole('button', { name: 'Construir nave' });
+  expect(button).toBeDisabled(); fireEvent.click(button); expect(execute).not.toHaveBeenCalled();
+});
+it('shortens the assembly time by the research bonus', () => {
+  const horizon = catalog.ships.find(h => h.id === 'scout_hull')!, bonus = { ...catalog.technologies[0], id: 'assembly', effects: { ship_speed: .05 } }, shell = { catalog: { ...catalog, technologies: [...catalog.technologies, bonus] } }, state = ready();
+  const shown = () => screen.getByLabelText('Montagem').querySelector('dd')!.textContent;
+  view(<ShipyardView />, state, shell); fireEvent.click(screen.getByRole('button', { name: /^Horizon/ })); expect(shown()).toBe(duration(horizon.duration)); cleanup();
+  state.empire_levels = { ...state.empire_levels, assembly: 10 }; const faster = duration(horizon.duration / 1.5); expect(faster).not.toBe(duration(horizon.duration));
+  view(<ShipyardView />, state, shell); fireEvent.click(screen.getByRole('button', { name: /^Horizon/ })); expect(shown()).toBe(faster);
+});
+// jsdom has no layout: that the pages, fields and arrows are free on the phone was checked in Chromium.
+it('puts cost and reasons in the pages of the panel on a phone and leaves the button outside', () => {
+  const state = ready(); state.stocks.components = 0; const placed = () => [screen.getByLabelText('Custo no planeta atual'), screen.getByLabelText('Por que não pode construir')].map(item => !!item.closest('.content-pages'));
+  view(<ShipyardView />, state); expect(placed()).toEqual([false, false]); cleanup();
+  phone(390, 650); view(<ShipyardView />, state); expect(placed()).toEqual([true, true]); expect(screen.getByRole('button', { name: 'Construir nave' }).closest('.content-pages')).toBeNull();
+});
+it('reaches the ten models by pages on a short phone, with the panel about a model of the page', () => {
+  phone(390, 650); view(<ShipyardView />); const seen = new Set<string>(), next = () => screen.getByRole('button', { name: 'Próxima página · Modelos navais' });
+  for (let page = 0; page < 3; page++) {
+    if (page) fireEvent.click(next());
+    const cards = within(screen.getByRole('group', { name: 'Modelos navais' })); cards.getAllByRole('button').forEach(card => seen.add(card.querySelector('strong')!.textContent!));
+    expect(within(screen.getByRole('region', { name: 'Montagem da nave' })).getByRole('heading', { level: 2 })).toHaveTextContent(cards.getByRole('button', { pressed: true }).querySelector('strong')!.textContent!);
+  }
+  expect(seen.size).toBe(10); expect(next()).toBeDisabled();
 });
