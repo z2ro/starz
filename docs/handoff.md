@@ -195,7 +195,7 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 - Estaleiro, Frotas, Colônias e Produção usam a classe `command-board`, que recebe os estilos do painel de Instalações, Defesas e Pesquisa. O bloco está no fim de `master-workspaces.css`.
 - [ShipThumb](../frontend/src/components/ships/ShipThumb.tsx) mostra a figura da nave nos cartões. [shipPictures](../frontend/src/components/ships/shipPictures.ts) desenha cada modelo uma vez por sessão, com os modelos e o pipeline já aprovados; sem WebGL fica o ícone de nave.
 - Estaleiro: "Construir nave" fica fora da paginação do painel. Custo e motivos da recusa ficam junto dele; com até 700 px de largura ou 760 px de altura, são as primeiras páginas do painel. O botão espera a resposta da ordem e o estado novo.
-- Com até 700 px de largura ou 760 px de altura, o paginador e o botão do painel dividem a última linha em Estaleiro, Frotas e Produção.
+- Com até 700 px de largura ou 760 px de altura, o paginador e o botão do painel dividem a última linha em Estaleiro, Frotas e Produção. Em Frotas com mais de 700 px de largura, os botões da frota ficam na linha abaixo do paginador.
 - Cartões com páginas ([CardPages](../frontend/src/views/CardPages.tsx)): trocar de página seleciona o primeiro cartão dela, em Frotas e no Estaleiro de celulares baixos.
 - Frotas: um cartão por frota e um para as naves disponíveis. Naves em montagem não contam como disponíveis. Missão e rota da frota ficam junto do botão de retorno.
 - Colônias: figura real só no planeta atual, porque o servidor envia o clima só dele. Os outros mundos usam o ícone de planeta. Com até 1180 px de largura, o painel do planeta atual é a aba Planeta.

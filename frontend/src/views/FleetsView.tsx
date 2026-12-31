@@ -26,8 +26,8 @@ const modeNames: Record<string, string> = { NORMAL: 'Normal', ECONOMY: 'Econômi
 const missions: Record<string, string> = { ...missionNames, CORE_PICKUP: 'Coleta do núcleo', CORE_TRANSPORT: 'Transporte do núcleo', CORE_RETURN: 'Retorno do núcleo' };
 const missionOf = (fleet: Fleet) => missions[fleet.operation ?? fleet.mission] ?? 'Missão';
 const shipCount = (n: number) => `${n} nave${n === 1 ? '' : 's'}`;
-/** Fleet cards that leave room for the panel: the phone shows fewer, a short phone one. */
-const cardsPerPage = () => window.innerWidth > 700 ? 8 : window.innerHeight > 760 ? 4 : 1;
+/** Fleet cards that leave room for the panel: fewer on a phone, down to one on a short phone. */
+const cardsPerPage = () => window.innerWidth > 700 ? 8 : window.innerHeight > 820 ? 4 : window.innerHeight > 760 ? 2 : 1;
 
 export function FleetsView() {
   const { catalog, state,activePlanetId,setFeedback } = useOutletContext<ShellContext>();
@@ -44,7 +44,7 @@ export function FleetsView() {
   const hullOf = (id?: string) => catalog.ships.find(hull => hull.id === ships.find(ship => ship.id === id)?.hull_id);
   const inTransit = fleet?.status === 'TRANSIT';
   const progressOf = (item: Fleet) => 100 * (now - item.departure_at) / Math.max(1, item.arrival_at - item.departure_at);
-  const committed = fleet && ['RETURN', 'COLONIZE'].includes(fleet.operation ?? fleet.mission) ? (fleet.operation ?? fleet.mission) === 'RETURN' ? 'Esta frota já está voltando.' : 'Colonização em curso: a frota não pode voltar.' : '';
+  const committed = fleet && ['RETURN', 'COLONIZE'].includes(fleet.operation ?? fleet.mission) ? (fleet.operation ?? fleet.mission) === 'RETURN' ? 'Já está voltando.' : 'Colonizando: não pode voltar.' : '';
   const row = (id: string) => {
     const ship = ships.find(item => item.id === id), hull = hullOf(id);
     if (!ship) return <p key={id} title={id}>Nave sem dados neste momento · ID {id.slice(0, 8)}</p>;
