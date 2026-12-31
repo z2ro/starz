@@ -80,18 +80,22 @@ for word; do
     last=$word
 done
 case $command in
-    run|create|build) echo "$labels" >"$kind.${name:-$last}";;
+    run|create|build) # The daemon goes on when the command that asked it is killed.
+        { /bin/sleep "$FAKE_CREATE"; echo "$labels" >"$kind.${name:-$last}"; } & wait;;
     ps|ls) case $filter in
         label=*) grep -lxF "${filter#label=}" "$kind".*;;
         name=*) ls | sed "s/^$kind[.]//" | grep "${filter#name=}";;
         esac | sed "s/^$kind[.]//";;
-    rm) for word; do case $word in -*) ;; *) rm "$kind.$word";; esac; done;;
+    rm) "$FAKE_PYTHON" -c "$FAKE_REMOVE" || exit 130
+        for word; do case $word in -*) ;; *) rm "$kind.$word";; esac; done;;
     exec) [ "$FAKE_SERVER" = healthy ];;
     inspect) [ "$FAKE_SERVER" = dead ] && echo false || echo true;;
     logs) echo "last words of $last";;
     start) /bin/sleep "$FAKE_MATCH"; exit "$FAKE_EXIT";;
 esac
 """
+# Like the real docker, it listens to Ctrl+C even when its parent ignores it.
+FAKE_REMOVE = 'import os, signal, time; signal.signal(signal.SIGINT, signal.SIG_DFL); time.sleep(float(os.environ["FAKE_REMOVE_SECONDS"]))'
 OTHERS = {'container.starz-play1-match', 'container.starz-other-db', 'network.starz-play1-net', 'image.starz-play1-app'}
 
 
@@ -110,9 +114,10 @@ class RunTest(unittest.TestCase):
         for name in OTHERS:
             (self.folder / 'state' / name).write_text('starz-playtest=another\n')
 
-    def start(self, prefix='starz-play1', server='healthy', match=0, code=0):
+    def start(self, prefix='starz-play1', server='healthy', match=0, code=0, create=0, remove=0):
         env = {**os.environ, 'PATH': f'{self.folder / "bin"}:{os.environ["PATH"]}', 'PREFIX': prefix, 'OUT': str(self.folder / 'out'), 'WAIT': '1',
-               'FAKE_STATE': str(self.folder / 'state'), 'FAKE_SERVER': server, 'FAKE_MATCH': str(match), 'FAKE_EXIT': str(code)}
+               'FAKE_STATE': str(self.folder / 'state'), 'FAKE_SERVER': server, 'FAKE_MATCH': str(match), 'FAKE_EXIT': str(code),
+               'FAKE_CREATE': str(create), 'FAKE_PYTHON': sys.executable, 'FAKE_REMOVE': FAKE_REMOVE, 'FAKE_REMOVE_SECONDS': str(remove)}
         process = subprocess.Popen(['sh', str(ROOT / 'scripts/playtest/run.sh')], env=env, text=True, start_new_session=True,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop, process)
@@ -171,6 +176,27 @@ class RunTest(unittest.TestCase):
         process.send_signal(signal.SIGTERM)
         self.assertEqual(process.wait(4), 143)
         self.assertEqual({p.name for p in (self.folder / 'state').iterdir()}, OTHERS)
+
+    def test_a_signal_while_a_container_is_created_leaves_nothing(self):
+        process = self.start(match=30, create=1)
+        state = self.folder / 'state'
+        while not any(p.name.startswith('network.') and p.name not in OTHERS for p in state.iterdir()):
+            time.sleep(.05)
+        time.sleep(.4)  # Docker is creating the container of the database.
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(process.wait(8), 143)
+        time.sleep(1.2)
+        self.finish(process)
+
+    def test_a_second_interruption_does_not_stop_the_cleaning(self):
+        process = self.start(match=4, remove=1)  # The bot of the false docker keeps the output open until it ends.
+        while not list((self.folder / 'state').glob('*-match-bot')):
+            time.sleep(.05)
+        os.killpg(process.pid, signal.SIGINT)
+        time.sleep(.6)
+        os.killpg(process.pid, signal.SIGINT)
+        self.finish(process)
+        self.assertEqual(process.returncode, 130)
 
 
 if __name__ == '__main__':
