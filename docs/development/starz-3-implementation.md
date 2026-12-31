@@ -30,7 +30,7 @@ Evidência: `.qa/runs/starz3-p2-combat/unit-final.log` (31 testes); `.qa/runs/st
 
 ## Pendências funcionais delimitadas
 
-O escopo orbital P3–P6 foi implementado; o fechamento e seus limites estão registrados adiante. Espaço profundo depende de presença/âncora e combate suportados pelo servidor; não será falsificado como alvo planetário. Extinção de império não existe como estado autoritativo; offline não habilita custódia órfã. Direitos especiais de terceiros neutros e os contratos civis não aprovados permanecem fora das operações habilitadas.
+O escopo orbital P3–P6 foi implementado; o fechamento e seus limites estão registrados adiante. Espaço profundo depende de presença/âncora e combate suportados pelo servidor; não será falsificado como alvo planetário. A extinção de império por inatividade segue [D11-C](../game-design/combat-custody-transfer.md). Direitos especiais de terceiros neutros e os contratos civis não aprovados permanecem fora das operações habilitadas.
 
 ## P3 — captura, módulos e construção
 
