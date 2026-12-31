@@ -137,6 +137,25 @@ class OrdersAfterColony(unittest.TestCase):
         self.settle(self.recall(move['id'])['arrival_at'])
         self.assertEqual(self.dispatch(ship, s['system_x'] + 1, s['system_y'], planet_id=self.home)['status'], 'TRANSIT')
 
+    def test_ships_in_open_space_without_reserve_go_home_with_another_fleet(self):
+        helper, _, colony = self.found()
+        ship, s = self.ready_ship(), self.snapshot()
+        home = {'x': s['system_x'], 'y': s['system_y']}
+        for x in (home['x'] + 1, home['x']):  # Out and back to the coordinates, on no planet.
+            move = self.dispatch(ship, x, home['y'], planet_id=self.home)
+            self.settle(move['arrival_at'])
+        self.assertEqual(self.fleet(move['id'])['fuel_reserve'], 0)
+        with self.assertRaisesRegex(DataValidationError, 'sem reserva para retornar à origem. Traga de um planeta seu em outro sistema'):
+            self.dispatch(ship, home['x'] + 1, home['y'], planet_id=self.home)
+        with self.assertRaisesRegex(DataValidationError, 'Sem reserva de retorno'):
+            self.recall(move['id'])
+        # What the answer says to do.
+        self.run_engine(lambda e: e.state.stocks.update(ion_fuel=1000), colony['id'])
+        reinforce = {**home, 'mission': 'REINFORCE', 'planet_id': colony['id'], 'target_planet_id': self.home}
+        self.settle(self.dispatch(helper, **reinforce)['arrival_at'])
+        self.settle(self.dispatch(ship, **reinforce, ship_ids=[ship, helper])['arrival_at'])
+        self.assertEqual(self.dispatch(ship, home['x'] + 1, home['y'], planet_id=self.home)['status'], 'TRANSIT')
+
     def test_a_survey_from_the_colony_does_not_send_the_player_to_the_home_planet(self):
         """The return writes the planet of origin on the fleet, although it ends at the colony."""
         ship, fleet, colony = self.found()

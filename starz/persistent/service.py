@@ -75,12 +75,30 @@ def colonization_status(engine, x, y, planet_index, ready):
     return status
 
 
+def way_home(engine, fleet):
+    """Planet of origin, seconds and fuel of the return of an arrived fleet."""
+    s, c = engine.state, engine.catalog
+    destination = next((p for p in s.planets if p['id'] == fleet.get('origin_planet_id')), None)
+    require(destination is not None, 'Origem não disponível para retorno.')
+    ships = [ship for ship in s.ships if ship['id'] in fleet['ship_ids']]
+    quotes = [preview_travel(c, (fleet['x'], fleet['y']), (destination['x'], destination['y']), ship, ship['propulsion_id'], 'NORMAL', intra_system=True) for ship in ships]
+    require(bool(quotes), 'Frota sem naves operacionais.')
+    return (destination, max(1, ceil(max(q['eta_seconds'] for q in quotes) / (1 + effect(c, s, 'speed')))),
+            ceil(sum(q['fuel_cost'] for q in quotes) / (1 + effect(c, s, 'fuel'))))
+
+
 def elsewhere(engine, ships):
     """Why these ships take no order from the selected planet of the same system, and what to do."""
     s, ids = engine.state, {ship['id'] for ship in ships}
     hosts = [(planet, ids & {ship['id'] for ship in local_defenders(engine, planet['id'])}) for planet in s.planets
              if (planet['x'], planet['y']) == (s.system_x, s.system_y)]
-    if ids - {id for _, here in hosts for id in here}:
+    outside = ids - {id for _, here in hosts for id in here}
+    if outside:
+        if any(fleet.get('fuel_reserve', 0) < way_home(engine, fleet)[2] for fleet in s.fleets if outside & set(fleet['ship_ids'])):
+            # With a planet of another system selected, dispatch adds up the reserves of the fleets that leave together.
+            return ('Há naves neste sistema fora dos seus planetas e sem reserva para retornar à origem. '
+                    'Traga de um planeta seu em outro sistema uma frota com o mesmo motor e combustível e com reserva para todas as naves. '
+                    'Depois, com aquele planeta selecionado, mande todas juntas reforçar um planeta seu deste sistema.')
         return 'Há naves neste sistema fora dos seus planetas. Mande a frota delas retornar à origem.'
     names = [generate_system(s.seed, p['x'], p['y'], engine.catalog).planets[p['planet_index']].name for p, here in hosts if here]
     if len(names) == 1:
@@ -556,13 +574,8 @@ class PersistentStore:
             order.resolved=True
         else:
             require(fleet['status']=='ARRIVED','Frota sem ordem retornável.')
-            destination=next((p for p in e.state.planets if p['id']==fleet.get('origin_planet_id')),None)
-            require(destination is not None,'Origem não disponível para retorno.')
-            ships=[s for s in e.state.ships if s['id'] in fleet['ship_ids']]
-            quotes=[preview_travel(self.catalog,(fleet['x'],fleet['y']),(destination['x'],destination['y']),s,s['propulsion_id'],'NORMAL',intra_system=True) for s in ships]
-            require(bool(quotes),'Frota sem naves operacionais.')
-            duration=max(1,ceil(max(q['eta_seconds'] for q in quotes)/(1+effect(self.catalog,e.state,'speed'))))
-            p={'fleet_id':fleet_id,'origin':[destination['x'],destination['y']],'origin_planet':destination['id'],'cargo':{},'target':None,'fuel':ceil(sum(q['fuel_cost'] for q in quotes)/(1+effect(self.catalog,e.state,'fuel')))}
+            destination,duration,fuel=way_home(e,fleet)
+            p={'fleet_id':fleet_id,'origin':[destination['x'],destination['y']],'origin_planet':destination['id'],'cargo':{},'target':None,'fuel':fuel}
             require(fleet.get('fuel_reserve',0)>=p['fuel'],'Sem reserva de retorno.')
         self.send_home(session,empire.universe_id,empire.id,e,fleet,p,duration)
         self.report(e,'Retorno ordenado; carga não entregue volta à origem. Combate de destino cancelado.')
