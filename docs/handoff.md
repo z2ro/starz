@@ -318,9 +318,8 @@ A pasta `referencias/` está **não rastreada** e pertence ao responsável. Não
 
 1. Jogar com `STARZ_SPEED` alto e ajustar o ritmo pela experiência real.
 2. Decidir a força da Stargrave em batalha: custa cerca de 40 Dominion e causa menos dano por salva que dois (`STELLAR_RULES`).
-3. Escalar recrutamento e combustível de viagem, que ficaram fora do passe de ritmo.
-4. Continuar a análise visual, uma tela por vez: Diplomacia, Mercado.
-5. Pendências pequenas: arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
+3. Continuar a análise visual, uma tela por vez: Diplomacia, Mercado.
+4. Pendências pequenas: arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
 
 Decisões respondidas pelo responsável:
 
