@@ -5,6 +5,7 @@
 ## Assets
 
 - `buildings-atlas-64.webp`: RGBA WebP atlas, 128 × 128 px; four 64 × 64 cells (transparent backgrounds). This is a lightweight, low-resolution preview for Codex to inspect.
+- `solar_field.webp`, `volatile_well.webp`, `storage_depot.webp`: 224 × 224 px, drawn by `tools/render_building_art.py` in the style of the other pictures.
 - High-resolution working originals were prepared separately and are not committed to this branch.
 
 | Building | Code | Atlas cell (x, y, w, h) |
