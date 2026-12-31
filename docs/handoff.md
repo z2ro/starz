@@ -119,14 +119,14 @@ O que está implementado:
 - **Pipeline de pixel aprovado** (`ShipPixelPipeline`, paleta padrão, contorno e dither), mirando cerca de 240 linhas de baixa resolução.
 - **Câmera dimétrica 2:1** (azimute 45°, elevação 30°), sem rotação; zoom contínuo de 0,6× a 3×.
 - **Natureza por bioma da célula** (árvores, arbustos, rochas, formações minerais, gelo), nunca sobre setores, vias ou à frente dos edifícios.
-- **Doze instalações com modelo procedural e microanimação**: as três anteriores mais `solar_field`, `processor`, `volatile_well`, `manufacturing`, `orbital_shipyard` (terminal em solo), `research_lab`, `civil_lab`, `military_lab` e `fundamental_lab`. `orbital_battery` não tem modelo, pois Instalações a oculta no modo persistente.
-- **Setores fixos** (`sites`): indústria na fileira da frente, núcleo civil, refinaria, energia e terminal orbital no meio, ciência ao fundo. As três posições originais foram preservadas.
+- **Doze instalações com modelo procedural e microanimação**: as três anteriores mais `solar_field`, `processor`, `volatile_well`, `manufacturing`, `orbital_shipyard` (estação em órbita), `research_lab`, `civil_lab`, `military_lab` e `fundamental_lab`. `orbital_battery` não tem modelo, pois Instalações a oculta no modo persistente.
+- **Setores fixos** (`sites`): indústria na fileira da frente, núcleo civil, refinaria e energia no meio, ciência ao fundo. O estaleiro orbital não tem setor: fica no espaço, acima da borda do planeta ([orbit](../frontend/src/universe/orbit.ts)). As três posições originais foram preservadas.
 - **Vias só entre o que existe**: via principal, via de fundo para a fileira científica, ligação entre elas e praça com mastro de sinal.
 - **Seleção**: controlada por `DevelopmentView`; moldura ciano no solo para a instalação aberta no painel, quando construída.
 
-Decisões assumidas por recomendação, sem resposta explícita do responsável: edifícios em geometria 3D em vez de sprites; estaleiro orbital como terminal em solo. O responsável viu o resultado e aprovou ("ficou muito bom").
+Decisões assumidas por recomendação, sem resposta explícita do responsável: edifícios em geometria 3D em vez de sprites. O responsável viu o resultado e aprovou ("ficou muito bom"). Depois decidiu que o estaleiro fica na órbita do planeta.
 
-Ainda **não** implementado da proposta aprovada: versões artísticas por faixa de nível (sugestão 1–3, 4–7, 8+, a confirmar; não foi encontrado nível máximo no código), estágios da colônia (posto, colônia, centro), zoom em três degraus, água animada, visual vulcânico derivado de `geological_activity` e modelo da bateria defensiva.
+Ainda **não** implementado da proposta aprovada: versões artísticas por faixa de nível (sugestão 1–3, 4–7, 8+, a confirmar; não foi encontrado nível máximo no código), estágios da colônia (posto, colônia, centro), zoom em três degraus, água animada e visual vulcânico derivado de `geological_activity`.
 
 ### Demolição de instalações (`ce9f547`)
 
@@ -159,7 +159,7 @@ Recomendações da análise ainda não feitas: levar o padrão de painel de deta
 **Defesas**
 - Aba "Construir": cena própria no topo, cartões de Estruturas e Munição embaixo, detalhe à direita.
 - A cena das defesas é separada da de Instalações por decisão do responsável ("senão fica muito poluído"). Usa o mesmo terreno; `defenseLevels(state)` conta só unidades com HP > 0.
-- Seis modelos procedurais em [ColonyBuilding](../frontend/src/universe/ColonyBuilding.ts); canhão pontual e bateria de mísseis escalam com a quantidade.
+- Seis modelos animados em voxels em [VoxelDefense](../frontend/src/universe/VoxelDefense.ts), com a borda do lote na cor militar; o canhão pontual cresce até quatro torres e a bateria até seis mísseis.
 - Sprites 16×16 das nove defesas em [ResearchSprite](../frontend/src/universe/ResearchSprite.tsx) (`DefenseSprite`).
 
 **Pesquisa**
@@ -185,7 +185,7 @@ Recomendações da análise ainda não feitas: levar o padrão de painel de deta
 - **Limites de estoque** em [storage.py](../starz/storage.py): teto por grupo e por planeta, ampliado pelo Armazém planetário (`storage_depot`) e pela tecnologia `storage`. A produção para no teto; entregas podem passar dele. Estoque de energia avaliado e descartado pelo responsável.
 - **Ritmo e combate**: ver seções 4.4 e 4.5 de [balance.md](game-design/balance.md). Medidores em `scripts/balance/` (`simulate.py`, `combat.py`). `rescale.py` já foi aplicado; não rodar de novo.
 - **Velocidade do universo**: `STARZ_SPEED` ([pace.py](../starz/pace.py)); 1 é o ritmo projetado.
-- **Instalações em voxels**: 13 modelos animados em [VoxelBuilding](../frontend/src/universe/VoxelBuilding.ts), borda do lote na cor da categoria. As seis defesas continuam nos modelos primitivos de `ColonyBuilding.ts`.
+- **Instalações em voxels**: 13 modelos animados em [VoxelBuilding](../frontend/src/universe/VoxelBuilding.ts), borda do lote na cor da categoria.
 - **"Liberar tudo"**: `STARZ_DEV_UNLOCK=1` mostra o botão e habilita `POST /api/dev/unlock` ([devtools.py](../starz/devtools.py)). Desligado por padrão, a rota responde 404. Nunca ligar em servidor público.
 
 ## 6. Validação recente e evidências locais
@@ -288,7 +288,9 @@ No checkout do Windows, usar `git -c core.autocrlf=true` (ou configurar `core.au
 
 - [DevelopmentView](../frontend/src/universe/DevelopmentView.tsx): alternância das três apresentações e construção existente.
 - [PlanetDiorama](../frontend/src/universe/PlanetDiorama.tsx): terreno do planeta, setores (`sites`), vias, natureza, câmera, seleção, render loop e descarte.
-- [ColonyBuilding](../frontend/src/universe/ColonyBuilding.ts): modelos e animações dos doze edifícios.
+- [orbit](../frontend/src/universe/orbit.ts): borda do planeta, céu, lugar da estação e enquadramento da cena de Instalações.
+- [VoxelBuilding](../frontend/src/universe/VoxelBuilding.ts) e [VoxelDefense](../frontend/src/universe/VoxelDefense.ts): modelos e animações das instalações e das defesas.
+- [ColonyBuilding](../frontend/src/universe/ColonyBuilding.ts): escolhe o modelo em voxels da instalação ou da defesa; um identificador sem modelo mostra só o lote.
 - [DevelopmentView](../frontend/src/universe/DevelopmentView.tsx) (tela unificada, faixa de itens, detalhe, demolição) e seus estilos no fim de [compact-workspace.css](../frontend/src/pixel-command/compact-workspace.css).
 - [SpatialGalaxyMap](../frontend/src/galaxy/SpatialGalaxyMap.tsx), [galaxyVisuals](../frontend/src/galaxy/galaxyVisuals.ts), [PlanetThumb](../frontend/src/galaxy/PlanetThumb.tsx) e [galaxy.css](../frontend/src/galaxy/galaxy.css).
 - [BootScreen](../frontend/src/components/shell/BootScreen.tsx).
@@ -303,11 +305,16 @@ A pasta `referencias/` está **não rastreada** e pertence ao responsável. Não
 
 1. Jogar com `STARZ_SPEED` alto e ajustar o ritmo pela experiência real.
 2. Decidir a força da Stargrave em batalha: custa cerca de 40 Dominion e causa menos dano por salva que dois (`STELLAR_RULES`).
-3. Defesas em voxels, na mesma linguagem das instalações.
+3. Mostrar a estação em Visão geral e no modo procedural de Planeta: as duas telas usam `space-scene-live/LiveSceneModel.ts`, que ainda não a desenha.
 4. Escalar recrutamento e combustível de viagem, que ficaram fora do passe de ritmo.
 5. Continuar a análise visual, uma tela por vez: Estaleiro, Frotas, Diplomacia, Colônias, Mercado.
 6. Pendências pequenas: painel de detalhe da Produção no visual antigo; arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
 
-Decisões ainda sem resposta explícita do responsável: estaleiro como terminal em solo; visual vulcânico; defesas num ponto diferente do planeta (hoje usam o mesmo terreno da colônia); aparência por faixa de nível.
+Decisões respondidas pelo responsável:
+
+- o estaleiro fica na órbita do planeta e se chama "Estaleiro orbital";
+- visual vulcânico: agora não;
+- as defesas ficam no mesmo terreno da colônia, em cena própria;
+- aparência por faixa de nível: agora não.
 
 Publicado até `4a1f9e0`. Os commits seguintes são locais até o responsável rodar `git push origin experiment/persistent-universe`.
