@@ -3,6 +3,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {execFileSync}=require('node:child_process');
 const {launch}=require('./visual-qa/browser.cjs');
 const {caseKey,successfulCases,copyCase}=require('./visual-qa/case-cache.cjs');
+const {relationsFlow}=require('./visual-qa/relations-flow.cjs');
 const {masterFlow}=require('./visual-qa/master-flow.cjs');
 const {inspectLayout,exerciseNavigation,auditContentPages,inspectNavigationTargets}=require('./visual-qa/checks.cjs');
 const ROOT=path.resolve(__dirname,'..');
@@ -31,6 +32,9 @@ if(!process.env.STARZ_QA_VIEWS){
  for(const height of [844,650])for(const id of ['menu','resources','help','operations'])cases.push({stateName:'populated',width:390,height,profile:{id,route:'universe',critical:[],inspectors:[]}});
 }
 for(const [width,height]of [[1093,614],[390,650]])for(const profile of selectedPages)cases.push({stateName:'populated',width,height,profile});
+// Diplomacia, Mercado and Relatórios also on tablets, on phones on their side and on the smallest phone.
+const relations=['diplomacy','market','reports'];
+for(const [width,height]of [[768,1024],[820,1180],[1024,768],[844,390],[932,430],[360,640]])for(const profile of selectedPages)if(relations.includes(profile.id))cases.push({stateName:'populated',width,height,profile});
 const runCases=process.env.STARZ_QA_CASE?cases.filter(c=>`${c.profile.id}-${c.stateName}-${c.width}`===process.env.STARZ_QA_CASE):cases;
 if(!runCases.length)throw Error('No matching QA cases.');
 const expectedCases=runCases.length;
@@ -59,7 +63,8 @@ async function main(){
   browser=await launch();
   for(const {stateName,width,height,profile} of runCases){
    const hit=reusable.get(caseKey({stateName,width,height,profile}));if(hit){results.push(copyCase(hit,output));continue;}
-   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:width===1093?1.25:1,serviceWorkers:'block'});const page=await context.newPage(),errors=[];
+   const touch=relations.includes(profile.id)&&width<=1024;
+   const context=await browser.newContext({viewport:{width,height},hasTouch:touch,reducedMotion:relations.includes(profile.id)?'reduce':'no-preference',deviceScaleFactor:width===1093?1.25:1,serviceWorkers:'block'});const page=await context.newPage(),errors=[];
    let reviewSnapshots=null;
    page.setDefaultTimeout(5000);page.on('pageerror',e=>errors.push(e.message));
    await context.route('**/*',async route=>{
@@ -100,6 +105,7 @@ async function main(){
    try{
     navigation=await exerciseNavigation(page,{...profile,allowedScroll:['.map-pan']},stateName==='populated'&&width===390&&height===844?async(group,tab)=>page.screenshot({path:path.join(output,`${profile.id}-populated-390x844-tab-${group}-${tab}.png`),fullPage:false}):undefined);check.findings.push(...navigation.flatMap(n=>n.findings??[]));
     const reading=await auditContentPages(page,{...profile,allowedScroll:['.map-pan']});check.findings.push(...reading.findings);navigation.push(...reading.results);
+    if(relations.includes(profile.id)&&stateName==='populated'){const reach=await relationsFlow(page,{view:profile.id,touch});navigation.push(reach);if(!reach.passed)console.error(`${profile.id} ${width}x${height}: ${reach.problems.concat(touch?reach.small:[]).slice(0,6).join(' | ')}`);}
     for(const selector of await page.locator('dialog[open]').count()?[]:profile.inspectors){for(const summary of await page.locator(selector+' details > summary').all()){
      if(!await summary.isVisible()||await summary.evaluate(el=>el.parentElement.open))continue;
      await summary.click();await page.waitForTimeout(100);const expanded=await page.evaluate(inspectLayout,{...profile,allowedScroll:['.map-pan']});check.findings.push(...expanded.findings.map(f=>({...f,phase:'expanded-inspector'})));await summary.click();
@@ -107,7 +113,7 @@ async function main(){
     if(profile.id==='reports'&&stateName==='populated'){const report=page.locator('.defense-battle > button:visible').first();if(await report.count()){await report.click();await page.waitForTimeout(100);const reading=await auditContentPages(page,{...profile,allowedScroll:['.map-pan']});check.findings.push(...reading.findings);navigation.push(...reading.results);}}
    }catch(e){errors.push('Interaction check: '+e.message);}
 
-   const screenshot=`${profile.id}-${stateName}-${width}x${height}.png`;await page.screenshot({path:path.join(output,screenshot),fullPage:false});
+   const screenshot=`${profile.id}-${stateName}-${width}x${height}.png`;await page.screenshot({path:path.join(output,screenshot),fullPage:false,timeout:20000});
    if(profile.id==='menu'){try{
     const dialog=page.getByRole('dialog',{name:'Setores do império'}),toggle=page.getByRole('button',{name:'Todos os setores',exact:true});
     await dialog.getByRole('button',{name:'Fechar',exact:true}).click();await dialog.waitFor({state:'detached'});
