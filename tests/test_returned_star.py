@@ -5,12 +5,14 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout, redirect_stderr
 from threading import Barrier
+from time import monotonic, sleep
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import func, select, text
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -18,9 +20,10 @@ from starz import api, orders
 from starz.data import DataValidationError
 from starz.db import models as m
 from starz.db.store import epoch, utc
-from starz.persistent import stellar
+from starz.persistent import lifecycle, routes, stellar
 from starz.persistent.service import PersistentStore
 from starz.persistent.set_aside import KEY
+from starz.progression import effect
 from starz.universe import colonization_viability, generate_system, star_count
 import test_empire_lifecycle as fixtures
 import test_rules_from_war as war_fixtures
@@ -225,8 +228,8 @@ class ReturnedStar(Universe):
         self.assertEqual(self.dump(), used)
 
 
-@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
-class BrokenOrders(Universe):
+class Three(Universe):
+    """Three empires and what the tests of broken orders share."""
     def setUp(self):
         super().setUp()
         self.a, self.b, self.c = self.player('a', rich=True), self.player('b', rich=True), self.player('c', rich=True)
@@ -283,6 +286,24 @@ class BrokenOrders(Universe):
         self.assertTrue(all(self.empire(empire).last_updated == utc(self.now[0]) for empire in (self.a, self.b, self.c)))
         return broken
 
+    def transport(self):
+        """A transport from a to b whose arrival raises an error after the cargo was credited."""
+        ship = self.ships(self.a, 'wayfarer_hull')
+        sent = self.send(self.a, 'TRANSPORT', self.home(self.b), ship, {'components': 7})
+        self.now[0] = sent['arrival_at']
+        with patch('starz.persistent.service.wording.cargo', side_effect=KeyError('broken')), self.assertLogs('starz.orders', 'ERROR'):
+            for _ in 'abcd':
+                self.store.tick()
+        order = self.one(m.UniverseOrder, m.UniverseOrder.kind == 'mission')
+        self.assertIn(KEY, order.payload)
+        fleet, = self.state(self.a)['fleets']
+        self.assertEqual((fleet['id'], fleet['status']), (sent['id'], 'ARRIVED'))
+        self.assertFalse(any('Carga recebida' in text for text in self.reports(self.b)))
+        return ship, sent, order.id
+
+
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
+class BrokenOrders(Three):
     def test_the_broken_order_is_the_first(self):
         self.play([0], self.a)
 
@@ -330,6 +351,7 @@ class BrokenOrders(Universe):
 
     def test_a_refused_request_does_not_write_the_log_and_the_next_heartbeat_does(self):
         broken = self.delivery(self.a, self.now[0] + 5, uuid4())
+        self.delivery(self.c, self.now[0] + 6)  # The end of its savepoint is not the end of the transaction.
         self.now[0] += 10
         with self.assertNoLogs('starz.orders', 'ERROR'), self.assertRaises(DataValidationError):
             self.store.run(self.b, lambda e: e.build('unknown', now=e.state.last_updated))
@@ -338,6 +360,13 @@ class BrokenOrders(Universe):
             self.store.tick()
             self.state(self.b)
         self.assertEqual(len(log.records), 1)
+
+    def test_after_a_broken_order_the_same_transaction_goes_on_from_the_database(self):
+        ship = self.ships(self.a, 'wayfarer_hull')
+        self.now[0] = self.send(self.a, 'TRANSPORT', self.home(self.b), ship, {'components': 7})['arrival_at']
+        with patch('starz.persistent.service.wording.cargo', side_effect=KeyError('broken')), self.assertLogs('starz.orders', 'ERROR'):
+            self.state(self.b)
+        self.assertEqual(self.empire(self.b).last_updated, utc(self.now[0]))
 
     def test_a_connection_that_dies_sets_nothing_aside(self):
         start = self.now[0]
@@ -373,21 +402,6 @@ class BrokenOrders(Universe):
             self.store.tick()
         self.assertIn('IntegrityError', self.order(order).payload[KEY]['error'])
 
-    def transport(self):
-        """A transport from a to b whose arrival raises an error after the cargo was credited."""
-        ship = self.ships(self.a, 'wayfarer_hull')
-        sent = self.send(self.a, 'TRANSPORT', self.home(self.b), ship, {'components': 7})
-        self.now[0] = sent['arrival_at']
-        with patch('starz.persistent.service.wording.cargo', side_effect=KeyError('broken')), self.assertLogs('starz.orders', 'ERROR'):
-            for _ in 'abcd':
-                self.store.tick()
-        order = self.one(m.UniverseOrder, m.UniverseOrder.kind == 'mission')
-        self.assertIn(KEY, order.payload)
-        fleet, = self.state(self.a)['fleets']
-        self.assertEqual((fleet['id'], fleet['status']), (sent['id'], 'ARRIVED'))
-        self.assertFalse(any('Carga recebida' in text for text in self.reports(self.b)))
-        return ship, sent, order.id
-
     def test_the_fleet_of_a_broken_order_waits_with_its_cargo_until_the_order_is_repeated(self):
         ship, sent, order = self.transport()
         with self.assertRaisesRegex(DataValidationError, 'Frota retida'):
@@ -412,13 +426,46 @@ class BrokenOrders(Universe):
         self.assertTrue(any('Frota retornou' in text for text in self.reports(self.a)))
         self.send(self.a, 'MOVE', None, ship, x=1, y=1)
 
+    def places(self):
+        """Free and viable planets, each in a system of its own."""
+        seed, rules = self.state(self.a)['seed'], next(iter(self.catalog.items['colonization'].values()))
+        for x in range(-9, 10):
+            for y in range(-9, 10):
+                if self.one(m.StarSystem, m.StarSystem.x == x, m.StarSystem.y == y) is None:
+                    index = next((index for index, planet in enumerate(generate_system(seed, x, y, self.catalog).planets)
+                                  if colonization_viability(planet, rules) == 'VIABLE'), None)
+                    if index is not None:
+                        yield x, y, index
+
+    def colonize(self, place, ship):
+        x, y, index = place
+        self.store.run(self.a, lambda e: e.state.system_knowledge.update({f'{x}:{y}': self.now[0]}))
+        return self.send(self.a, 'COLONIZE', None, ship, x=x, y=y, planet_index=index)
+
+    def test_a_colony_that_was_not_founded_counts_for_the_limit(self):
+        first, second, third = self.ships(self.a, *['wayfarer_hull'] * 3)
+        places = self.places()
+        limit = lambda count: patch('starz.simulation.effect', lambda catalog, state, key: count if key == 'colonies' else effect(catalog, state, key))
+        with limit(1):
+            self.now[0] = self.colonize(next(places), [first])['arrival_at']
+            with patch('starz.simulation.Engine._found_colony', side_effect=DataValidationError('broken')), self.assertLogs('starz.orders', 'ERROR'):
+                self.store.tick()
+                with self.assertRaisesRegex(DataValidationError, 'limite de colônias'):
+                    self.colonize(next(places), [second])
+            self.main('repeat', self.one(m.UniverseOrder, m.UniverseOrder.kind == 'mission').id)
+            self.store.tick()
+            self.assertEqual(len(self.state(self.a)['planets']), 2)
+            with self.assertRaisesRegex(DataValidationError, 'limite de colônias'):
+                self.colonize(next(places), [second])
+        with limit(2):  # The fleet of the founded colony does not count a second time.
+            self.now[0] = self.colonize(next(places), [second])['arrival_at']
+            self.store.tick()
+            self.assertEqual(len(self.state(self.a)['planets']), 3)
+            with self.assertRaisesRegex(DataValidationError, 'limite de colônias'):
+                self.colonize(next(places), [third])
+
     def test_a_colony_that_cannot_be_founded_does_not_stop_its_empire(self):
-        state = self.state(self.a)
-        rules = next(iter(self.catalog.items['colonization'].values()))
-        x, y, index = next((x, y, index) for x in range(-9, 10) for y in range(-9, 10)
-                           if self.one(m.StarSystem, m.StarSystem.x == x, m.StarSystem.y == y) is None
-                           for index, planet in enumerate(generate_system(state['seed'], x, y, self.catalog).planets)
-                           if colonization_viability(planet, rules) == 'VIABLE')
+        x, y, index = next(self.places())
         ship = self.ships(self.a, 'wayfarer_hull')
         self.store.run(self.a, lambda e: e.state.system_knowledge.update({f'{x}:{y}': self.now[0]}))
         sent = self.send(self.a, 'COLONIZE', None, ship, x=x, y=y, planet_index=index)
@@ -491,6 +538,343 @@ class BrokenOrders(Universe):
             order.payload = {**order.payload, KEY: {'at': 1, 'error': 'x'}}
             self.assertFalse(_hostile_arrival_due(self.store, session, empire, e, row))
 
+    def test_a_salvo_that_was_set_aside_is_not_on_its_way(self):
+        self.arm(self.a)
+        self.war_in_database(self.a, self.b)
+        with Session(self.db) as session, session.begin():
+            session.get(m.Empire, self.b).protection_ended_at = utc(1)
+        arrival = self.missiles(self.a, self.home(self.b))['arrival_at']
+        strikes = lambda: [len(self.store.transaction(empire, self.store.overview)['defenses']['strikes']) for empire in (self.a, self.b)]
+        self.assertEqual(strikes(), [1, 1])
+        self.now[0] = arrival
+        with patch.object(self.store, 'resolve', side_effect=KeyError('broken')), self.assertLogs('starz.orders', 'ERROR'):
+            self.store.tick()
+        self.assertEqual(strikes(), [0, 0])
+
+    def test_a_repeat_waits_for_the_universe_and_sees_what_happened_meanwhile(self):
+        broken, = self.play([3], self.b)
+        database = create_engine(self.db.url, connect_args={'options': '-csearch_path=' + self.schema, 'application_name': self.schema})
+        self.addCleanup(database.dispose)
+        with ThreadPoolExecutor(1) as pool:
+            with Session(self.db) as session, session.begin():
+                self.store.lock(session)
+                session.get(m.UniverseOrder, UUID(broken)).resolved = True
+                session.flush()
+                given = pool.submit(orders.repeat, database, UUID(broken), self.now[0])
+                end = monotonic() + 20
+                with self.admin.connect() as other:
+                    while not other.scalar(text("SELECT count(*) FROM pg_stat_activity WHERE application_name = :name AND wait_event_type = 'Lock'"),
+                                           {'name': self.schema}):
+                        self.assertLess(monotonic(), end)
+                        other.rollback()
+                        sleep(.02)
+            self.assertFalse(given.result(timeout=20))
+        self.assertIn(KEY, self.order(UUID(broken)).payload)
+
+
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
+class ExtinctionAmongFaults(Three):
+    """``b`` becomes extinct while something is broken. ``c`` has nothing to do with it and plays on."""
+    def break_empire(self, empire):
+        with Session(self.db) as session, session.begin():
+            session.add(m.District(planet_id=session.get(m.Empire, empire).home_planet_id, district_id='no_such_district', level=1))
+
+    def repair(self, empire):
+        with Session(self.db) as session, session.begin():
+            session.delete(session.get(m.District, (session.get(m.Empire, empire).home_planet_id, 'no_such_district')))
+
+    def heartbeats(self, broken=None):
+        """Three after each of two starts, each with an order and a request of ``c``. Only a broken empire may complain, once per start."""
+        for _ in range(2):
+            self.restart()
+            complaints = []
+            for _ in range(3):
+                self.now[0] += 10
+                good = self.delivery(self.c, self.now[0] - 5)
+                try:
+                    self.store.tick()
+                except DataValidationError as error:
+                    complaints += error.__notes__
+                self.assertTrue(self.order(good).resolved)
+                self.assertEqual(self.state(self.c)['last_updated'], self.now[0])
+            self.assertEqual([str(broken) in note for note in complaints], [True] if broken else [])
+
+    def end_b(self, broken=None):
+        self.expire(self.b, self.now[0] + 1)
+        self.heartbeats(broken)
+        self.assertIsNotNone(self.empire(self.b).extinct_at)
+
+    def aside(self):
+        with Session(self.db) as session:
+            return list(session.scalars(select(m.UniverseOrder.id).where(m.UniverseOrder.payload.has_key(KEY))))
+
+    def count(self, empire, words):
+        return sum(words in line for line in self.reports(empire))
+
+    def comes_home(self, sent, arrival):
+        """The fleet of ``a`` and its cargo are at home at this instant, and once."""
+        self.now[0] = arrival - 1
+        before = self.state(self.a)['stocks']['fusion_fuel']
+        self.now[0] = arrival
+        self.assertAlmostEqual(self.state(self.a)['stocks']['fusion_fuel'] - before, 100, delta=5)
+        self.store.tick()
+        self.assertEqual(self.count(self.a, 'Frota retornou'), 1)
+        self.assertIn('Ordens postas de lado: 0', self.main()[1])
+        self.assertEqual(self.one(m.UniverseOrder, m.UniverseOrder.kind == 'mission', m.UniverseOrder.resolved == False), None)
+        self.now[0] += 60
+        self.send(self.a, 'MOVE', None, sent['ship_ids'], x=1, y=1)
+
+    def broken_owner(self, due):
+        """``a`` is broken with a transport to ``b``, set aside or still on its way. Then ``b`` ends."""
+        ship = self.ships(self.a, 'wayfarer_hull')
+        sent = self.send(self.a, 'TRANSPORT', self.home(self.b), ship, {'fusion_fuel': 100})
+        order = self.one(m.UniverseOrder, m.UniverseOrder.kind == 'mission').id
+        self.break_empire(self.a)
+        if due:
+            self.now[0] = sent['arrival_at']
+            with self.assertLogs('starz.orders', 'ERROR') as log:
+                self.heartbeats(self.a)
+            self.assertEqual(len(log.records), 1)
+        else:
+            self.assertGreater(sent['arrival_at'], self.now[0] + 61)
+        with self.assertNoLogs('starz.orders', 'ERROR'):
+            self.end_b(self.a)
+        if not due:
+            self.assertNotIn(KEY, self.order(order).payload)
+            self.now[0] = sent['arrival_at']
+            with self.assertLogs('starz.orders', 'ERROR') as log:
+                self.heartbeats(self.a)
+            self.assertEqual(len(log.records), 1)
+        row = self.order(order)
+        self.assertEqual((KEY in row.payload, row.resolved, row.payload['cargo']), (True, False, {'fusion_fuel': 100}))
+        self.assertIsNotNone(self.one(m.Fleet, m.Fleet.id == UUID(sent['id'])))
+        self.repair(self.a)
+        return sent, order
+
+    def test_a_broken_empire_whose_order_was_set_aside_and_the_administrator_repeats_it(self):
+        sent, order = self.broken_owner(due=True)
+        self.main('repeat', order)
+        self.store.tick()
+        self.assertEqual(self.count(self.a, 'O império b foi extinto'), 1)
+        self.comes_home(sent, self.now[0] + sent['arrival_at'] - sent['departure_at'])
+
+    def test_a_broken_empire_whose_order_is_on_its_way_and_the_player_calls_the_fleet_back(self):
+        sent, order = self.broken_owner(due=False)
+        back = self.store.transaction(self.a, lambda session, empire, e: self.store.recall(session, empire, e, sent['id']))
+        self.comes_home(sent, back['arrival_at'])
+        self.assertEqual(self.count(self.a, 'foi extinto'), 0)
+
+    def test_an_empire_repaired_before_the_arrival_turns_back_without_the_administrator(self):
+        ship = self.ships(self.a, 'wayfarer_hull')
+        sent = self.send(self.a, 'TRANSPORT', self.home(self.b), ship, {'fusion_fuel': 100})
+        self.break_empire(self.a)
+        self.end_b(self.a)
+        self.repair(self.a)
+        self.now[0] = sent['arrival_at']
+        self.store.tick()
+        self.comes_home(sent, 2 * sent['arrival_at'] - sent['departure_at'])
+
+    def test_an_order_that_cannot_turn_back_waits_and_the_other_of_its_empire_turns_back_on_arrival(self):
+        ships = self.ships(self.a, 'wayfarer_hull', 'wayfarer_hull')
+        planet = self.home(self.b)
+        broken = self.send(self.a, 'TRANSPORT', planet, ships[:1], {'components': 7})
+        with Session(self.db) as session, session.begin():
+            row = session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.kind == 'mission'))
+            order, whole = row.id, row.payload
+            row.payload = {key: value for key, value in whole.items() if key != 'fuel'}
+        good = self.send(self.a, 'TRANSPORT', planet, ships[1:], {'fusion_fuel': 100})
+        self.end_b()
+        self.assertEqual([(row.resolved, row.payload['mission']) for row in self.missions()], [(False, 'TRANSPORT')] * 2)
+        self.now[0] = good['arrival_at']
+        with self.assertLogs('starz.orders', 'ERROR') as log:
+            self.heartbeats()
+        self.assertEqual((len(log.records), self.aside()), (1, [order]))
+        self.assertEqual(self.count(self.a, 'O império b foi extinto'), 1)
+        with Session(self.db) as session, session.begin():
+            row = session.get(m.UniverseOrder, order)
+            row.payload = {**row.payload, 'fuel': whole['fuel']}
+        self.main('repeat', order)
+        self.store.tick()
+        self.assertEqual(self.count(self.a, 'O império b foi extinto'), 2)
+        self.assertCountEqual([row.payload['cargo'] for row in self.missions() if row.payload['mission'] == 'RETURN'],
+                              [{'components': 7}, {'fusion_fuel': 100}])
+        self.now[0] += 2 * (broken['arrival_at'] - broken['departure_at'])
+        self.assertEqual(self.count(self.a, 'Frota retornou'), 2)
+
+    def missions(self):
+        with Session(self.db) as session:
+            return list(session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.kind == 'mission')))
+
+    def test_a_broken_order_of_a_whole_empire_ends_with_the_extinction(self):
+        ship, sent, order = self.transport()
+        self.end_b()
+        self.assertTrue(self.order(order).resolved)
+        self.assertEqual(self.count(self.a, 'O império b foi extinto'), 1)
+        self.assertEqual(self.one(m.UniverseOrder, m.UniverseOrder.payload['mission'].astext == 'RETURN').payload['cargo'], {'components': 7})
+        self.assertEqual(self.main('repeat', order)[0], 1)
+
+    def test_the_old_planet_has_a_new_owner_when_the_orders_are_repeated(self):
+        self.arm(self.a)
+        ship = self.ships(self.a, 'wayfarer_hull')
+        planet = self.home(self.b)
+        self.war_in_database(self.a, self.b)
+        self.war_in_database(self.a, self.c)
+        with Session(self.db) as session, session.begin():
+            for empire in (self.a, self.b, self.c):
+                session.get(m.Empire, empire).protection_ended_at = utc(1)
+        arrivals = self.send(self.a, 'TRANSPORT', planet, ship, {'fusion_fuel': 100})['arrival_at'], self.missiles(self.a, planet)['arrival_at']
+        self.break_empire(self.a)
+        self.end_b(self.a)
+        with Session(self.db) as session, session.begin():
+            session.get(m.Planet, UUID(planet)).empire_id = self.c
+        self.break_empire(self.c)  # The new owner has nothing to do with these orders.
+        self.repair(self.a)
+        self.now[0] = max(self.now[0], *arrivals)
+        for order in self.aside():
+            self.main('repeat', order)
+        with Session(self.db) as session:
+            self.assertEqual([self.store.parties(session, order) for order in session.scalars(select(m.UniverseOrder).where(
+                m.UniverseOrder.kind.in_(('mission', 'strategic_missile'))))], [{self.a}, {self.a}])
+        with self.assertNoLogs('starz.orders', 'ERROR'), self.assertRaises(DataValidationError):  # Only of the empire of c.
+            self.store.tick()
+        self.repair(self.c)
+        self.assertEqual((self.count(self.a, 'retorna à origem'), self.count(self.a, 'Mísseis autodestruídos: o império b foi extinto')), (1, 1))
+        self.assertEqual((self.count(self.c, 'Carga recebida'), self.count(self.c, 'Batalha')), (0, 0))
+
+    def test_an_order_that_cannot_be_read_stays_as_it_is(self):
+        home = self.home(self.b)
+        good = {'mission': 'ATTACK', 'fleet_id': str(uuid4()), 'target': home}
+        payloads = [('strategic_missile', {'target': 'not-an-id', 'origin_planet': home, 'count': 1}),
+                    ('strategic_missile', {'target': 7, 'origin_planet': home, 'count': 1}),
+                    ('mission', {'target': home, 'combat': None}),
+                    ('mission', {**good, 'combat': None}), ('mission', {**good, 'combat': {'target_stellar_id': 'x'}}),
+                    ('trade_delivery', {}), ('trade_delivery', {'deliveries': [[home, {'raw_ore': 'x'}], [self.home(self.a), {}]]})]
+        def add(due):
+            with Session(self.db) as session, session.begin():
+                rows = [m.UniverseOrder(id=uuid4(), universe_id=session.get(m.Empire, self.a).universe_id, empire_id=self.a, kind=kind,
+                                        payload=payload, due_at=utc(due), resolved=False) for kind, payload in payloads]
+                session.add_all(rows)
+                return [row.id for row in rows]
+        aside = add(self.now[0])
+        with self.assertLogs('starz.orders', 'ERROR') as log:
+            self.store.tick()
+        self.assertEqual(len(log.records), len(payloads))
+        coming = add(self.now[0] + 9999)
+        before = [(self.order(identity).payload, False) for identity in aside + coming]
+        with self.assertNoLogs('starz.orders', 'ERROR'):
+            self.expire(self.b, self.now[0])
+            self.store.tick()
+        self.assertIsNotNone(self.empire(self.b).extinct_at)
+        self.assertEqual([(self.order(identity).payload, self.order(identity).resolved) for identity in aside + coming], before)
+        self.now[0] += 9999
+        with self.assertLogs('starz.orders', 'ERROR') as log:
+            self.heartbeats()
+        self.assertEqual(len(log.records), len(payloads))
+
+    def test_the_contract_of_a_broken_empire_is_paid_back_after_the_repair(self):
+        with Session(self.db) as session, session.begin():
+            homes = [str(session.get(m.Empire, empire).home_planet_id) for empire in (self.a, self.b)]
+            session.add(m.UniverseOrder(universe_id=session.get(m.Empire, self.a).universe_id, empire_id=self.b, kind='trade_delivery',
+                payload={'deliveries': [[homes[0], {'raw_ore': 9}], [homes[1], {'fusion_fuel': 90}]]}, due_at=utc(self.now[0])))
+        self.break_empire(self.a)
+        with self.assertLogs('starz.orders', 'ERROR') as log:
+            self.end_b(self.a)
+        self.assertEqual(len(log.records), 2)  # The contract, and then what it gives back.
+        waiting = self.one(m.UniverseOrder, m.UniverseOrder.kind == 'trade_delivery', m.UniverseOrder.resolved == False)
+        (planet, goods), = waiting.payload['deliveries']
+        self.assertEqual((planet, waiting.empire_id), (homes[0], self.a))
+        self.assertAlmostEqual(goods['fusion_fuel'], 100)
+        self.repair(self.a)
+        self.main('repeat', waiting.id)
+        self.store.tick()
+        self.assertEqual(self.count(self.a, 'Contrato desfeito'), 1)
+
+    def failing(self):
+        """An extinction that raises an error after its last write."""
+        extinguish = lifecycle.extinguish
+        def fail(store, session, account, now):
+            extinguish(store, session, account, now)
+            rows = session.scalars(select(m.Empire)).all()  # Held by the traceback, as they are before the rollback.
+            raise RuntimeError(f'broken with {len(rows)} empires')
+        return patch.object(lifecycle, 'extinguish', fail)
+
+    def test_an_extinction_that_fails_is_undone_logged_once_and_tried_again_after_a_restart(self):
+        ship = self.ships(self.a, 'wayfarer_hull')
+        self.send(self.a, 'TRANSPORT', self.home(self.b), ship, {'fusion_fuel': 100})
+        for empire in (self.a, self.b, self.c):
+            self.state(empire)
+        self.expire(self.b, self.now[0])
+        before = self.dump()
+        for start in range(2):
+            with self.failing(), self.assertLogs('starz.orders', 'ERROR') as log:
+                with self.assertRaises(DataValidationError):  # Also when the first who meets it is refused.
+                    self.store.run(self.c, lambda e: e.build('unknown', now=e.state.last_updated))
+                for _ in range(3):
+                    self.store.tick()
+                    self.assertEqual(self.dump(), before)
+            self.assertEqual(len(log.records), 1)
+            self.assertIn(f'Empire {self.b} cannot become extinct', log.records[0].getMessage())
+            self.assertIsNotNone(log.records[0].exc_info)
+            self.restart()
+        with self.failing(), self.assertLogs('starz.orders', 'ERROR') as log:
+            self.heartbeats()
+        self.assertEqual(len(log.records), 2)  # One for each start.
+        self.assertIsNone(self.empire(self.b).extinct_at)
+        self.restart()
+        self.store.tick()
+        self.assertIsNotNone(self.empire(self.b).extinct_at)
+        self.assertEqual(self.count(self.a, 'O império b foi extinto'), 1)
+
+    def test_after_an_extinction_that_fails_the_same_transaction_goes_on_from_the_database(self):
+        ship = self.ships(self.a, 'wayfarer_hull')
+        self.send(self.a, 'TRANSPORT', self.home(self.b), ship, {'fusion_fuel': 100})
+        before = self.state(self.b)
+        self.expire(self.b, self.now[0])
+        with self.failing(), self.assertLogs('starz.orders', 'ERROR'):
+            self.assertEqual(self.state(self.b), before)
+        self.restart()
+        self.now[0] += 10
+        self.expire(self.b, self.now[0])
+        with self.failing(), self.assertLogs('starz.orders', 'ERROR'):
+            self.state(self.a)
+        self.assertEqual(self.empire(self.a).last_updated, utc(self.now[0]))
+
+    def test_the_player_of_an_extinction_that_failed_finds_the_old_empire_and_a_new_count(self):
+        self.now[0] += 1
+        self.expire(self.b, self.now[0])
+        self.expire(self.a, self.now[0] + 9999 * DAY)
+        self.expire(self.c, self.now[0] + 9999 * DAY)
+        with Session(self.db) as session, session.begin():
+            session.scalar(select(m.PlayerAccount).where(m.PlayerAccount.empire_id == self.b)).username = 'someone'
+        routes.attempts.clear()
+        visitor = TestClient(api.app, headers={'x-starz-request': '1'})
+        with patch.object(api.app.state, 'store', self.store, create=True):
+            with self.failing(), self.assertLogs('starz.orders', 'ERROR'):
+                self.store.tick()
+                account = visitor.post('/api/auth/login', json={'username': 'someone', 'password': fixtures.PASSWORD})
+        self.assertEqual((account.status_code, account.json()['empire_id'], account.json()['extinction_notice_at']), (200, str(self.b), None))
+        self.now[0] += 365 * DAY - 1
+        self.store.tick()
+        self.assertIsNone(self.empire(self.b).extinct_at)
+        self.now[0] += 1
+        self.store.tick()
+        self.assertIsNotNone(self.empire(self.b).extinct_at)
+
+    def test_a_database_that_fails_in_an_extinction_is_no_fault_of_it(self):
+        ship = self.ships(self.a, 'wayfarer_hull')
+        self.send(self.a, 'TRANSPORT', self.home(self.b), ship, {'fusion_fuel': 100})
+        self.expire(self.b, self.now[0])
+        before = self.dump()
+        def deadlock(*_, **__):
+            with Session(self.db) as session:
+                session.execute(text("DO $$ BEGIN RAISE EXCEPTION 'x' USING ERRCODE = 'deadlock_detected'; END $$"))
+        for place in ('_seal_stars', 'turn_back'):
+            with patch.object(lifecycle, place, deadlock), self.assertNoLogs('starz.orders', 'ERROR'), self.assertRaises(DBAPIError):
+                self.store.tick()
+            self.assertEqual(self.dump(), before)
+        self.store.tick()
+        self.assertIsNotNone(self.empire(self.b).extinct_at)
+        self.assertEqual(self.count(self.a, 'retorna à origem'), 1)
 
 
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
@@ -512,6 +896,29 @@ class BrokenBombardment(Universe):
             end(order['order_id'])
             self.assertTrue(self.one(m.UniverseOrder, m.UniverseOrder.id == row.id).resolved)
             self.assertIsNone(self.unit(unit).payload['active_order_id'])
+
+    def test_the_stargrave_of_a_broken_empire_ends_its_operation_without_a_fight(self):
+        a, b, unit, planet = self.besieged()
+        order = self.order(a, 'bombard', unit, planet)
+        battles = len(self.state(a)['universe'].get('battles', []))
+        with Session(self.db) as session, session.begin():
+            home = session.get(m.Empire, a).home_planet_id
+            session.add(m.District(planet_id=home, district_id='no_such_district', level=1))
+        self.expire(a, self.now[0] + 9999 * DAY)
+        self.expire(b, self.now[0])
+        with self.assertRaises(DataValidationError):  # The heartbeat names the broken empire.
+            self.store.tick()
+        self.assertIsNotNone(self.empire(b).extinct_at)
+        self.assertEqual(self.one(m.UniverseOrder, m.UniverseOrder.id == UUID(order['order_id'])).payload['mission'], 'move')
+        with Session(self.db) as session, session.begin():
+            session.delete(session.get(m.District, (home, 'no_such_district')))
+        self.now[0] = order['arrival_at']
+        self.store.tick()
+        self.assertTrue(self.one(m.UniverseOrder, m.UniverseOrder.id == UUID(order['order_id'])).resolved)
+        self.assertIsNone(self.unit(unit).payload['active_order_id'])
+        self.assertEqual(sum('A Stargrave conclui a manobra sem combate' in line for line in self.reports(a)), 1)
+        self.assertEqual(len(self.state(a)['universe'].get('battles', [])), battles)
+
 
 if __name__ == '__main__':
     unittest.main()
