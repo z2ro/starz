@@ -499,7 +499,8 @@ class PersistentStore:
             else:opponent_id=None
         if target and opponent_id:
             opponent=session.get(m.Empire,opponent_id)
-            target_engine=Engine(self.catalog,load(session,opponent,planet_id=target.id if opponent_id==target.empire_id else None,catalog=self.catalog))
+            # A second copy of the same empire would be lost when this one is saved after it.
+            target_engine=e if opponent_id==order.empire_id else Engine(self.catalog,load(session,opponent,planet_id=target.id if opponent_id==target.empire_id else None,catalog=self.catalog))
         if mission in {'MOVE','REINFORCE'}:e.state.universe.setdefault('fleet_planets',{})[fleet['id']]=str(target.id) if target and target.empire_id==order.empire_id else None
         if mission=='RETURN':
             # An order from before this rule has only origin_planet, which may be in another system.
@@ -509,7 +510,8 @@ class PersistentStore:
             if p.get('module_ids'):
                 stellar_delivery.deliver_colony(session,order,e,target)
                 p={**deepcopy(p),'module_ids':[]}
-            for r,n in p['cargo'].items():target_engine.state.stocks[r]=target_engine.state.stocks.get(r,0)+n
+            stocks=target_engine.state.stocks_by_planet[str(target.id)]
+            for r,n in p['cargo'].items():stocks[r]=stocks.get(r,0)+n
             self.report(target_engine, f'Carga recebida: {wording.cargo(self.catalog,p["cargo"]) or "módulos estelares"}.')
         elif mission in {'ESPIONAGE','RECON'} and target and target_engine:
             observed=session.scalars(select(m.StellarUnit).where(m.StellarUnit.universe_id==order.universe_id,m.StellarUnit.empire_id==target.empire_id,m.StellarUnit.planet_id==target.id,m.StellarUnit.state.in_(['operational','damaged']))).all()
@@ -561,12 +563,8 @@ class PersistentStore:
                 for r,n in p.get('cargo',{}).items():stocks[r]=stocks.get(r,0)+n
                 if destination['id']==e.state.planet_id:e.state.stocks=stocks
             self.report(e,'Frota retornou ao sistema de origem.')
-        if target_engine:
+        if target_engine and target_engine is not e:
             self.save(session,opponent_id,target_engine);session.flush()
-            # Same-owner delivery must not be overwritten by the origin snapshot.
-            if opponent_id==order.empire_id:
-                for r,n in p['cargo'].items():
-                    e.state.stocks_by_planet[str(target.id)][r]=target_engine.state.stocks[r]
         if mission not in {'MOVE','REINFORCE','COLONIZE','RETURN'} and fleet in e.state.fleets:
             fleet.update(status='TRANSIT',mission='MOVE',destination_x=p['origin'][0],destination_y=p['origin'][1],departure_at=e.state.last_updated,arrival_at=e.state.last_updated+p['duration'],fuel_reserve=max(0,fleet.get('fuel_reserve',0)-p['fuel']))
             session.add(m.UniverseOrder(universe_id=order.universe_id,empire_id=order.empire_id,kind='mission',payload={**p,'mission':'RETURN','cargo':p.get('cargo',{}) if mission in {'ATTACK','EXPEDITION','MODULE_RETURN'} else {}},due_at=utc(fleet['arrival_at']),resolved=False))
