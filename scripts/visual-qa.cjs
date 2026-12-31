@@ -36,7 +36,7 @@ if(!runCases.length)throw Error('No matching QA cases.');
 const expectedCases=runCases.length;
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ttf':'font/ttf','.woff2':'font/woff2'};
 async function main(){
- const fixtures=JSON.parse(execFileSync(process.env.STARZ_QA_PYTHON||path.join(ROOT,'.venv/bin/python'),[path.join(ROOT,'tests/visual-qa/fixtures.py')],{cwd:ROOT,encoding:'utf8',maxBuffer:5e6,stdio:['ignore','pipe','pipe'],env:{PATH:process.env.PATH,LANG:'C.UTF-8',STARZ_PERSISTENT:'1'}}));
+ const fixtures=JSON.parse(execFileSync(process.env.STARZ_QA_PYTHON||path.join(ROOT,'.venv/bin/python'),[path.join(ROOT,'tests/visual-qa/fixtures.py')],{cwd:ROOT,encoding:'utf8',maxBuffer:5e6,stdio:['ignore','pipe','pipe'],env:{PATH:process.env.PATH,LANG:'C.UTF-8'}}));
  const output=path.resolve(process.env.STARZ_QA_OUTPUT||path.join(ROOT,'qa-artifacts/design'));
  if(![path.join(ROOT,'qa-artifacts'),path.join(ROOT,'.qa/runs')].some(base=>(output===base||output.startsWith(base+path.sep))))throw Error('Keep sanitized QA artifacts under repo qa-artifacts/ or .qa/runs/.');
  await fs.mkdir(output,{recursive:true});const reused=process.env.STARZ_QA_BUILD_DIR;
@@ -69,7 +69,7 @@ async function main(){
     if(request.method()!=='GET'){security.push({code:'blocked-api-mutation',path:url.pathname});await route.fulfill({status:403,json:{detail:'Visual QA forbids gameplay mutations.'}});return;}
     if(url.pathname==='/api/state'&&profile.id==='error'){await route.fulfill({status:503,json:{detail:'STAGED API FAILURE'}});return;}
     if(url.pathname==='/api/state'&&profile.id==='loading')await new Promise(resolve=>setTimeout(resolve,3000));
-    const f=fixtures[stateName];const responses={'/api/config':{persistent:true},'/api/auth/me':{username:'VISUAL_QA_FIXTURE',empire_id:f.universe.empire_id},'/api/catalog':fixtures.catalog,'/api/state':reviewSnapshots?.[url.searchParams.get('planet_id')??f.state.active_planet.id]??f.state,'/api/universe':f.universe,'/api/galaxy':f.galaxy,'/api/universe/stellar':f.stellar,'/api/universe/stellar/custody':f.stellar_custody};
+    const f=fixtures[stateName];const responses={'/api/auth/me':{username:'VISUAL_QA_FIXTURE',empire_id:f.universe.empire_id},'/api/catalog':fixtures.catalog,'/api/state':reviewSnapshots?.[url.searchParams.get('planet_id')??f.state.active_planet.id]??f.state,'/api/universe':f.universe,'/api/galaxy':f.galaxy,'/api/universe/stellar':f.stellar,'/api/universe/stellar/custody':f.stellar_custody};
     if(!(url.pathname in responses)){security.push({code:'unhandled-api',path:url.pathname});await route.fulfill({status:404,json:{detail:'No QA fixture for this endpoint.'}});return;}
     if(!page.isClosed())await route.fulfill({json:responses[url.pathname]});
    });

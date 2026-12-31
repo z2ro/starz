@@ -19,10 +19,9 @@ export function DefenseView(){
  const [page,setPage]=useState('build'),[mobilePanel,setMobilePanel]=useState('models');
  const {state,catalog,activePlanetId,setFeedback}=useOutletContext<ShellContext>();const query=useUniverse(activePlanetId),client=useQueryClient();const [scene,setScene]=useState(true);const [id,select]=useState('point_defense'),[count,setCount]=useState(1),[pending,setPending]=useState(false),[target,setTarget]=useState(''),[salvo,setSalvo]=useState(1),[targetType,setTargetType]=useState('');
  useEffect(()=>{setTarget('');setSalvo(1);},[activePlanetId]);
- const generation=useMemo(()=>state.persistent?surfaceGeneration(state,catalog):null,[state,catalog]),levels=useMemo(()=>defenseLevels(state),[state]);
+ const generation=useMemo(()=>surfaceGeneration(state,catalog),[state,catalog]),levels=useMemo(()=>defenseLevels(state),[state]);
  const data=query.data?.defenses;const item=catalog.defenses?.find(d=>d.id===id);const quote=data?.options.find(q=>q.id===id);const total=Object.fromEntries(Object.entries(quote?.unit_cost??quote?.cost??{}).map(([key,n])=>[key,Math.ceil(n*count)]));
  async function order(path:string,body:Record<string,unknown>){setPending(true);try{await apiRequest('/api/universe/'+path,{method:'POST',body:JSON.stringify({planet_id:activePlanetId,...body})});await Promise.all([client.invalidateQueries({queryKey:['state']}),client.invalidateQueries({queryKey:['universe']})]);setFeedback({kind:'success',message:path==='missiles'?'Salva lançada. Munição consumida; acompanhe a chegada.':path==='defense-mode'?'Modo da plataforma atualizado.':'Ordem defensiva iniciada no planeta selecionado.'});}catch(e){setFeedback({kind:'error',message:(e as Error).message});}finally{setPending(false);}}
- if(!state.persistent)return <p>Defesas planetárias disponíveis no universo persistente.</p>;
  if(query.error)return <p role="alert">{query.error.message}</p>;
  if(!data||!item||!quote)return <p role="status">Carregando defesas do planeta…</p>;
  const inventory=data.inventory,valid=Number.isInteger(count)&&count>=1&&count<=50;const counts=(type:string)=>inventory.units.filter(u=>u.type===type);

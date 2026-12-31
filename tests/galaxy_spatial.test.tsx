@@ -14,7 +14,7 @@ vi.mock('../frontend/src/galaxy/OrbitalSystemScene', () => ({ OrbitalSystemScene
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 function mount() {
   query.data = { systems: [known, unknown], home: [0, 0], center: [0, 0], radius: 2 };
-  const state = planetSnapshot(); state.persistent = true;
+  const state = planetSnapshot();
   render(<MemoryRouter><Routes><Route element={<Outlet context={{ state, catalog: planetCatalog, execute: vi.fn() }}/> }><Route path="/" element={<GalaxyView/>}/></Route></Routes></MemoryRouter>);
 }
 it('keeps a system fixed across discovery, query order and different viewers', () => {

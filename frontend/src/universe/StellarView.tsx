@@ -14,7 +14,7 @@ import {cost,fmt,label,remaining} from '../app/format';
 import './stellar.css';
 const Model=lazy(()=>import('../components/ships/ShipPreviewScene'));
 const custodyLabels:Record<string,string>={claim:'Reivindicar custódia',conquer:'Conquistar custódia',offer:'Oferecer transferência',accept:'Aceitar transferência',cancel:'Cancelar operação',rebuild:'Reconstruir',repatriate:'Repatriar estrela',withdraw:'Retirar para órbita',decommission:'Selar relíquia'};
-export function StellarView(){const context=useOutletContext<ShellContext>();return context.state.persistent?<StellarWorkspace key={context.activePlanetId} context={context}/>:<p>Engenharia estelar disponível no universo persistente.</p>}
+export function StellarView(){const context=useOutletContext<ShellContext>();return <StellarWorkspace key={context.activePlanetId} context={context}/>}
 function StellarWorkspace({context}:{context:ShellContext}){
  const {state,catalog,activePlanetId,setFeedback}=context,client=useQueryClient();
  const stellar=useStellar(activePlanetId),custody=useCustody(activePlanetId);

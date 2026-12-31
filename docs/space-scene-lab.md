@@ -1,6 +1,6 @@
 # Space Scene Lab 02 — Living Orbital World
 
-Abra `http://localhost:8000/#/space-scene-lab` com o build servido, ou use a URL
+Abra `http://localhost:8030/#/space-scene-lab` com o build servido, ou use a URL
 do `npm run dev` com `#/space-scene-lab`. Preview frontend disponível na porta 8000
 quando iniciado com `npm exec vite preview -- --port 8000`.
 Rota lazy fora do AppShell, sem consultas à API. Lab 02 parte de main `066a4ac`,

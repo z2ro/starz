@@ -5,7 +5,7 @@ import json
 import unittest
 
 from starz.data import Catalog, DataValidationError
-from starz.simulation import Engine
+from tests.universe_state import new_engine
 from starz.persistent.combat import (
     apply_hits, defense_units, fleet_units, local_defenders, plans,
     resolve_battle, resolve_missiles,
@@ -16,7 +16,12 @@ from starz.persistent.combat_rules import (
 
 
 def engine(catalog, name, levels=None):
-    e = Engine.new(catalog, now=1000)
+    # The frozen digests below fix this home and these stocks.
+    e = new_engine(catalog, now=1000, position=(0, 1))
+    e.state.stocks = {'raw_ore': 220, 'volatiles': 100, 'refined_alloy': 140, 'components': 55, 'ion_fuel': 80, 'fusion_fuel': 0}
+    e.state.districts = {'civil_district': 1, 'solar_field': 3, 'ore_extractor': 1, 'research_lab': 1}
+    e.state.research = {'active': None, 'complete_at': None, 'completed': []}
+    e.state.planets, e.state.stocks_by_planet = [], {}
     e.state.planet_id = name
     e.state.universe = {'levels': dict(levels or {})}
     e.state.defenses = {'units': [], 'queue': [], 'ammunition': {}}

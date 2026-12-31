@@ -117,7 +117,7 @@ The desktop HUD now wraps from its measured content budget (`flex-basis: 975px` 
 
 ## Shared application architecture
 
-`AppShell` retains authentication, API snapshots, selected planet, mutations and feedback. Its persistent-universe branch renders one `PixelShell`, which always uses `GameShell`, `ResourceHUD` and `SidebarNavigation`. There is no per-route shell switch and only one local-resource band. `WorkspaceHeader`, `PixelPanel`, `PixelButton`, `PixelTabs`/`Tabs`, `ContextInspector`, `StatusIndicator` and `ContentPages` provide common presentation without replacing page-specific state/actions. Existing UI Button/Panel/Inspector/Badge APIs delegate to these primitives.
+`AppShell` retains authentication, API snapshots, selected planet, mutations and feedback. It renders one `PixelShell`, which always uses `GameShell`, `ResourceHUD` and `SidebarNavigation`. There is no per-route shell switch and only one local-resource band. `WorkspaceHeader`, `PixelPanel`, `PixelButton`, `PixelTabs`/`Tabs`, `ContextInspector`, `StatusIndicator` and `ContentPages` provide common presentation without replacing page-specific state/actions. Existing UI Button/Panel/Inspector/Badge APIs delegate to these primitives.
 
 `master-tokens.css` owns the palette and typography roles; `master-ui.css` preserves the approved shell/Overview; `master-workspaces.css` applies the same components to system workspaces. `resourcePixelIcons` is the single pixel resource-identity map used by HUD, costs and resource inspectors. Do not add a second HUD, sidebar, page palette or graphics pipeline.
 
@@ -136,7 +136,7 @@ The desktop HUD now wraps from its measured content budget (`flex-basis: 975px` 
 | `/planet` | Existing image/procedural renderer, physical data and operations in finite subviews |
 | `/missions` | Existing planner alias; destination/draft query parameters preserved |
 
-The independent lab routes (`/planet-lab`, `/ship-geometry-lab`, `/space-scene-lab`, `/space-scene-live`) remain outside AppShell. Authentication/loading/error screens have no invented empire data. The old nonpersistent compatibility branch still uses its own bootstrap; it is not a second shell within the persistent universe, and its used components are retained.
+The independent lab routes (`/planet-lab`, `/ship-geometry-lab`, `/space-scene-lab`, `/space-scene-live`) remain outside AppShell. Authentication/loading/error screens have no invented empire data.
 
 Planet data and operations use the existing pagination/inspectors; planet/ship geometry, generators, shaders, APIs and economic/combat rules are unchanged. Mobile retains contextual area tabs and the sector dialog with 44px touch targets. A shared presentation edit must not erase research/map states or hide primary paid-action reviews.
 

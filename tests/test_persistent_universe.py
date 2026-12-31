@@ -14,6 +14,7 @@ from starz.persistent.service import PersistentStore,power
 from starz.persistent.security import password_hash,verify_password
 from starz.simulation import Engine
 from starz.progression import research_quote,effect,building_quote,EFFECTS
+from tests.universe_state import new_engine
 
 class ProgressionRules(unittest.TestCase):
     def test_content_effects_and_password(self):
@@ -27,7 +28,7 @@ class ProgressionRules(unittest.TestCase):
 
     def test_level_effects_change_actual_engine_formulas(self):
         c=Catalog.load('game_data','persistent_data')
-        a=Engine.new(c,now=1000);a.state.universe={'levels':{}}
+        a=new_engine(c,now=1000);a.state.universe={'levels':{}}
         a.state.districts.update(processor=1,volatile_well=1)
         b=Engine(c, __import__('copy').deepcopy(a.state))
         b.state.universe['levels'].update(energy_engineering=2,extraction=2,computing=2,survey_network=2,industrial_automation=2,metallurgy=2)

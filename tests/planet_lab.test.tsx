@@ -81,11 +81,11 @@ describe('isolated planet lab controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'polar' }));
     expect(screen.getByRole('button', { name: 'polar' })).toHaveAttribute('aria-pressed', 'true');
   });
-  it('registers a lazy route outside AppShell and keeps sidebar unchanged', () => {
+  it('registers a lazy route outside AppShell and keeps it out of the navigation', () => {
     const router = readFileSync('frontend/src/app/router.tsx', 'utf8');
     expect(router.indexOf('path="/planet-lab"')).toBeLessThan(router.indexOf('element={<AppShell'));
     expect(router).toContain("import('../planetlab/PlanetLabView')");
-    expect(readFileSync('frontend/src/components/shell/Sidebar.tsx', 'utf8')).not.toContain('planet-lab');
+    expect(readFileSync('frontend/src/pixel-command/PixelShell.tsx', 'utf8')).not.toContain('planet-lab');
   });
   it('applies family presets while preserving the current seed and render mode', () => {
     render(<MemoryRouter><PlanetLabView /></MemoryRouter>);

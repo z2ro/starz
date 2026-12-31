@@ -31,7 +31,7 @@ it('counts only known planets, preserving partial ownership uncertainty and fog 
  expect(systemPlanetSummary({...fixtures.two,knowledge_level:'UNKNOWN'},roster)).toEqual({known:null,owned:null,confirmedOwned:null});
 });
 function mount(system:GalaxySystem){
- query.data={systems:[system],home:[-2,-1],center:[-2,-1],radius:2};const state=planetSnapshot();state.persistent=true;state.planets=roster;
+ query.data={systems:[system],home:[-2,-1],center:[-2,-1],radius:2};const state=planetSnapshot();state.planets=roster;
  const execute=vi.fn(),setActivePlanetId=vi.fn();
  render(<MemoryRouter><Routes><Route element={<Outlet context={{state,catalog:planetCatalog,execute,setActivePlanetId}}/>}><Route path="/" element={<GalaxyView/>}/><Route path="/planet" element={<p>Existing planet inspector</p>}/></Route></Routes></MemoryRouter>);return{execute,setActivePlanetId};
 }

@@ -19,15 +19,8 @@ DOMAINS = ('civil', 'military', 'fundamental')
 
 
 def new_engine(catalog):
-    """Same opening state as a new persistent empire (starz/persistent/service.py)."""
-    e = Engine.new(catalog, now=0)
-    s = e.state
-    s.stocks = {'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 4000, 'fusion_fuel': 1000}
-    s.districts = {'civil_district': 2, 'solar_field': 5, 'ore_extractor': 1, 'research_lab': 1, 'processor': 1, 'volatile_well': 1, 'fuel_refinery': 1, 'orbital_shipyard': 1}
-    s.universe = {'levels': {'orbital_engineering': 1}, 'reports': [], 'mode': 'persistent'}
-    s.research['completed'] = ['orbital_engineering']
-    s.research['completed_at'] = {'orbital_engineering': 0}
-    return e
+    """Same opening state as a new empire (Engine.new)."""
+    return Engine.new(catalog, 'STARZ-ALPHA', 0, 1, 0)
 
 
 def needed_levels(catalog, goals):

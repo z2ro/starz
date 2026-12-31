@@ -1,20 +1,22 @@
 """Staged UI review data; no database, account, lifespan or network is started."""
 import json
-import os
-os.environ['STARZ_PERSISTENT'] = '1'
+import sys
+from pathlib import Path
 from starz.api import catalog, state_snapshot, galaxy_snapshot
 from starz.simulation import Engine
 from starz.progression import research_quote, building_quote
 from starz.persistent.combat import local_defenders
 from starz.defenses import defense_quote, build_defense
+sys.path.append(str(Path(__file__).parents[1]))
+from universe_state import dispatch
 
 NOW = 1800000000
 PLANET = '00000000-0000-4000-8000-000000000001'
 EMPIRE = '00000000-0000-4000-8000-000000000002'
 
 def fixture(populated):
-    e=Engine.new(catalog,seed='STARZ-DESIGN-QA',now=NOW);s=e.state
-    s.planet_id=s.home_planet_id=PLANET;s.home_system_x=s.system_x;s.home_system_y=s.system_y
+    e=Engine.new(catalog,'STARZ-DESIGN-QA',0,-1,NOW);s=e.state
+    s.planet_id=s.home_planet_id=PLANET;s.occupied_planets=[e.planet_key(s.system_x,s.system_y,s.planet_index)]
     s.planets=[{'id':PLANET,'name':e.system().planet.name,'x':s.system_x,'y':s.system_y,'planet_index':s.planet_index,'population_total':500 if populated else 100,'home':True}]
     s.population_total=s.planets[0]['population_total']
     s.universe={'mode':'persistent','levels':{'orbital_engineering':1},'reports':[]}
@@ -37,7 +39,7 @@ def fixture(populated):
         for key in ['extraction','weapons','computing']:e.research(key,now=NOW)
     s.stocks_by_planet={PLANET:s.stocks}
     if populated:
-        fleet=e.send_fleet(s.system_x+1,s.system_y,s.ships[0]['propulsion_id'],'NORMAL',now=NOW,ship_id=s.ships[0]['id'],planet_id=PLANET)
+        fleet=dispatch(e,s.system_x+1,s.system_y,[s.ships[0]['id']])
         s.fleets[0]['id']='60000000-0000-4000-8000-000000000001'
     state=state_snapshot(e)
     player={'id':EMPIRE,'name':'VISUAL QA · STAGED DATA','self':True,'planets':[{'id':PLANET,'x':s.system_x,'y':s.system_y,'index':s.planet_index,'home':True}],'relation':{'status':'neutral','proposal':None}}

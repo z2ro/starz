@@ -14,7 +14,7 @@ vi.mock('../frontend/src/space-scene-live/LiveSceneRenderer', () => ({ LiveScene
   start = gpu.start; setDescriptor = gpu.setDescriptor; setOptions = gpu.setOptions; setHeroInsets = gpu.setHeroInsets;
   dispose() { if (this.disposed) return; this.disposed = true; this.canvas.remove(); gpu.dispose(); }
 } }));
-const props = () => ({ state: planetSnapshot(), catalog: planetCatalog, onPlanetChange: vi.fn(), onNavigate: vi.fn() });
+const props = () => ({ state: planetSnapshot(), catalog: planetCatalog, onNavigate: vi.fn() });
 const context = () => ({ getExtension: () => ({ loseContext: () => undefined }) }) as unknown as WebGL2RenderingContext;
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear();

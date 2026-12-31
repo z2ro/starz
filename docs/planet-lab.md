@@ -1,6 +1,6 @@
 # Planet Lab 02 — Procedural Planet Diversity
 
-Abra `http://localhost:8000/#/planet-lab` depois do build servido pelo FastAPI,
+Abra `http://localhost:8030/#/planet-lab` depois do build servido pelo FastAPI,
 ou a URL exibida por `npm run dev` com `#/planet-lab`.
 A rota é lazy-loaded e fica fora do AppShell. Nenhum estado de gameplay é consultado.
 

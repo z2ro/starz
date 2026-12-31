@@ -14,7 +14,8 @@ export function homeworld(): VisualStateInput {
   const system = { id: 'system-0-0', name: 'Asterion +0:+0', x: 0, y: 0, star: { stellar_class: 'G', mass: 1, luminosity: 1.2, age: 4, activity: 0.2 }, planet: { id: 'planet-0-0-0', name: 'A100-0 1', mass: 1, radius: 1, gravity: 1, orbital_distance: 1, temperature: 288, atmosphere: 'temperate nitrogen', radiation: 0.2, magnetic_field: 1, water: 60, geological_activity: 0.3, mineral_profile: { raw_ore: 1.1, volatiles: 0.9 }, usable_surface: 75 } };
   const snapshot: State = {
     system, stocks: {}, capacities: { energy_generation: 8, energy_consumption: 2, energy_coverage: 1, industrial_capacity: 0, construction_slots: 2, construction_slots_available: 2, shipyard_slots: 0, shipyard_slots_available: 0, effective_research_rate: 0, workforce_supply: 100, workforce_demand: 5, workforce_coverage: 1, crew_committed: 0 },
-    population: { total: 100, available: 100, capacity: 180 }, districts: { civil_district: 1, solar_field: 1 }, construction: [], research: { active: null, complete_at: null, completed: [], remaining_work: 0 },
+    population: { total: 100, available: 100, capacity: 180 }, districts: { civil_district: 1, solar_field: 1 }, economic_districts: visualCatalog.districts, research_domains: { civil: { active: null, remaining_work: 0, complete_at: null }, military: { active: null, remaining_work: 0, complete_at: null }, fundamental: { active: null, remaining_work: 0, complete_at: null } },
+    construction: [], research: { active: null, complete_at: null, completed: [], remaining_work: 0 },
     active_planet: { id: HOME_ID, planet_index: 0, home: true }, planets: [{ id: HOME_ID, name: system.planet.name, x: 0, y: 0, planet_index: 0, population_total: 100, home: true }],
     ships: [], fleets: [], notices: [], unlocked_content: [], travel_modes: [],
   };

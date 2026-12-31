@@ -1,20 +1,14 @@
 import unittest
-from pathlib import Path
 
-from starz.data import Catalog
 from starz.devtools import unlock
 from starz.progression import research_quote
-from starz.simulation import Engine
-
-ROOT = Path(__file__).parents[1]
+from tests.universe_state import new_engine, universe_catalog
 
 
 class DevUnlockTests(unittest.TestCase):
     def setUp(self):
-        self.catalog = Catalog.load(ROOT / 'game_data', ROOT / 'persistent_data')
-        self.e = Engine.new(self.catalog, now=0)
-        self.e.state.universe = {'levels': {}}
-        self.e.state.defenses = {'units': [], 'queue': [], 'ammunition': {}}
+        self.catalog = universe_catalog()
+        self.e = new_engine(self.catalog)
 
     def test_everything_is_built_researched_and_powered(self):
         unlock(self.e)

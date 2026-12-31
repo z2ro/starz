@@ -43,7 +43,7 @@ export function economyLayers(districts: District[], resources: Content[]) {
 
 export function EconomyView() {
   const { catalog: sourceCatalog, state } = useOutletContext<ShellContext>();
-  const catalog = state.economic_districts ? { ...sourceCatalog, districts: state.economic_districts } : sourceCatalog;
+  const catalog = { ...sourceCatalog, districts: state.economic_districts };
   const navigate = useNavigate(), map = useRef<HTMLDivElement>(null);
   const localResources = [...catalog.resources, ...catalog.fuels].filter(item => item.id in state.stocks);
   const economicDistricts = catalog.districts.filter(district => (state.districts[district.id] ?? 0) > 0 && (Object.keys(district.processing).length > 0 || Object.keys(district.production).length > 0));
@@ -65,7 +65,7 @@ export function EconomyView() {
   });
 
   return <div className="economy-command economy-board">
-    <header className="economy-command-header"><div><span className="eyebrow">REDE INDUSTRIAL LOCAL</span><WorkspaceHeader as="div" title="Produção" icon="ore"/><p>{state.system.planet.name} · {state.system.name} · {state.system.x}:{state.system.y}. Recursos existem fisicamente neste planeta.</p></div><button className="button button-ghost" onClick={() => navigate(state.persistent?'/development?section=population':'/planet')}>Gerenciar planeta →</button></header>
+    <header className="economy-command-header"><div><span className="eyebrow">REDE INDUSTRIAL LOCAL</span><WorkspaceHeader as="div" title="Produção" icon="ore"/><p>{state.system.planet.name} · {state.system.name} · {state.system.x}:{state.system.y}. Recursos existem fisicamente neste planeta.</p></div><button className="button button-ghost" onClick={() => navigate('/development?section=population')}>Gerenciar planeta →</button></header>
 
     <section className="economy-capacity-strip" aria-label="Capacidade local"><div className={`capacity-module tone-${energyTone}`}><Icon name="energy" className="ui-icon" /><div><strong>Energia</strong><DataRow label="Geração" value={fmt(state.capacities.energy_generation)} /><DataRow label="Demanda" value={fmt(state.capacities.energy_consumption)} /><DataRow label="Margem" value={`${energyMargin >= 0 ? '+' : ''}${fmt(energyMargin)}`} tone={energyTone} /><Progress value={state.capacities.energy_coverage * 100} text={`Cobertura: ${fmt(state.capacities.energy_coverage * 100)}%`} tone={energyTone} /></div></div><div className={`capacity-module tone-${workforceTone}`}><Icon name="population" className="ui-icon" /><div><strong>Trabalhadores</strong><DataRow label="Oferta" value={fmt(state.capacities.workforce_supply)} /><DataRow label="Demanda" value={fmt(state.capacities.workforce_demand)} /><Progress value={state.capacities.workforce_coverage * 100} text={`Cobertura: ${fmt(state.capacities.workforce_coverage * 100)}%`} tone={workforceTone} /></div></div><div className="capacity-module"><Icon name="economy" className="ui-icon" /><div><strong>Capacidade industrial</strong><DataRow label="Capacidade nominal" value={fmt(state.capacities.industrial_capacity)} /><DataRow label="Construção" value={`${fmt(state.capacities.construction_slots_available)} / ${fmt(state.capacities.construction_slots)} livre(s)`} />{state.capacities.shipyard_slots > 0 && <DataRow label="Estaleiro" value={`${fmt(state.capacities.shipyard_slots_available)} / ${fmt(state.capacities.shipyard_slots)} livre(s)`} />}</div></div></section>
 

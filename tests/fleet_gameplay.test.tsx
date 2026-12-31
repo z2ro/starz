@@ -13,7 +13,7 @@ import type { Catalog } from '../frontend/src/types/game';
 vi.mock('../frontend/src/components/ships/ShipPreview', () => ({ ShipPreview: ({ hull }: { hull?: { name: string } }) => <div data-testid="preview">{hull?.name}</div> }));
 afterEach(cleanup);
 const catalog = captured as Catalog;
-function ready() { const state = homeworld(); state.districts.orbital_shipyard = 1; state.capacities.shipyard_slots_available = 1; state.research.completed = ['orbital_engineering', 'nuclear_propulsion']; state.unlocked_content = ['nuclear_drive', 'fusion_fuel']; state.stocks = { refined_alloy: 10000, components: 10000, ion_fuel: 10000, fusion_fuel: 10000 }; state.population.available = 1000; return state; }
+function ready() { const state = homeworld(); state.districts.orbital_shipyard = 1; state.capacities.shipyard_slots_available = 1; state.research.completed = ['orbital_engineering', 'nuclear_propulsion', 'military_tier_2', 'military_tier_3', 'military_tier_4', 'military_tier_5']; state.unlocked_content = ['nuclear_drive', 'fusion_fuel']; state.stocks = { refined_alloy: 50000, components: 50000, ion_fuel: 10000, fusion_fuel: 10000 }; state.population.available = 1000; return state; }
 const execute = vi.fn(async () => ({}));
 function view(element: React.ReactNode, state = ready()) { return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Routes><Route element={<Outlet context={{ catalog, state, execute, busy: false }} />}><Route path="/" element={element} /></Route></Routes></MemoryRouter></QueryClientProvider>); }
 it('maps exactly eleven visual designs and ten gameplay hulls without Stargrave or substitution', () => {
@@ -44,5 +44,5 @@ it.each(catalog.ships)('grounds $name only in the local system and excludes tran
 it('inspects actual ships by ID without changing fleet status, mission or location', () => {
   const state = ready(), source = systemWithFleet(); state.ships = source.ships as typeof state.ships; state.fleets = source.fleets as typeof state.fleets;
   state.ships[0].hull_id = 'atlas_hull'; view(<FleetsView />, state);
-  fireEvent.click(screen.getByRole('button', { name: /Atlas.*ID/ })); expect(screen.getByTestId('preview')).toHaveTextContent('Atlas'); expect(screen.getByText('ARRIVED')).toBeInTheDocument(); expect(screen.getByText('MOVE')).toBeInTheDocument(); expect(screen.getByText('0:0')).toBeInTheDocument(); expect(screen.getByText(/modo NORMAL/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Atlas.*ID/ })); expect(screen.getByTestId('preview')).toHaveTextContent('Atlas'); expect(screen.getByText('No sistema', { selector: '.badge' })).toBeInTheDocument(); expect(screen.getByText('Reposicionar')).toBeInTheDocument(); expect(screen.getByText('0:0')).toBeInTheDocument(); expect(screen.getByText(/modo NORMAL/)).toBeInTheDocument();
 });

@@ -1,7 +1,7 @@
 # STARZ — Persistent Universe experiment
 
 Base: `a164425`. Branch: `experiment/persistent-universe`.
-O modo principal deste experimento é um universo assíncrono compartilhado. Não possui
+STARZ é um universo assíncrono compartilhado. Não possui
 turnos, prazo final, objetivo obrigatório ou derrota final.
 
 ## Rodar e jogar com duas pessoas
@@ -17,16 +17,12 @@ Abra **http://localhost:8030/#/universe**. Crie uma conta (nome de 3–24 caract
 senha de pelo menos 12). Abra uma janela anônima, outro perfil ou outro navegador
 para criar o segundo jogador. Duas abas do mesmo perfil compartilham o cookie e,
 portanto, a mesma conta. Cada conta possui um império e um homeworld diferentes,
-no mesmo universo procedural. Não há seleção global de save neste modo.
+no mesmo universo procedural. Não há seleção global de save.
 
 O banco usa **5545**, serviços `universe-app`/`universe-db`, projeto
 `starz-persistent-universe` e volume exclusivo `starz-persistent-universe_universe-save`.
-Não usa o banco original. `down` preserva os saves;
+`down` preserva os saves;
 **não use `down -v`**. Reconstruir/reiniciar retoma contas, níveis, frotas e recursos.
-O Compose original e as branches anteriores não são alterados.
-
-Não compile `frontend/dist` no checkout compartilhado para testar esta versão:
-o app original pode servir esse diretório. O build experimental fica na imagem Docker.
 
 ## Abertura e desenvolvimento
 
@@ -132,7 +128,7 @@ Presença de naves depende das entidades reais; lua/estação UNKNOWN não apare
 ```bash
 npm run typecheck
 npm test
-# Build isolado, sem sobrescrever o dist servido pelo app original:
+# Build do frontend dentro da imagem:
 docker compose -f compose.persistent.yaml build
 PERSISTENT_TEST_DATABASE_URL=postgresql+psycopg://universe:universe_local_only@localhost:5545/universe \
   .venv/bin/python -m unittest tests.test_persistent_universe -v

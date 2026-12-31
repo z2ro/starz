@@ -121,33 +121,3 @@ def colonization_viability(planet: Planet, rules) -> str:
         and planet.water >= rules.viable_min_water
     )
     return 'VIABLE' if viable else 'HOSTILE'
-
-
-@dataclass(frozen=True)
-class ViabilityReport:
-    score: float
-    viable: bool
-    access_to_basics: float
-    energy: float
-    population: float
-    industry: float
-    first_ship_minutes: float
-    first_expansion_minutes: float
-
-
-def evaluate_viability(system: StarSystem) -> ViabilityReport:
-    p = system.planet
-    access = min(1.0, (p.mineral_profile.get("raw_ore", 0) + p.mineral_profile.get("volatiles", 0)) / 2.6)
-    energy = min(1.0, system.star.luminosity / 1.6) * (0.8 + p.magnetic_field / 5)
-    population = min(1.0, p.usable_surface / 75) * min(1.0, 1.2 / p.gravity)
-    industry = access * (0.75 + p.usable_surface / 400)
-    score = round(0.35 * access + 0.25 * energy + 0.2 * population + 0.2 * industry, 3)
-    return ViabilityReport(score, score >= 0.56, access, energy, population, industry, round(20 / max(score, 0.2), 1), round(80 / max(score, 0.2), 1))
-
-
-def find_spawn_system(seed: str, catalog: Catalog) -> tuple[StarSystem, ViabilityReport]:
-    # ponytail: bounded candidate scan; reserved spawn allocation can replace this when clusters exist.
-    candidates = [generate_system(seed, x, y, catalog) for radius in range(3) for x in range(-radius, radius + 1) for y in range(-radius, radius + 1) if abs(x) + abs(y) == radius]
-    ranked = sorted(((evaluate_viability(system), system) for system in candidates), key=lambda pair: (-pair[0].viable, -pair[0].score, abs(pair[1].x) + abs(pair[1].y)))
-    report, system = ranked[0]
-    return system, report

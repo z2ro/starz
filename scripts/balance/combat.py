@@ -16,7 +16,7 @@ STRUCTURES = ('point_defense', 'orbital_missile_battery', 'heavy_em_cannon', 'or
 
 
 def side(catalog, name):
-    e = Engine.new(catalog, now=1000)
+    e = Engine.new(catalog, 'STARZ-ALPHA', 0, 1, 1000)
     e.state.planet_id = name
     e.state.universe = {'levels': {}}
     e.state.defenses = {'units': [], 'queue': [], 'ammunition': {}}

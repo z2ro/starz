@@ -2,14 +2,14 @@
 import copy
 import unittest
 from starz.data import Catalog, DataValidationError
-from starz.simulation import Engine
+from tests.universe_state import new_engine
 from starz.progression import research_quote, effect, migrate_research, DOMAINS
 
 class ResearchDomains(unittest.TestCase):
     @classmethod
     def setUpClass(cls):cls.catalog=Catalog.load('game_data','persistent_data')
     def engine(self):
-        e=Engine.new(self.catalog,now=1000);e.state.universe={'levels':{'orbital_engineering':1}};e.state.research['completed']=['orbital_engineering'];e.state.research['completed_at']={'orbital_engineering':1000}
+        e=new_engine(self.catalog,now=1000);e.state.universe={'levels':{'orbital_engineering':1}}
         e.state.stocks.update(refined_alloy=10**9,components=10**9,ion_fuel=1000000,fusion_fuel=1000000);return e
     def finish(self,e,id):
         e.research(id,now=e.state.last_updated);end=e.state.universe['research_domains'][self.catalog.get('technologies',id).domain]['complete_at'];e.advance(end+0.01)

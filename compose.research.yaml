@@ -17,7 +17,6 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://research:research_local_only@universe-db:5432/research
-      STARZ_PERSISTENT: "1"
       STARZ_UNIVERSE_SEED: STARZ-RESEARCH-2
     ports: ["127.0.0.1:8031:8000"]
     depends_on:

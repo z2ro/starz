@@ -1,13 +1,12 @@
 import unittest
-from pathlib import Path
 
-from starz.data import Catalog, DataValidationError
-from starz.simulation import Engine
+from starz.data import DataValidationError
+from tests.universe_state import new_engine, universe_catalog
 
 
 class DemolishTests(unittest.TestCase):
     def setUp(self):
-        self.e = Engine.new(Catalog.load(Path(__file__).parents[1] / 'game_data'), now=0)
+        self.e = new_engine(universe_catalog())
 
     def test_removes_one_level_at_once_without_refund(self):
         self.e.state.districts['ore_extractor'] = 2

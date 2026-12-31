@@ -5,8 +5,6 @@ const path = require('node:path');
 
 const root = process.cwd();
 const registrySource = fs.readFileSync(path.join(root, 'frontend/src/visual/IconRegistry.ts'), 'utf8');
-const sidebarSource = fs.readFileSync(path.join(root, 'frontend/src/components/shell/Sidebar.tsx'), 'utf8');
-const hudSource = fs.readFileSync(path.join(root, 'frontend/src/components/shell/TopHud.tsx'), 'utf8');
 const stylesSource = fs.readFileSync(path.join(root, 'frontend/styles.css'), 'utf8');
 const iconBlock = registrySource.match(/export const ICONS = \{([\s\S]*?)\} as const;/)?.[1] ?? '';
 const registryEntries = Object.fromEntries([...iconBlock.matchAll(/^\s+(\w+): '([^']+)'/gm)].map(match => [match[1], match[2]]));
@@ -33,21 +31,8 @@ test('registry keeps semantic resource mapping tied to catalog IDs', () => {
   assert.match(registrySource, /resourceId\.endsWith\('\_fuel'\)/);
 });
 
-test('sidebar, HUD and action controls use the registry helper', () => {
-  for (const name of ['overview', 'planet', 'economy', 'research', 'shipyard', 'fleets', 'galaxy']) {
-    assert.match(sidebarSource, new RegExp(`icon: '${name}'`));
-  }
-  for (const name of ['energy', 'population', 'research', 'fleets', 'system', 'notifications', 'settings']) {
-    assert.match(hudSource, new RegExp(`icon=\"${name}\"`));
-  }
-  assert.match(hudSource, /resourceIcon\(item\.id\)/);
-});
-
-test('CSS preserves currentColor mask behavior and state styling', () => {
+test('CSS preserves currentColor mask behavior', () => {
   assert.match(stylesSource, /background-color:\s*currentColor/);
   assert.match(stylesSource, /-webkit-mask-image:\s*var\(--icon\)/);
   assert.match(stylesSource, /mask-image:\s*var\(--icon\)/);
-  assert.match(stylesSource, /\.nav-item:hover/);
-  assert.match(stylesSource, /\.nav-item\.selected/);
-  assert.match(stylesSource, /\.notice-badge/);
 });

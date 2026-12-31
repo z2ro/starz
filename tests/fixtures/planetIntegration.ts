@@ -3,10 +3,12 @@ import { liveCatalog } from './liveSnapshots';
 import type { Catalog, State } from '../../frontend/src/types/game';
 
 export const planetCatalog: Catalog = { resources: [], fuels: [], technologies: [], propulsion: [], travel_modes: [], ships: liveCatalog.ships!, districts: liveCatalog.districts! };
+export const idleResearch = (): State['research_domains'] => ({ civil: { active: null, remaining_work: 0, complete_at: null }, military: { active: null, remaining_work: 0, complete_at: null }, fundamental: { active: null, remaining_work: 0, complete_at: null } });
 export function planetSnapshot(): State {
   return {
     ...structuredClone(captured), fleets: structuredClone(captured.fleets) as State['fleets'],
     stocks: {}, capacities: { energy_generation: 32, energy_consumption: 10, energy_coverage: 1, industrial_capacity: 4, construction_slots: 3, construction_slots_available: 3, shipyard_slots: 1, shipyard_slots_available: 1, effective_research_rate: 2, workforce_supply: 94, workforce_demand: 54, workforce_coverage: 1, crew_committed: 6 },
+    economic_districts: planetCatalog.districts, research_domains: idleResearch(),
     construction: [], research: { active: null, completed: [], complete_at: null, remaining_work: 0 }, notices: [], unlocked_content: [], travel_modes: [],
   };
 }

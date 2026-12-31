@@ -12,7 +12,7 @@ it('protects mutations with an explicit CSRF header without changing GET callers
  await apiRequest('/api/state');expect(fetcher.mock.calls[1][1]).toBeUndefined();
 });
 it('shows independent account registration instead of gameplay after a 401',async()=>{
- vi.stubGlobal('fetch',vi.fn(async(url:string)=>({ok:url==='/api/config',status:url==='/api/config'?200:401,json:async()=>url==='/api/config'?{persistent:true}:{detail:'Entre na sua conta'}})));
+ vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:401,json:async()=>({detail:'Entre na sua conta'})})));
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
  render(<QueryClientProvider client={client}><SessionGate><p>PRIVATE EMPIRE</p></SessionGate></QueryClientProvider>);
  await screen.findByRole('button',{name:'Entrar',exact:true});expect(screen.queryByText('PRIVATE EMPIRE')).toBeNull();
@@ -22,8 +22,7 @@ it('shows independent account registration instead of gameplay after a 401',asyn
  client.clear();
 });
 it.each(['server','network'])('keeps account failures recoverable without presenting login: %s',async failure=>{
- const fetcher=vi.fn(async(url:string)=>{
-  if(url==='/api/config')return {ok:true,status:200,json:async()=>({persistent:true})};
+ const fetcher=vi.fn(async():Promise<unknown>=>{
   if(failure==='network')throw new TypeError('offline');
   return {ok:false,status:503,json:async()=>({detail:'temporariamente indisponível'})};
  });
@@ -36,10 +35,4 @@ it.each(['server','network'])('keeps account failures recoverable without presen
  fetcher.mockImplementation(async()=>({ok:true,status:200,json:async()=>({username:'test'})}));
  fireEvent.click(screen.getByRole('button',{name:'Tentar novamente'}));
  await screen.findByText('PRIVATE EMPIRE');client.clear();
-});
-it('preserves the optional legacy scenario when persistent mode is disabled',async()=>{
- vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>({persistent:false})})));
- const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
- render(<QueryClientProvider client={client}><SessionGate><p>LEGACY APP</p></SessionGate></QueryClientProvider>);
- await screen.findByText('LEGACY APP');client.clear();
 });

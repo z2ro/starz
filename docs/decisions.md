@@ -32,9 +32,7 @@ na cadeia atual. Empates entre processos usam prioridade por ID, sem UI de aloca
 ## D007 — Ciclo persistente da frota
 
 A referência em `fleet.ship_ids` define ownership; ARRIVED pode receber novas ordens.
-IDs opcionais no payload preservam chamadas anteriores. Seleção implícita prioriza
-uma fleet ARRIVED por ID e, depois, nave pronta unattached. Destino igual à origem
-é erro em vez de viagem fictícia de distância mínima 1. `Ship.origin_planet_id` é
+A ordem informa as naves por ID. `Ship.origin_planet_id` é
 histórico de construção; a origem econômica de uma ordem é o `planet_id` da ação.
 Uma fleet ARRIVED sem planeta próprio selecionado no sistema usa apenas sua
 `fuel_reserve`, sem escolher outro planeta automaticamente.
@@ -76,21 +74,22 @@ Histórico: a compatibilidade JSON abaixo saiu do runtime em D013; trabalho cien
 
 Manter `Technology.duration` como trabalho à taxa nominal 1 evita renomear conteúdo
 desnecessariamente. `remaining_work` é autoritativo, `complete_at` é previsão dinâmica.
-Pesquisa pode ser iniciada com laboratório sem cobertura e permanecer pausada.
+Pesquisa só inicia com taxa científica acima de zero; se a cobertura cair a zero
+depois, ela fica pausada.
 Estado legado converte prazo restante em trabalho usando a taxa nominal no último
 estado salvo; não reconstrói mudanças históricas não registradas. Slots antigos
 excedentes são preservados até terminar e impedem novos inícios enquanto ocupados.
 
-## D013 — PostgreSQL e ownership local
+## D013 — PostgreSQL
 
 SQLAlchemy 2 síncrono + psycopg 3 + Alembic. PostgreSQL 17, Python 3.12 e Node 22 no
 Compose. Dependências Python resolvidas em requirements.lock; frontend usa npm ci.
-Um império placeholder, um planeta mutável e um sistema materializado. O DB inicia
+O DB inicia
 partida nova; não implementamos importador JSON para o estado descartável de dev.
 
-Transação READ COMMITTED e lock da linha do império precedem leitura/avanço/ação/save.
-Bootstrap usa upsert e lock na linha do universo antes de criar o império, sem seed nova
-em reinícios. Alembic cria apenas schema. Gameplay inicial fica no bootstrap.
+Transação READ COMMITTED e advisory lock do universo precedem leitura/avanço/ação/save.
+O universo é criado por upsert no primeiro acesso, sem seed nova em reinícios. Alembic
+cria apenas schema. O estado inicial de um império é criado no cadastro da conta.
 
 ## D014 — Snapshots mínimos e timestamps
 
@@ -105,12 +104,11 @@ created_at registra a observação/persistência, não uma reconstrução histó
 
 `planet_state` usa `planet_index` e `UNIQUE(system_id, planet_index)`; não há unicidade
 por sistema ou por império. `Empire.home_planet_id` identifica explicitamente o
-homeworld. O owner do planeta pode ser nulo para preparar corpos não ocupados, embora o
-bootstrap atual sempre atribua o planeta inicial ao império local.
+homeworld. O owner do planeta pode ser nulo para preparar corpos não ocupados; o cadastro
+atribui o planeta inicial ao império da conta.
 
-`Store` não guarda império em estado mutável. `bootstrap()` retorna o ID do império
-local e `run(empire_id, action)` recebe o owner da request. A API ainda passa um
-`default_empire_id` no startup apenas como placeholder sem autenticação.
+`PersistentStore` não guarda império em estado mutável. `transaction(empire_id, action)`
+recebe o owner resolvido pela sessão da request.
 
 ## D016 — Command center React/Vite
 
@@ -143,8 +141,8 @@ define custo, população, infraestrutura inicial e thresholds. A engine classif
 `VIABLE`, `HOSTILE` ou `UNINHABITABLE`; apenas o primeiro é colonizável agora.
 
 População colonial e recursos locais são debitados no despacho, sem cancelamento ou
-reembolso. Uma fleet `COLONIZE` em trânsito reserva o alvo. O Store usa advisory lock
-por alvo entre impérios e a constraint planetária evita ownership duplo. O domínio
+reembolso. Uma fleet `COLONIZE` em trânsito reserva o alvo. O advisory lock do universo
+serializa os impérios e a constraint planetária evita ownership duplo. O domínio
 emite a colônia no boundary; PostgreSQL materializa apenas então. Economia local ficou
 inclui população, distritos, energia, obras e stocks. Pesquisa segue global; naves e
 frotas seguem imperiais. Uma nave registra seu planeta de origem e uma viagem remota

@@ -4,7 +4,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from alembic import command
 from alembic.config import Config
@@ -12,13 +12,14 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from starz.data import Catalog, DataValidationError
+from starz.data import DataValidationError
 from starz.api import galaxy_snapshot
 from starz.db import models as m
-from starz.db.store import Store, load, persist, utc
-from starz.simulation import Engine
+from starz.db.store import load, utc
+from starz.persistent.service import PersistentStore
 from starz.universe import colonization_viability, generate_system
 from starz.settings import Settings
+from tests.universe_state import new_engine, universe_catalog
 
 
 @unittest.skipUnless(Settings.from_env().test_database_url, 'TEST_DATABASE_URL required for PostgreSQL integration tests')
@@ -35,9 +36,26 @@ class PostgresTests(unittest.TestCase):
         with self.db.begin() as connection:
             self.config.attributes['connection'] = connection
             command.upgrade(self.config, 'head')
-        self.catalog = Catalog.load(Path(__file__).parents[1] / 'game_data')
-        self.store = Store(self.db, self.catalog)
-        self.empire_id = self.store.bootstrap(now=1000)
+        self.catalog = universe_catalog()
+        self.now = 1000
+        self.store = self.new_store()
+        self.empire_id = self.register('commander')
+
+    def new_store(self, seed='STARZ-ALPHA'):
+        return PersistentStore(self.db, self.catalog, seed, clock=lambda: self.now)
+
+    def register(self, name, store=None):
+        with Session(self.db) as session, session.begin():
+            return (store or self.store).create_player(session, name).id
+
+    def dispatch(self, ship_id, x, y, mission='MOVE', *, now=None, empire_id=None, planet_id=None, **data):
+        self.now = self.now if now is None else now
+        order = {'ship_ids': [ship_id], 'mission': mission, 'x': x, 'y': y, **data}
+        return self.store.transaction(empire_id or self.empire_id, lambda session, empire, e: self.store.dispatch(session, empire, e, order), planet_id)
+
+    def settle(self, now):
+        self.now = now
+        self.store.tick()
 
     def cleanup(self):
         self.db.dispose()
@@ -52,9 +70,7 @@ class PostgresTests(unittest.TestCase):
 
     def restart(self):
         self.db.dispose()
-        restarted = Store(self.db, self.catalog, seed='ignored-after-bootstrap')
-        self.assertEqual(restarted.bootstrap(now=9999), self.empire_id)
-        self.store = restarted
+        self.store = self.new_store(seed='ignored-after-the-first-start')
 
     def viable_target(self):
         state = self.snapshot()
@@ -68,20 +84,33 @@ class PostgresTests(unittest.TestCase):
                         return x, y, index
         self.fail('no viable colony target')
 
-    def test_bootstrap_idempotent_and_concurrent(self):
+    def test_opening_state_is_the_one_the_domain_tests_use(self):
+        with Session(self.db) as session:
+            state = load(session, session.get(m.Empire, self.empire_id), catalog=self.catalog).to_dict()
+        expected = new_engine(self.catalog, now=1000).state.to_dict()
+        expected['stocks_by_planet'] = {state['planet_id']: expected['stocks_by_planet'].pop('home')}
+        expected['planet_id'] = expected['home_planet_id'] = expected['planets'][0]['id'] = state['planet_id']
+        # Loading adds the imperial science totals and the empty research work column.
+        for key in ('science_global', 'research_rate_global'):
+            self.assertIsNotNone(state.pop(key)); expected.pop(key)
+        self.assertEqual(state['research'].pop('remaining_work'), 0)
+        self.assertEqual(state, expected)
+
+    def test_universe_is_created_once_and_restarts_keep_it(self):
+        self.settle(1000)
         before = self.snapshot()
         barrier = Barrier(2)
-        def boot():
-            store = Store(self.db, self.catalog, seed='different')
+        def start():
+            store = self.new_store(seed='different')
             barrier.wait(timeout=10)
-            return store.bootstrap(now=2000)
+            store.tick()
         with ThreadPoolExecutor(2) as pool:
-            results = list(pool.map(lambda _: boot(), range(2)))
-        self.assertEqual(results, [self.empire_id] * 2)
+            list(pool.map(lambda _: start(), range(2)))
         self.assertEqual(before, self.snapshot())
         with Session(self.db) as session:
             for model in (m.Universe, m.Empire, m.Planet, m.StarSystem):
                 self.assertEqual(session.scalar(select(func.count()).select_from(model)), 1)
+            self.assertEqual(session.scalar(select(m.Universe.seed)), 'STARZ-ALPHA')
             knowledge = session.get(m.SystemKnowledge, (self.empire_id, before['system_x'], before['system_y']))
             self.assertEqual(knowledge.knowledge_level, 'SURVEYED')
 
@@ -151,71 +180,53 @@ class PostgresTests(unittest.TestCase):
         with self.assertRaisesRegex(DataValidationError, 'locais'):
             self.store.run(self.empire_id, lambda e: e.build('processor', now=e.state.last_updated), now=1060, planet_id=second_id)
 
-    def test_fleet_uses_explicit_same_system_fuel_planet(self):
+    def test_fleet_leaves_only_from_the_planet_where_it_is_stationed(self):
         with Session(self.db) as session, session.begin():
             empire = session.get(m.Empire, self.empire_id)
             home = session.get(m.Planet, empire.home_planet_id)
             second = m.Planet(system_id=home.system_id, planet_index=1, empire_id=empire.id, population_total=20, created_at=utc(1000), last_updated=utc(1000))
             session.add(second)
             session.flush()
-            session.add(m.PlanetStock(planet_id=second.id, resource_id='ion_fuel', amount=0))
+            session.add(m.PlanetStock(planet_id=second.id, resource_id='ion_fuel', amount=100))
             second_id = second.id
             home_id = home.id
-        self.store.run(self.empire_id, lambda e: e.state.districts.update(orbital_shipyard=1), now=1000, planet_id=home_id)
-        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated), now=1000, planet_id=home_id)
+        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated), planet_id=home_id)
         state = self.snapshot()
-        outbound = self.store.run(self.empire_id, lambda e: e.send_fleet(state['system_x'] + 1, state['system_y'], 'chemical_drive', 'NORMAL', now=e.state.last_updated, planet_id=home_id), now=ship['ready_at'], planet_id=home_id)
-        self.store.run(self.empire_id, lambda e: None, now=outbound['arrival_at'], planet_id=home_id)
-        back = self.store.run(self.empire_id, lambda e: e.send_fleet(state['system_x'], state['system_y'], 'chemical_drive', 'NORMAL', now=e.state.last_updated, fleet_id=outbound['id']), now=outbound['arrival_at'])
-        self.store.run(self.empire_id, lambda e: None, now=back['arrival_at'], planet_id=home_id)
-        with self.assertRaisesRegex(DataValidationError, 'combustível local'):
-            self.store.run(self.empire_id, lambda e: e.send_fleet(state['system_x'] + 1, state['system_y'], 'chemical_drive', 'NORMAL', now=e.state.last_updated, fleet_id=back['id'], planet_id=second_id), now=back['arrival_at'], planet_id=second_id)
-        mission = self.store.run(self.empire_id, lambda e: e.send_fleet(state['system_x'] + 1, state['system_y'], 'chemical_drive', 'NORMAL', now=e.state.last_updated, fleet_id=back['id'], planet_id=home_id), now=back['arrival_at'], planet_id=home_id)
+        x, y = state['system_x'], state['system_y']
+        outbound = self.dispatch(ship['id'], x + 1, y, now=ship['ready_at'], planet_id=home_id)
+        self.settle(outbound['arrival_at'])
+        back = self.store.transaction(self.empire_id, lambda session, empire, e: self.store.recall(session, empire, e, outbound['id']))
+        self.settle(back['arrival_at'])
+        with self.assertRaisesRegex(DataValidationError, 'Selecione o planeta onde'):
+            self.dispatch(ship['id'], x + 1, y, planet_id=second_id)
+        before = self.store.run(self.empire_id, lambda e: copy.deepcopy(e.state.stocks_by_planet))
+        mission = self.dispatch(ship['id'], x + 1, y, planet_id=home_id)
         self.assertEqual(mission['status'], 'TRANSIT')
+        after = self.store.run(self.empire_id, lambda e: e.state.stocks_by_planet)
+        # 10 for the leg and 10 kept for the way back, paid by the homeworld alone.
+        self.assertEqual(after[str(home_id)]['ion_fuel'], before[str(home_id)]['ion_fuel'] - 20)
+        self.assertEqual(after[str(second_id)]['ion_fuel'], before[str(second_id)]['ion_fuel'])
 
     def test_store_explicit_ownership_supports_two_empires(self):
-        with Session(self.db) as session, session.begin():
-            first = session.get(m.Empire, self.empire_id)
-            system = session.get(m.StarSystem, first.home_system_id)
-            universe = session.get(m.Universe, first.universe_id)
-            state = Engine.new(self.catalog, universe.seed, now=1000).state
-            second = m.Empire(
-                id=uuid4(), universe_id=first.universe_id, home_system_id=system.id,
-                name='Second Empire', last_updated=utc(1000), created_at=utc(1000),
-            )
-            session.add(second)
-            session.flush()
-            planet = m.Planet(
-                system_id=system.id, planet_index=1, empire_id=second.id,
-                population_total=state.population_total, created_at=utc(1000),
-                last_updated=utc(1000),
-            )
-            session.add(planet)
-            session.flush()
-            second.home_planet_id = planet.id
-            persist(session, second, planet, state)
-            second_id = second.id
+        second_id = self.register('neighbour')
+        x, y = self.snapshot()['system_x'], self.snapshot()['system_y'] + 3
         self.store.run(self.empire_id, lambda e: e.state.stocks.update(raw_ore=1), now=1000)
         self.store.run(second_id, lambda e: e.state.stocks.update(raw_ore=2), now=1000)
-        self.store.run(self.empire_id, lambda e: e._survey(state.system_x + 1, state.system_y, 1000), now=1000)
+        self.store.run(self.empire_id, lambda e: e._survey(x, y, 1000), now=1000)
         with Session(self.db) as session:
             first = load(session, session.get(m.Empire, self.empire_id))
             second = load(session, session.get(m.Empire, second_id))
             self.assertEqual(first.stocks['raw_ore'], 1)
             self.assertEqual(second.stocks['raw_ore'], 2)
-            self.assertEqual(first.system_knowledge.get(f'{state.system_x + 1}:{state.system_y}'), 1000)
-            self.assertNotIn(f'{state.system_x + 1}:{state.system_y}', second.system_knowledge)
+            self.assertNotEqual((first.system_x, first.system_y), (second.system_x, second.system_y))
+            self.assertEqual(first.system_knowledge.get(f'{x}:{y}'), 1000)
+            self.assertNotIn(f'{x}:{y}', second.system_knowledge)
 
     def test_survey_knowledge_persists_and_is_unique(self):
-        self.store.run(self.empire_id, lambda e: e.state.districts.update(orbital_shipyard=1), now=1000)
-        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated), now=1000)
+        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated))
         state = self.snapshot()
-        mission = self.store.run(
-            self.empire_id,
-            lambda e: e.send_fleet(state['system_x'] + 1, state['system_y'], 'chemical_drive', 'NORMAL', now=e.state.last_updated, mission='SURVEY'),
-            now=ship['ready_at'],
-        )
-        self.store.run(self.empire_id, lambda e: None, now=mission['arrival_at'])
+        mission = self.dispatch(ship['id'], state['system_x'] + 1, state['system_y'], 'SURVEY', now=ship['ready_at'])
+        self.settle(mission['arrival_at'])
         self.restart()
         surveyed = self.snapshot()
         key = f"{state['system_x'] + 1}:{state['system_y']}"
@@ -223,6 +234,13 @@ class PostgresTests(unittest.TestCase):
         with self.assertRaises(IntegrityError), Session(self.db) as session, session.begin():
             session.add(m.SystemKnowledge(empire_id=self.empire_id, system_x=state['system_x'] + 1, system_y=state['system_y'], knowledge_level='SURVEYED', surveyed_at=utc(mission['arrival_at'])))
             session.flush()
+        # The surveyor comes home by itself; a second survey of the same system changes nothing.
+        self.settle(mission['arrival_at'] + 180)
+        repeated = self.dispatch(ship['id'], state['system_x'] + 1, state['system_y'], 'SURVEY')
+        self.settle(repeated['arrival_at'])
+        again = self.snapshot()
+        self.assertEqual(again['system_knowledge'], surveyed['system_knowledge'])
+        self.assertEqual(again['notices'].count(f'Sistema {key} mapeado.'), 1)
 
     def test_galaxy_read_does_not_materialize_unknown_systems(self):
         state = self.snapshot()
@@ -241,71 +259,85 @@ class PostgresTests(unittest.TestCase):
             self.assertEqual(session.scalar(select(func.count()).select_from(m.SystemKnowledge)), 1)
 
     def test_full_flow_reload_offline_and_two_trips(self):
-        job = self.store.run(self.empire_id, lambda e: e.build('processor', now=e.state.last_updated), now=1000)
+        job = self.store.run(self.empire_id, lambda e: e.build('processor', now=e.state.last_updated))
+        # Second level: 980 s x 1.4 and 210 components x 1.6.
+        self.assertEqual(job['complete_at'], 1000 + 1372)
         pending = self.snapshot()
         self.assertEqual(len(pending['construction']), 1)
         self.restart()
         self.assertEqual(pending, self.snapshot())
-        self.store.run(self.empire_id, lambda e: None, now=1060)
+        self.settle(job['complete_at'] + 60)
         state = self.snapshot()
-        self.assertEqual(state['districts']['processor'], 1)
-        self.assertAlmostEqual(state['stocks']['components'], 55 - 6 + (1060-job['complete_at'])/60*.25)
-        research = self.store.run(self.empire_id, lambda e: e.research('orbital_engineering', now=e.state.last_updated), now=1060)
-        self.store.run(self.empire_id, lambda e: None, now=1070)
-        self.assertEqual(self.snapshot()['research']['remaining_work'], 35)
+        self.assertEqual(state['districts']['processor'], 2)
+        # 3 components a minute from one level, then two levels that each make 8% more.
+        self.assertAlmostEqual(state['stocks']['components'], 1800 - 336 + 3 * 1372 / 60 + 2 * 1.08 * 3)
+        research = self.store.run(self.empire_id, lambda e: e.research('energy_engineering', now=e.state.last_updated))
+        # 2100 units of work; one general lab gives each domain a third of a unit per second.
+        self.assertAlmostEqual(research['complete_at'], 2432 + 6300, places=3)
+        self.settle(2442)
+        self.assertAlmostEqual(self.snapshot()['research']['remaining_work'], 2100 - 10 / 3)
         self.restart()
-        self.store.run(self.empire_id, lambda e: None, now=research['complete_at'])
-        self.assertEqual(self.snapshot()['research']['completed_at']['orbital_engineering'], 1105)
-        job = self.store.run(self.empire_id, lambda e: e.build('orbital_shipyard', now=e.state.last_updated), now=1105)
-        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated), now=job['complete_at'])
+        self.settle(research['complete_at'] + 1)
+        self.assertAlmostEqual(self.snapshot()['research']['completed_at']['energy_engineering'], 8732, places=3)
+        job = self.store.run(self.empire_id, lambda e: e.build('orbital_shipyard', now=e.state.last_updated))
+        self.settle(job['complete_at'])
+        self.assertEqual(self.snapshot()['districts']['orbital_shipyard'], 2)
+        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated))
         state = self.snapshot()
         self.assertEqual(state['ships'][0]['id'], ship['id'])
         x, y = state['system_x'], state['system_y']
-        first = self.store.run(self.empire_id, lambda e: e.send_fleet(x+1, y, 'chemical_drive', 'NORMAL', now=e.state.last_updated), now=ship['ready_at'])
+        self.settle(ship['ready_at'])
+        fuel = self.snapshot()['stocks']['ion_fuel']
+        first = self.dispatch(ship['id'], x + 1, y)
+        # Mass 10 over one system: 10 for the leg and 10 kept as reserve.
+        self.assertAlmostEqual(self.snapshot()['stocks']['ion_fuel'], fuel - 20)
         self.restart()
-        self.store.run(self.empire_id, lambda e: None, now=first['arrival_at'])
+        self.settle(first['arrival_at'])
         state = self.snapshot()
         self.assertEqual(state['fleets'][0]['status'], 'ARRIVED')
-        self.assertEqual(state['fleets'][0]['x'], x+1)
-        second = self.store.run(self.empire_id, lambda e: e.send_fleet(x+2, y, 'chemical_drive', 'NORMAL', now=e.state.last_updated, fleet_id=first['id']), now=first['arrival_at'])
-        self.assertEqual(second['preview']['distance'], 1)
-        self.assertEqual(second['preview']['fuel_cost'], 10)
-        self.assertEqual(second['id'], first['id'])
+        self.assertEqual(state['fleets'][0]['x'], x + 1)
+        fuel = state['stocks']['ion_fuel']
+        second = self.dispatch(ship['id'], x + 2, y)
+        self.assertEqual((second['fuel_cost'], second['fuel_reserve']), (10, 0))
+        self.assertEqual(self.snapshot()['stocks']['ion_fuel'], fuel)
         self.restart()
-        self.store.run(self.empire_id, lambda e: None, now=second['arrival_at'])
+        self.settle(second['arrival_at'])
         state = self.snapshot()
-        self.assertEqual(state['fleets'][0]['x'], x+2)
-        self.assertEqual(state['stocks']['ion_fuel'], 60)
+        self.assertEqual([(fleet['x'], fleet['ship_ids']) for fleet in state['fleets']], [(x + 2, [ship['id']])])
         with Session(self.db) as session:
             self.assertEqual(session.scalar(select(func.count()).select_from(m.FleetShip)), 1)
-            self.assertEqual(session.scalar(select(func.count()).select_from(m.CompletedTechnology)), 1)
+            self.assertEqual(session.scalar(select(func.count()).select_from(m.CompletedTechnology)), 2)
 
-    def test_empty_bootstrap_concurrent(self):
+    def test_first_accounts_concurrent_on_an_empty_database(self):
         with self.db.begin() as connection:
             self.config.attributes['connection'] = connection
             command.downgrade(self.config, 'base')
             command.upgrade(self.config, 'head')
         barrier = Barrier(2)
-        def boot():
-            store = Store(self.db, self.catalog)
+        def join(name):
+            store = self.new_store()
             barrier.wait(timeout=10)
-            return store.bootstrap(now=1000)
+            return self.register(name, store)
         with ThreadPoolExecutor(2) as pool:
-            results = list(pool.map(lambda _: boot(), range(2)))
-        self.assertEqual(results[0], results[1])
+            results = list(pool.map(join, ('first', 'second')))
+        self.assertNotEqual(results[0], results[1])
         self.empire_id = results[0]
         self.assertEqual(self.snapshot()['population_total'], 100)
         with Session(self.db) as session:
-            self.assertEqual(session.scalar(select(func.count()).select_from(m.Empire)), 1)
+            self.assertEqual(session.scalar(select(func.count()).select_from(m.Universe)), 1)
+            self.assertEqual(session.scalar(select(func.count()).select_from(m.Empire)), 2)
+            self.assertEqual(session.scalar(select(func.count()).select_from(m.StarSystem)), 2)
 
     def test_insufficient_fuel_rolls_back_advance_and_order(self):
-        self.store.run(self.empire_id, lambda e: e.state.districts.update(orbital_shipyard=1), now=1000)
-        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated), now=1000)
-        self.store.run(self.empire_id, lambda e: e.state.stocks.update(ion_fuel=0), now=ship['ready_at'])
+        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated))
+        self.settle(ship['ready_at'])
+        self.store.run(self.empire_id, lambda e: (e.state.stocks.update(ion_fuel=0), e.state.districts.update(fuel_refinery=0)))
         before = self.snapshot()
-        with self.assertRaises(DataValidationError):
-            self.store.run(self.empire_id, lambda e: e.send_fleet(before['system_x']+1, before['system_y'], 'chemical_drive', 'NORMAL', now=e.state.last_updated), now=ship['ready_at']+10)
+        with self.assertRaisesRegex(DataValidationError, 'recursos locais insuficientes'):
+            self.dispatch(ship['id'], before['system_x'] + 1, before['system_y'], now=ship['ready_at'] + 10)
         self.assertEqual(before, self.snapshot())
+        with Session(self.db) as session:
+            self.assertEqual(session.scalar(select(func.count()).select_from(m.UniverseOrder)), 0)
 
     def test_rollback_after_mutation_and_database_failure(self):
         before = self.snapshot()
@@ -322,7 +354,8 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(before, self.snapshot())
 
     def test_concurrent_construction_cannot_double_spend(self):
-        self.store.run(self.empire_id, lambda e: e.state.stocks.update(refined_alloy=22, components=6), now=1000)
+        # Exactly one second-level processor: 770 and 210, each x 1.6.
+        self.store.run(self.empire_id, lambda e: e.state.stocks.update(refined_alloy=1232, components=336), now=1000)
         barrier = Barrier(2)
         def build():
             barrier.wait(timeout=10)
@@ -340,7 +373,7 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(state['stocks']['components'], 0)
 
     def test_concurrent_shipyard_slot(self):
-        self.store.run(self.empire_id, lambda e: e.state.districts.update(orbital_shipyard=1), now=1000)
+        self.assertEqual(self.snapshot()['districts']['orbital_shipyard'], 1)
         barrier = Barrier(2)
         def build():
             barrier.wait(timeout=10)
@@ -354,18 +387,19 @@ class PostgresTests(unittest.TestCase):
         self.assertCountEqual(results, ['success', 'rejected'])
         self.assertEqual(len(self.snapshot()['ships']), 1)
 
-    def test_invalid_persisted_content_fails_on_startup(self):
-        changed = copy.deepcopy(self.catalog)
-        del changed.items['districts']['civil_district']
+    def test_invalid_persisted_content_fails_before_any_write(self):
+        before = self.snapshot()
+        del self.catalog.items['districts']['civil_district']
         with self.assertRaises(DataValidationError):
-            Store(self.db, changed).bootstrap(now=2000)
+            self.settle(2000)
+        self.assertEqual(before, self.snapshot())
 
     def test_migration_downgrade_upgrade(self):
         with self.db.begin() as connection:
             self.config.attributes['connection'] = connection
             command.downgrade(self.config, 'base')
             command.upgrade(self.config, 'head')
-        self.empire_id = self.store.bootstrap(now=1000)
+        self.empire_id = self.register('commander')
         self.assertEqual(self.snapshot()['population_total'], 100)
 
     def test_local_stock_migration_backfills_homeworld(self):
@@ -397,11 +431,9 @@ class PostgresTests(unittest.TestCase):
             self.assertEqual(session.get(m.Fleet, fleet_id).mission, 'MOVE')
 
     def test_database_unique_ownership(self):
-        self.store.run(self.empire_id, lambda e: e.state.districts.update(orbital_shipyard=1), now=1000)
-        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated), now=1000)
+        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated))
         state = self.snapshot()
-        fleet = self.store.run(self.empire_id, lambda e: e.send_fleet(state['system_x']+1, state['system_y'], 'chemical_drive', 'NORMAL', now=e.state.last_updated), now=ship['ready_at'])
-        from uuid import UUID
+        fleet = self.dispatch(ship['id'], state['system_x'] + 1, state['system_y'], now=ship['ready_at'])
         with self.assertRaises(IntegrityError), Session(self.db) as session, session.begin():
             other = m.Fleet(id=uuid4(), empire_id=self.empire_id, name='Other', x=0, y=0, destination_x=1, destination_y=0, status='TRANSIT', departure_at=utc(1030), arrival_at=utc(1200), propulsion_id='chemical_drive', mode='NORMAL', fuel_cost=10)
             session.add(other)
@@ -409,23 +441,20 @@ class PostgresTests(unittest.TestCase):
             session.add(m.FleetShip(fleet_id=other.id, ship_id=UUID(ship['id']), empire_id=self.empire_id))
         self.assertEqual(self.snapshot()['fleets'][0]['id'], fleet['id'])
 
+    def allow_colonies(self, empire_id=None):
+        # Each level of colonial astrophysics allows one world beside the homeworld.
+        self.store.run(empire_id or self.empire_id, lambda e: e.state.universe['levels'].update(astrophysics=1))
+
     def test_colony_materializes_on_arrival_and_planet_state_isolated(self):
         target = self.viable_target()
-        self.store.run(self.empire_id, lambda e: (e.state.districts.update(orbital_shipyard=1), e._survey(target[0], target[1], e.state.last_updated)), now=1000)
-        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated), now=1000)
-        state = self.snapshot()
-        first = self.store.run(self.empire_id, lambda e: e.send_fleet(state['system_x'] - 1, state['system_y'], 'chemical_drive', 'ECONOMY', now=e.state.last_updated), now=ship['ready_at'])
-        self.store.run(self.empire_id, lambda e: None, now=first['arrival_at'])
-        back = self.store.run(self.empire_id, lambda e: e.send_fleet(state['system_x'], state['system_y'], 'chemical_drive', 'ECONOMY', now=e.state.last_updated, fleet_id=first['id']), now=first['arrival_at'])
-        self.store.run(self.empire_id, lambda e: None, now=back['arrival_at'])
-        colony = self.store.run(
-            self.empire_id,
-            lambda e: e.send_fleet(target[0], target[1], 'chemical_drive', 'ECONOMY', now=e.state.last_updated, fleet_id=back['id'], mission='COLONIZE', target_planet_index=target[2]),
-            now=back['arrival_at'], colony_target=target,
-        )
+        self.allow_colonies()
+        self.store.run(self.empire_id, lambda e: e._survey(target[0], target[1], e.state.last_updated))
+        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated))
+        mission = self.dispatch(ship['id'], target[0], target[1], 'COLONIZE', now=ship['ready_at'], planet_index=target[2])
+        self.assertEqual(self.snapshot()['population_total'], 80)
         with Session(self.db) as session:
             self.assertEqual(session.scalar(select(func.count()).select_from(m.StarSystem)), 1)
-        self.store.run(self.empire_id, lambda e: None, now=colony['arrival_at'])
+        self.settle(mission['arrival_at'])
         self.restart()
         state = self.snapshot()
         self.assertEqual(len(state['planets']), 2)
@@ -433,9 +462,10 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual((remote['x'], remote['y'], remote['planet_index']), target)
         self.assertEqual(remote['population_total'], 20)
         home_districts = dict(state['districts'])
-        job = self.store.run(self.empire_id, lambda e: e.build('ore_extractor', now=e.state.last_updated), now=colony['arrival_at'], planet_id=remote['id'])
-        self.store.run(self.empire_id, lambda e: None, now=job['complete_at'])
-        self.store.run(self.empire_id, lambda e: None, now=job['complete_at'], planet_id=remote['id'])
+        # The colonial package (24 alloy, 8 components) does not pay for an extractor.
+        self.store.run(self.empire_id, lambda e: e.state.stocks.update(refined_alloy=630, components=140), planet_id=remote['id'])
+        job = self.store.run(self.empire_id, lambda e: e.build('ore_extractor', now=e.state.last_updated), planet_id=remote['id'])
+        self.settle(job['complete_at'])
         with Session(self.db) as session:
             empire = session.get(m.Empire, self.empire_id)
             home = load(session, empire)
@@ -443,77 +473,54 @@ class PostgresTests(unittest.TestCase):
             self.assertEqual(home.districts, home_districts)
             self.assertEqual(remote_state.districts['ore_extractor'], 1)
             self.assertEqual(remote_state.population_total, 20)
+            self.assertEqual(remote_state.stocks['refined_alloy'], 0)
             self.assertEqual(session.scalar(select(func.count()).select_from(m.Planet).where(m.Planet.empire_id == self.empire_id)), 2)
 
     def test_survey_then_colonize_smoke(self):
         target = self.viable_target()
-        self.store.run(self.empire_id, lambda e: e.state.districts.update(orbital_shipyard=1), now=1000)
-        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated), now=1000)
-        survey = self.store.run(self.empire_id, lambda e: e.send_fleet(target[0], target[1], 'chemical_drive', 'ECONOMY', now=e.state.last_updated, ship_id=ship['id'], mission='SURVEY'), now=ship['ready_at'])
-        self.store.run(self.empire_id, lambda e: None, now=survey['arrival_at'])
+        self.allow_colonies()
+        ship = self.store.run(self.empire_id, lambda e: e.build_ship(now=e.state.last_updated))
+        survey = self.dispatch(ship['id'], target[0], target[1], 'SURVEY', now=ship['ready_at'])
+        self.settle(survey['arrival_at'])
         state = self.snapshot()
         self.assertIn(f'{target[0]}:{target[1]}', state['system_knowledge'])
-        back = self.store.run(self.empire_id, lambda e: e.send_fleet(state['system_x'], state['system_y'], 'chemical_drive', 'ECONOMY', now=e.state.last_updated, fleet_id=survey['id']), now=survey['arrival_at'])
-        self.store.run(self.empire_id, lambda e: None, now=back['arrival_at'])
-        mission = self.store.run(self.empire_id, lambda e: e.send_fleet(target[0], target[1], 'chemical_drive', 'ECONOMY', now=e.state.last_updated, fleet_id=survey['id'], mission='COLONIZE', target_planet_index=target[2]), now=back['arrival_at'], colony_target=target)
+        self.assertEqual(state['fleets'][0]['status'], 'TRANSIT')
+        self.settle(state['fleets'][0]['arrival_at'])
+        mission = self.dispatch(ship['id'], target[0], target[1], 'COLONIZE', planet_index=target[2])
         self.restart()
-        self.store.run(self.empire_id, lambda e: None, now=mission['arrival_at'])
+        self.settle(mission['arrival_at'])
         colony = next(item for item in self.snapshot()['planets'] if not item['home'])
-        home_before = dict(self.snapshot()['districts'])
-        job = self.store.run(self.empire_id, lambda e: e.build('ore_extractor', now=e.state.last_updated), now=mission['arrival_at'], planet_id=colony['id'])
-        self.store.run(self.empire_id, lambda e: None, now=job['complete_at'], planet_id=colony['id'])
-        with Session(self.db) as session:
-            empire = session.get(m.Empire, self.empire_id)
-            self.assertEqual(load(session, empire).districts, home_before)
-            self.assertEqual(load(session, empire, planet_id=colony['id']).districts['ore_extractor'], 1)
+        self.assertEqual((colony['x'], colony['y'], colony['planet_index']), target)
 
     def test_colonization_target_is_reserved_between_empires(self):
         target = self.viable_target()
-        with Session(self.db) as session, session.begin():
-            first = session.get(m.Empire, self.empire_id)
-            home_system = session.get(m.StarSystem, first.home_system_id)
-            second = m.Empire(universe_id=first.universe_id, home_system_id=home_system.id, name='Colonial Rival', last_updated=utc(1000), created_at=utc(1000))
-            session.add(second)
-            session.flush()
-            planet = m.Planet(system_id=home_system.id, planet_index=1, empire_id=second.id, population_total=100, created_at=utc(1000), last_updated=utc(1000))
-            session.add(planet)
-            session.flush()
-            second.home_planet_id = planet.id
-            state = Engine.new(self.catalog, now=1000).state
-            state.system_x, state.system_y = home_system.x, home_system.y
-            persist(session, second, planet, state)
-            second_id = second.id
-
-        def prepare(empire_id):
-            self.store.run(empire_id, lambda e: (e.state.districts.update(orbital_shipyard=1), e._survey(target[0], target[1], e.state.last_updated)), now=1000)
-            ship = self.store.run(empire_id, lambda e: e.build_ship(now=e.state.last_updated), now=1000)
-            state = self.store.run(empire_id, lambda e: e.state.to_dict(), now=ship['ready_at'])
-            trip = self.store.run(empire_id, lambda e: e.send_fleet(state['system_x'] - 1, state['system_y'], 'chemical_drive', 'ECONOMY', now=e.state.last_updated), now=ship['ready_at'])
-            self.store.run(empire_id, lambda e: None, now=trip['arrival_at'])
-            back = self.store.run(empire_id, lambda e: e.send_fleet(state['system_x'], state['system_y'], 'chemical_drive', 'ECONOMY', now=e.state.last_updated, fleet_id=trip['id']), now=trip['arrival_at'])
-            self.store.run(empire_id, lambda e: None, now=back['arrival_at'])
-            return back['id'], back['arrival_at']
-
-        prepared = {empire_id: prepare(empire_id) for empire_id in (self.empire_id, second_id)}
+        second_id = self.register('rival')
+        ships = {}
+        for empire_id in (self.empire_id, second_id):
+            self.allow_colonies(empire_id)
+            self.store.run(empire_id, lambda e: e._survey(target[0], target[1], e.state.last_updated))
+            ships[empire_id] = self.store.run(empire_id, lambda e: e.build_ship(now=e.state.last_updated))
+        self.settle(max(ship['ready_at'] for ship in ships.values()))
         barrier = Barrier(2)
 
         def claim(empire_id):
-            fleet_id, now = prepared[empire_id]
             barrier.wait(timeout=10)
             try:
-                self.store.run(empire_id, lambda e: e.send_fleet(target[0], target[1], 'chemical_drive', 'ECONOMY', now=e.state.last_updated, fleet_id=fleet_id, mission='COLONIZE', target_planet_index=target[2]), now=now, colony_target=target)
+                self.dispatch(ships[empire_id]['id'], target[0], target[1], 'COLONIZE', empire_id=empire_id, planet_index=target[2])
                 return 'success'
-            except DataValidationError:
-                return 'rejected'
+            except DataValidationError as exc:
+                return str(exc)
 
         with ThreadPoolExecutor(2) as pool:
             results = list(pool.map(claim, (self.empire_id, second_id)))
-        self.assertCountEqual(results, ['success', 'rejected'])
+        self.assertCountEqual(results, ['success', 'Outra missão colonial já reivindicou o planeta.'])
 
     def test_complete_conventional_catalog_build_persistence_and_locality(self):
         def prepare(e):
-            e.state.research['completed'] = ['orbital_engineering', 'nuclear_propulsion']
-            e.state.research['completed_at'] = {'orbital_engineering': 900, 'nuclear_propulsion': 990}
+            done = ['orbital_engineering', 'nuclear_propulsion', *(t.id for t in self.catalog.items['technologies'].values() if t.advances_tier)]
+            e.state.research['completed'] = done
+            e.state.research['completed_at'] = dict.fromkeys(done, 990)
+            e.state.universe['levels'].update(dict.fromkeys(done, 1))
             e.state.districts.update(orbital_shipyard=10, civil_district=20, solar_field=30)
             e.state.population_total = 1000
             e.state.stocks.update(refined_alloy=100000, components=100000, ion_fuel=100000, fusion_fuel=100000)
@@ -530,7 +537,7 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual(len({s['id'] for s in state['ships']}), 10)
         self.assertTrue(all(s['origin_planet_id'] == str(state['planet_id']) for s in state['ships']))
         ship = built[-1]
-        fleet = self.store.run(self.empire_id, lambda e: e.send_fleet(e.state.system_x + 1, e.state.system_y, ship['propulsion_id'], 'NORMAL', now=ship['ready_at'], ship_id=ship['id']), now=ship['ready_at'])
-        self.store.run(self.empire_id, lambda e: None, now=fleet['arrival_at'])
+        fleet = self.dispatch(ship['id'], state['system_x'] + 1, state['system_y'], now=ship['ready_at'])
+        self.settle(fleet['arrival_at'])
         self.restart()
         self.assertEqual(self.snapshot()['fleets'][0]['status'], 'ARRIVED')

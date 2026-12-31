@@ -75,8 +75,8 @@ dados tipados de `Technology`. Não há scripts, DSL ou expressões executáveis
 ## PostgreSQL não replica definições
 
 Stocks, distritos, jobs, pesquisas, naves e frotas armazenam content IDs por string.
-Não existem tabelas de definição de recursos, tecnologias ou arquétipos. Bootstrap
-e cada leitura transacional validam referências persistidas contra o Catalog.
+Não existem tabelas de definição de recursos, tecnologias ou arquétipos. Cada leitura
+transacional valida referências persistidas contra o Catalog.
 Remover/renomear um ID em uso exige uma migração explícita futura, nunca fallback.
 
 Naves guardam IDs + snapshots de massa e tripulação. Parâmetros de motor/combustível

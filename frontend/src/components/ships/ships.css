@@ -22,10 +22,6 @@
 @media (max-width: 720px) { .naval-command, .naval-fleets { display: flex; flex-direction: column; } .naval-command > *, .naval-fleets > * { width: 100%; box-sizing: border-box; } .naval-catalog { max-height: 230px; } .naval-fleets .naval-preview { position: static; } }
 .naval-fleets .fleet-list { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 body:has(.naval-command), body:has(.naval-fleets) { min-width: 0; }
-@media (max-width: 520px) {
-  body:has(.naval-command) .top-hud > .hud-metric, body:has(.naval-fleets) .top-hud > .hud-metric { min-width: 0; flex: 1 1 0; padding-inline: 5px; }
-  body:has(.naval-command) .brand, body:has(.naval-fleets) .brand { width: 100px; }
-}
 .naval-fleets > div:last-child { position: sticky; top: 70px; }
 .naval-fleets .naval-preview { position: static; }
 .naval-fleets .badge { width: auto; height: auto; max-width: 100%; flex-shrink: 0; }

@@ -1,24 +1,29 @@
 # Frontend
 
-Overview e Planet exibem um seletor dos mundos do império. A troca recarrega o
+O shell exibe um seletor dos mundos do império. A troca recarrega o
 contexto planetário autorizado; stocks são locais ao planeta selecionado e pesquisa
 continua global. Em Galaxy,
 sistemas `SURVEYED` listam seus planetas, viabilidade e ownership. Selecionar um alvo
-viável, uma fleet `ARRIVED` e um regime produz a ordem `COLONIZE` explícita.
+viável e as naves produz a ordem `COLONIZE` explícita.
 
 ## Estrutura da experiência
 
 StarZ usa uma SPA pequena em React + TypeScript. O shell persistente contém HUD global,
-navegação lateral, conteúdo principal e contexto de filas/notices. Rotas hash mantêm
+navegação lateral e conteúdo principal. Rotas hash mantêm
 a view no refresh:
 
-- `#/overview`: resumo operacional, planeta e prioridades;
+- `#/universe`: planeta, situação e ordens;
+- `#/development`: instalações, ampliação e população;
+- `#/overview`: colônias e resumo do império;
 - `#/planet`: propriedades físicas, distritos, construção e órbita;
 - `#/economy`: stocks locais, flows e capacities separados;
-- `#/research`: requisitos, status, trabalho restante, ETA e unlocks;
+- `#/defenses`: prontidão, construção, guarnição e relatórios;
+- `#/research`: três domínios, requisitos, status, trabalho restante, ETA e unlocks;
 - `#/shipyard`: slots, escolha de casco/motor/combustível e montagens;
-- `#/fleets`: posição, composição, missão e ETA;
-- `#/galaxy`: conhecimento da vizinhança, recentralização, previews e despacho.
+- `#/fleets`: posição, composição, missão, ETA e planejamento;
+- `#/relations`: diplomacia, mercado e registros;
+- `#/stellar`: projetos estelares;
+- `#/galaxy`: conhecimento da vizinhança, recentralização e atalho para planejar missões.
 
 O Planet View é um command center de três regiões: hero espacial central, overlays de
 operação sobre o canvas e inspector contextual à direita. A infraestrutura planetária
@@ -85,7 +90,7 @@ blocos. Hotspots de estação e fleet só aparecem quando o estado atual os supo
 O hero usa um elemento `<img>` no modo padrão. Se o carregamento falhar, a imagem é
 ocultada e o renderer Three.js é ativado; se WebGL também falhar, a representação CSS
 existente permanece como fallback. O modo `?planet_visual=3d` continua forçando o
-renderer. O HUD não inventa world time: mostra apenas `SYSTEM`, nome e coordenadas.
+renderer.
 
 ## Dados e autoridade
 
@@ -107,9 +112,9 @@ sistema** e envia `mission=SURVEY`. Sistemas conhecidos usam `MOVE`. A chegada e
 mudança de knowledge continuam sob autoridade do backend. Horizon é exibida como
 “Corveta · Exploração” a partir dos metadados YAML.
 
-O frontend nunca autoriza ações. Build, research, ship build e travel são validados
-pela engine. Erros de domínio viram toasts legíveis; loading e empty states explicam o
-estado atual. Travel sempre usa previews retornados pelo backend.
+O frontend nunca autoriza ações. Build, research, ship build e missões são validados
+no backend. Erros de domínio viram toasts legíveis; loading e empty states explicam o
+estado atual. O custo e o ETA de uma missão vêm do preview do backend.
 
 ## Tempo
 
@@ -117,7 +122,7 @@ No carregamento, catálogo, estado e mapa são buscados em paralelo. Após açõ
 é recarregado. Enquanto houver construção, pesquisa, nave em montagem ou frota em
 trânsito, a UI sincroniza a cada 15 segundos quando a aba está visível. Countdowns e
 barras entre sincronizações são apenas apresentação derivada dos timestamps. Não há
-polling por frame, scheduler nem tick server-side.
+polling por frame.
 
 ## Build
 

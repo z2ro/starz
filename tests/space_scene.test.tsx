@@ -167,5 +167,5 @@ it('uses the existing pixel pipeline and isolates the lazy route from the gamepl
   const router = readFileSync('frontend/src/app/router.tsx', 'utf8');
   expect(router).toContain("import('../spacescenelab/SpaceSceneLabView')");
   expect(router.indexOf('path="/space-scene-lab"')).toBeLessThan(router.indexOf('element={<AppShell'));
-  expect(readFileSync('frontend/src/components/shell/Sidebar.tsx', 'utf8')).not.toContain('space-scene-lab');
+  expect(readFileSync('frontend/src/pixel-command/PixelShell.tsx', 'utf8')).not.toContain('space-scene-lab');
 });

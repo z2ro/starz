@@ -184,5 +184,5 @@ it('keeps the Planet Lab shader copy unchanged and isolates the lazy route from 
   const router = readFileSync('frontend/src/app/router.tsx', 'utf8');
   expect(router).toContain("import('../shipgeometrylab/ShipGeometryLabView')");
   expect(router.indexOf('path="/ship-geometry-lab"')).toBeLessThan(router.indexOf('element={<AppShell'));
-  expect(readFileSync('frontend/src/components/shell/Sidebar.tsx', 'utf8')).not.toContain('ship-geometry-lab');
+  expect(readFileSync('frontend/src/pixel-command/PixelShell.tsx', 'utf8')).not.toContain('ship-geometry-lab');
 });
