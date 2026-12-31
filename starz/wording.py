@@ -1,5 +1,5 @@
 """Plain Portuguese for what a player reads in the diary and in a refusal."""
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal
 from math import ceil
 
 RELATIONS = {'war': 'em guerra', 'allied': 'aliança', 'neutral': 'neutro'}
@@ -31,6 +31,11 @@ def amount(value, rounding=ROUND_HALF_UP):
 def short_amount(value):
     """What one has of a requirement that is not met: rounded down, so that it never looks like enough."""
     return amount(value, ROUND_DOWN)
+
+
+def needed_amount(value):
+    """What a cost asks for: rounded up, so that what one has never looks like enough."""
+    return amount(value, ROUND_CEILING)
 
 
 def cargo(catalog, goods):
