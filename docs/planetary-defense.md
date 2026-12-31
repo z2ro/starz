@@ -37,7 +37,7 @@ Ammo is manufactured, stored and consumed on the specific planet:
 | interceptor_missile | 3 / 1 / 2 | 10 | Military III |
 | strategic_missile | 1,050 / 350 / 875 | 20 | Military II, sensor_array |
 
-Only the strategic missile row carries the current cost; the other costs here predate the ×35 pace pass (see the YAML).
+Only the cost of the strategic missile is current; its time (now 700 s) and the other costs here predate the ×35 pace pass (see the YAML).
 
 Each recipe needs effective industry 2. Batteries fire one anti-ship missile per combat round; no ammunition means no shot. Each operational interceptor installation intercepts up to six strategic missiles per salvo, consuming one interceptor round per intercepted missile. It does not intercept ordinary ship weapon fire.
 

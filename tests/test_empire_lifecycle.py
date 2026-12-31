@@ -69,7 +69,7 @@ class Universe(unittest.TestCase):
 
     @staticmethod
     def protect(session, identity, at):
-        """Begins the protection again, which only the database can do: no rule does."""
+        """Begins the protection again, also for an empire that a war left without it: only the database can do that."""
         empire = session.get(m.Empire, UUID(str(identity)))
         empire.created_at, empire.protection_ended_at = utc(at), None
 
