@@ -45,7 +45,7 @@ def energy_shortage(energy, cost):
     """What a Stargrave lacks to begin an operation. The rate is in real seconds, at any STARZ_SPEED."""
     need, capacity = cost + STELLAR_RULES['containment_floor'], STELLAR_RULES['energy_capacity']
     text = (f'Energia insuficiente: a Stargrave tem {floor(energy)} e precisa de {need} '
-            f'({cost} para a operação e {STELLAR_RULES["containment_floor"]} que ficam na contenção). ')
+            f'({cost} para a operação e {STELLAR_RULES["containment_floor"]} de piso de contenção). ')
     if need > capacity:
         return text + f'Ela guarda no máximo {capacity}: escolha um destino mais perto.'
     minutes, seconds = divmod(ceil((need-energy)/STELLAR_RULES['energy_regen']), 60)

@@ -63,7 +63,7 @@ class StargraveOperations(unittest.TestCase):
         wait=cost+1000-250  # 1 of energy per second, rounded up.
         minutes,seconds=divmod(wait,60)
         with self.assertRaises(DataValidationError) as refused:self.command(store,a,request)
-        self.assertEqual(str(refused.exception),f'Energia insuficiente: a Stargrave tem 250 e precisa de {cost+1000} ({cost} para a operação e 1000 que ficam na contenção). '
+        self.assertEqual(str(refused.exception),f'Energia insuficiente: a Stargrave tem 250 e precisa de {cost+1000} ({cost} para a operação e 1000 de piso de contenção). '
             f'No ritmo atual, de 1 por segundo, faltam {minutes} min'+(f' {seconds} s.' if seconds else '.'))
         now[0]+=wait-1
         with self.assertRaisesRegex(DataValidationError,'faltam 1 s'):self.command(store,a,request)
