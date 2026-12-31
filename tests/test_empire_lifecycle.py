@@ -814,6 +814,32 @@ class Stars(Universe):
         self.assertEqual(places(), before)
         self.assertEqual([row[2] for row in before], [None, None])
 
+    def test_the_migration_moves_the_wreck_of_an_older_extinction(self):
+        store, now, a, b, project, unit = self.commission()
+        self.adopt(store, now, a, b)
+        living, _ = self.second(unit, b, 9)
+        place, built_in = self.state(a), self.unit(unit).system_id
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        after = self.dump()
+        # As the version before left it: a wreck in deep space, where the Stargrave was built.
+        with Session(self.db) as session, session.begin():
+            row = session.get(m.StellarUnit, UUID(unit))
+            row.system_id, row.planet_id = built_in, None
+            session.get(m.StellarUnit, UUID(living)).state = 'sealed_wreck'
+        kept = self.unit(living)
+        config = Config('alembic.ini')
+        for call, revision in ((command.downgrade, 'd10000000001-1'), (command.upgrade, 'head')):
+            with self.db.begin() as connection:
+                config.attributes['connection'] = connection
+                call(config, revision)
+        self.assert_sealed_at(unit, place['planet_id'], project)
+        self.assertEqual((self.unit(living).system_id, self.unit(living).planet_id), (kept.system_id, None))
+        with Session(self.db) as session, session.begin():
+            session.get(m.StellarUnit, UUID(living)).state = 'operational'
+        self.assertEqual(self.dump(), after)
+        self.claim_to_the_end(b, unit, place)
+
     def test_the_universe_goes_on_and_the_same_player_claims_the_core_after_the_return(self):
         store, now, a, b, project, unit = self.commission()
         self.adopt(store, now, a, b)
