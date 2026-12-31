@@ -769,6 +769,43 @@ class Stars(Universe):
         after = self.unit(unit)
         self.assertEqual((after.state, after.planet_id, after.payload), (before.state, before.planet_id, before.payload))
 
+    def reserve(self, actor, place):
+        x, y = place['system_x'], place['system_y']
+        self.store.run(actor, lambda e: e.state.system_knowledge.update({f'{x}:{y}': self.now[0]}))
+        return self.store.transaction(actor, lambda session, empire, e: stellar.reserve(session, empire, e, x, y, uuid4().hex))
+
+    def test_a_star_with_a_core_in_orbit_is_not_captured(self):
+        store, now, a, b, project, unit, home = self.wreck()
+        self.adopt(store, now, a, b)
+        place = self.state(a)
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        self.assert_sealed_at(unit, home, project)
+        with self.assertRaisesRegex(DataValidationError, 'em órbita'):
+            self.reserve(b, place)
+
+    def test_the_star_of_a_project_in_the_last_phase_is_given_back(self):
+        store, now, a, b, project, request = self.prepare()
+        self.adopt(store, now, a, b)
+        now[0] = self.send(a, 'STELLAR_DELIVERY', None, request['ship_ids'],
+                           **{key: request[key] for key in ('stellar_project_id', 'module_ids', 'cargo', 'x', 'y')})['arrival_at']
+        store.tick()
+        for phase in range(1, 6):
+            job = store.transaction(a, lambda session, empire, e: stellar.start_phase(session, empire, e, project['project_id'], uuid4().hex))
+            self.assertEqual(job['phase'], phase)
+            if phase < 5:
+                now[0] = job['complete_at']
+                store.tick()
+        source = m.StellarSource.id == UUID(project['source_id'])
+        self.assertIsNotNone(self.one(m.StellarSource, source).removed_at)
+        self.expire(b, now[0] + 9999 * DAY)
+        self.extinguish(a)
+        self.assertIsNone(self.one(m.StellarSource, source).removed_at)
+        now[0] = job['complete_at']
+        store.tick()
+        self.assertIsNone(self.one(m.StellarUnit))
+        self.assertEqual(self.reserve(b, {'system_x': request['x'], 'system_y': request['y']})['source_id'], project['source_id'])
+
     def test_an_open_project_is_cancelled_and_its_star_is_free_again(self):
         store, now, a, b, project, request = self.prepare()
         self.adopt(store, now, a, b)
