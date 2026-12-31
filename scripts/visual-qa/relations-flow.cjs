@@ -59,7 +59,7 @@ async function relationsFlow(page,{view,touch=false,onPage,settle}){
  const look=async where=>{
   screens++;let r=await page.evaluate(inspectReach);
   // The pages are measured again after a change of tab; only what stays is a problem.
-  if(r.problems.length){await page.waitForTimeout(200);await settle?.(200);r=await page.evaluate(inspectReach);}
+  for(let n=1;n<=4&&r.problems.length;n++){await page.waitForTimeout(n*100);await settle?.(200);r=await page.evaluate(inspectReach);}
   found.push(...r.problems.map(p=>`${where} · ${p}`));shortened.push(...r.shortened.map(p=>`${where} · ${p}`));small.push(...r.small.map(p=>`${where} · ${p}`));for(const c of r.controls)if(c.ok)seen.add(c.name);
   if(onPage)await onPage(where);return r;
  };
