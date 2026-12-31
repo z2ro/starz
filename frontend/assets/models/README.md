@@ -2,7 +2,7 @@
 
 Local models are loaded by `frontend/src/visual/AssetRegistry.ts`:
 
-- `orbital_shipyard.glb` — orbital shipyard station
+- `orbital_shipyard.glb` — former orbital shipyard station; still registered, no longer loaded by any scene
 - `horizon.glb` — `scout_hull` / Horizon exploration corvette
 
 These files are authored by the deterministic Blender scripts in
