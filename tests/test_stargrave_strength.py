@@ -41,6 +41,14 @@ class Battles(unittest.TestCase):
         self.assertAlmostEqual(lost, .17, delta=.005)
         self.assertEqual(self.probe.campaign(fleet, 10)[1:3], (1, 'damaged'), 'without countermeasures the fleet is lost')
 
+    def test_44_dominion_without_countermeasures_leave_a_sealed_wreck_and_30_are_lost(self):
+        rounds, lost, state, row, crowded = self.probe.campaign({'dominion_hull': 1}, 44)
+        self.assertEqual((rounds, state, row.payload['hp'], crowded), (33, 'sealed_wreck', 0, ''))
+        self.assertAlmostEqual(lost * 44, 33)
+        rounds, lost, state, row, _ = self.probe.campaign({'dominion_hull': 1}, 30)
+        self.assertEqual((rounds, lost, state), (30, 1, 'damaged'))
+        self.assertGreater(row.payload['hp'], 80_000)
+
 
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
 class StoredUnits(unittest.TestCase):
