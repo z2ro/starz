@@ -77,7 +77,11 @@
 .master-ui .command-board .ux-warning{margin:0;padding:6px 10px;list-style:none;font-size:13px!important;line-height:1.45}
 .master-ui .command-board .ux-warning li{font-size:13px;line-height:1.4}
 .master-ui .command-board .ux-warning li+li{margin-top:3px}
+.master-ui .system-workspace .command-board :is(.button,.fleet-actions>button){display:flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:6px 12px;text-align:center;text-decoration:none}
 .master-ui .system-workspace .command-board .primary:not(:disabled){min-height:48px;border-color:var(--master-amber-light);background:linear-gradient(90deg,var(--master-amber-light),var(--master-amber));color:var(--master-space);font-weight:700}
+.master-ui .command-board .fleet-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none;gap:8px;margin-top:auto}
+.master-ui .command-board .fleet-actions>:is(.primary,p,:only-child,button:last-child){grid-column:1/-1}
+.master-ui .command-board .fleet-actions>p{margin:0;font-size:13px;color:var(--master-amber)}
 
 /* Pictures of the ships and the cards that carry them. */
 .master-ui .ship-thumb{display:flex;align-items:center;justify-content:center;flex:none;width:56px;height:40px}
@@ -113,6 +117,8 @@
 .master-ui :is(.naval-command,.naval-fleets)>.ux-inspector{grid-column:2;grid-row:1/3}
 .master-ui .ship-stage{display:flex;grid-column:1;min-width:0;min-height:0}
 .master-ui :is(.naval-catalog,.fleet-list){display:flex;flex-direction:column;gap:6px;grid-column:1;min-width:0}
+.master-ui .fleet-list[hidden]{display:none}
+.master-ui .fleet-list>.ship-strip{grid-template-columns:repeat(auto-fill,minmax(158px,1fr))}
 .master-ui .naval-preview{position:relative;display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--master-line-dim);background:#0c0f22}
 .master-ui .naval-preview>header{position:absolute;z-index:1;inset:0 0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 10px;pointer-events:none}
 .master-ui .naval-preview>header h2{margin:0;font:400 16px/1.4 var(--master-pixel);color:var(--master-text)}
@@ -142,6 +148,13 @@
 .master-ui .ship-comparison thead th{color:var(--master-muted)}
 .master-ui .ship-comparison abbr{text-decoration:none}
 .master-ui .ship-comparison tr[aria-current]{background:#12303a}
+.master-ui .fleet-route{padding:8px 10px;border:1px solid var(--master-line-dim);background:#0b1622}
+.master-ui .fleet-route p{display:flex;align-items:center;gap:10px;margin:0!important;font-size:15px;color:var(--master-text)}
+.master-ui .fleet-route p>b{margin-left:auto;color:var(--master-amber)}
+.master-ui .fleet-route .progress{margin-top:8px}
+.master-ui .fleet-composition{display:flex;flex-wrap:wrap;gap:6px}
+.master-ui .fleet-composition>span{padding:4px 8px;border:1px solid var(--master-line-dim);font-size:13px}
+.master-ui .fleet-note{font-size:12px;color:var(--master-muted)}
 .master-ui .ship-pagination{display:flex;align-items:center;justify-content:center;gap:12px}
 .master-ui .ship-pagination button{min-width:44px;min-height:44px}
 
@@ -149,6 +162,7 @@
 .master-ui .command-board>.tabs{margin:0}
 
 /* Produção: the panel; on the phone its three areas take turns. */
+.master-ui .fleet-mode-nav{margin-bottom:8px}
 
 @media(max-width:1180px){
  .master-ui .command-board .build-review .ux-costs{grid-template-columns:minmax(0,1fr)}
@@ -189,7 +203,11 @@
  .master-ui .naval-fleets>.fleet-list{flex:none}
  .px-page-shipyard .px-view[data-panel=main] :is(.ship-stage,.naval-inspector),.px-page-shipyard .px-view[data-panel=stage] :is(.naval-catalog,.naval-inspector),.px-page-shipyard .px-view[data-panel=detail] :is(.naval-catalog,.ship-stage),.px-page-fleets .px-view[data-panel=main] .ship-stage,.px-page-fleets .px-view[data-panel=detail] :is(.fleet-list,.fleet-inspector){display:none!important}
  .master-ui .ship-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:4px}
+ .master-ui .fleet-list>.ship-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
  .master-ui .command-board .ship-config select{font-size:12px}
+ .master-ui .fleet-list:not([hidden])+.fleet-inspector>.px-building-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .master-ui .fleet-route{padding:2px 10px}
+ .master-ui .fleet-route :is(.progress,small){display:none}
  .master-ui .naval-links{justify-content:space-between;gap:0 8px}
  .master-ui .naval-links a{min-height:44px}
  .master-ui .system-workspace .naval-catalog .ship-card{grid-template-columns:40px minmax(0,1fr)}
@@ -204,4 +222,6 @@
  .master-ui .command-board .px-building-heading .installation-art{display:none}
  .master-ui .command-board .px-building-heading>div{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
  .master-ui .command-board .px-building-heading h2{margin:0}
+ .master-ui .fleet-list{flex-direction:row;align-items:center}
+ .master-ui .fleet-list>.ship-strip{flex:1;grid-template-columns:minmax(0,1fr)}
 }

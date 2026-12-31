@@ -45,7 +45,7 @@ it.each(catalog.ships)('grounds $name only in the local system and excludes tran
 it('inspects actual ships by ID without changing fleet status, mission or location', () => {
   const state = ready(), source = systemWithFleet(); state.ships = source.ships as typeof state.ships; state.fleets = source.fleets as typeof state.fleets;
   state.ships[0].hull_id = 'atlas_hull'; view(<FleetsView />, state);
-  fireEvent.click(screen.getByRole('button', { name: /Atlas.*ID/ })); expect(screen.getByTestId('preview')).toHaveTextContent('Atlas'); expect(screen.getByText('No sistema', { selector: '.badge' })).toBeInTheDocument(); expect(screen.getByText('Reposicionar')).toBeInTheDocument(); expect(screen.getByText('0:0')).toBeInTheDocument(); expect(screen.getByText(/modo NORMAL/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Atlas.*ID/ })); expect(screen.getByTestId('preview')).toHaveTextContent('Atlas'); expect(screen.getByText(/NO SISTEMA/)).toBeInTheDocument(); expect(screen.getByRole('heading', { name: 'Reposicionar' })).toBeInTheDocument(); expect(screen.getByText('0:0')).toBeInTheDocument(); expect(screen.getByText('Normal')).toBeInTheDocument();
 });
 it('lists every reason that blocks the order of an unlocked model', () => {
   const state = ready(); state.stocks = { refined_alloy: 0, components: 0, ion_fuel: 0 }; state.population.available = 1; state.capacities.shipyard_slots = 1; state.capacities.shipyard_slots_available = 0;
@@ -69,4 +69,12 @@ it('shows free slots, ships in assembly and the count of ready ships', () => {
 it('compares the ten classes in a dialog', () => {
   view(<ShipyardView />); fireEvent.click(screen.getByRole('button', { name: 'Comparar classes' }));
   expect(screen.getByRole('dialog', { name: 'Comparar classes' }).querySelectorAll('tbody tr')).toHaveLength(10);
+});
+it('keeps ships in assembly out of the available count and guides an empty hangar to the shipyard', () => {
+  const state = ready(); state.observed_at = 1000; state.fleets = [];
+  const ship = { id: 'a', hull_id: 'scout_hull', propulsion_id: 'chemical_drive', fuel_id: 'ion_fuel', crew: 3, mass: 1, ready_at: 0 };
+  state.ships = [ship, { ...ship, id: 'b', ready_at: 1120 }] as typeof state.ships; view(<FleetsView />, state);
+  expect(screen.getByRole('button', { name: 'Naves disponíveis, 1 nave, Mais 1 em montagem' })).toBeInTheDocument(); expect(screen.getByText(/Em montagem · 2min/)).toBeInTheDocument();
+  cleanup(); view(<FleetsView />, { ...state, ships: [] });
+  expect(screen.getByRole('link', { name: 'Construir minha primeira nave' })).toHaveAttribute('href', '/shipyard'); expect(screen.getByTestId('preview')).toHaveTextContent('Horizon');
 });
