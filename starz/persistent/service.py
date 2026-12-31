@@ -4,6 +4,7 @@ shortcut: coarse universe serialization suits a local experiment; shard by order
 empire/planet locks before scaling to a public population.
 """
 from copy import deepcopy
+from itertools import takewhile
 from math import ceil
 from time import time
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
@@ -274,6 +275,24 @@ class PersistentStore:
         del reports[50:]
         e.state.notices.insert(0, message)
 
+    def tell(self, session, other, sender, now, message):
+        """Write an act of the sender in the diary of the other empire, which is brought up to now and saved.
+
+        A line that the other has not answered moves to the top when it comes again. So one empire cannot fill the
+        diary of another by changing its proposal again and again.
+        """
+        e = self.engines(session, other.universe_id, now, only={other.id})[str(other.id)]
+        reports = e.state.universe.setdefault('reports', [])
+        unanswered = takewhile(lambda r: not r['message'].startswith(f'Diplomacia com {sender.name}:'), reports)
+        again = next((r for r in unanswered if r['message'] == message), None)
+        if again:
+            reports.remove(again)
+            reports.insert(0, {'at': e.state.last_updated, 'message': message})
+        else:
+            self.report(e, message)
+        self.save(session, other.id, e)
+        session.flush()
+
     def diplomacy(self, session, empire, e, target, intent):
         other = session.get(m.Empire, UUID(target))
         require(other and other.universe_id == empire.universe_id and other.id != empire.id and other.extinct_at is None, 'Alvo diplomático inválido.')
@@ -281,6 +300,7 @@ class PersistentStore:
         rows = session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy', m.UniverseOrder.payload['parties'].contains(key))).all()
         relation = next((r for r in rows if r.payload['parties'] == key), None)
         payload = deepcopy(relation.payload) if relation else {'parties':key, 'status':'neutral','proposal':None}
+        before = deepcopy(payload)
         if intent == 'war':
             require(not lifecycle.protected(self.catalog, other, e.state.last_updated), f'{other.name} está sob proteção de iniciante e não pode receber declaração de guerra.')
             if lifecycle.protected(self.catalog, empire, e.state.last_updated):
@@ -298,6 +318,9 @@ class PersistentStore:
         if relation: relation.payload = payload
         else: session.add(m.UniverseOrder(universe_id=empire.universe_id, empire_id=empire.id,kind='diplomacy',payload=payload,resolved=True))
         self.report(e, f'Diplomacia com {other.name}: {wording.RELATIONS[payload["status"]]}.')
+        if payload != before:
+            self.tell(session, other, empire, e.state.last_updated,
+                      wording.diplomatic_act(empire.name, intent, before, before['proposal'] == str(empire.id)))
         return payload
 
     def relation(self, session, a, b):
@@ -668,7 +691,7 @@ class PersistentStore:
         return {'empire_id':str(empire.id),'name':empire.name,'players':players,'defenses':self.defense_details(session,empire,e),'battles':e.state.universe.get('battles',[]),'intelligence':intel_view(e.state,e.state.last_updated),'research':[research_quote(self.catalog,e.state,t) for t in self.catalog.items['technologies']], 'buildings':[building_quote(self.catalog,e.state,t) for t in self.catalog.items['districts'] if e.state.districts.get(t,0)<50], 'reports':e.state.universe.get('reports',[]),'fleet_limit':2+int(effect(self.catalog,e.state,'fleet_slots')),'colony_limit':1+int(effect(self.catalog,e.state,'colonies')),'market':[{'id':str(o.id),'owner':str(o.empire_id),**o.payload} for o in orders if o.kind=='market' and o.payload['status']=='open'], 'missions':[{'id':str(o.id),'due_at':epoch(o.due_at),**o.payload} for o in orders if o.kind=='mission' and o.empire_id==empire.id and not o.resolved]}
 
 
-    def battle_report(self,engine,battle,viewer_id=None):
+    def battle_report(self,engine,battle,viewer_id=None,planet_name='planeta alvo'):
         battle=deepcopy(battle)
         if viewer_id:
             own='attacker' if viewer_id==battle.get('attacker') else 'defender'
@@ -679,7 +702,7 @@ class PersistentStore:
                 if key in battle:battle[key]=[{k:u[k] for k in ('id','type','hp','kind','class') if k in u} for u in battle[key]]
         engine.state.universe['battles']=[battle,*engine.state.universe.get('battles',[])][:30]
         outcome={'attacker':'vitória do atacante','defender':'vitória do defensor','draw':'sem vencedor','resolved':'salva resolvida'}.get(battle['outcome'],battle['outcome'])
-        self.report(engine,f"Batalha em {battle.get('planet_name','planeta alvo')}: {outcome}. Consulte o relatório detalhado.")
+        self.report(engine,f"Batalha em {battle.get('planet_name',planet_name)}: {outcome}. Consulte o relatório detalhado.")
 
     def defense_details(self,session,empire,e):
         return {'ships':[{'id':s['id'],'hull_id':s['hull_id'],'hp':e.state.universe.get('ship_health',{}).get(s['id'],self.catalog.get('ships',s['hull_id']).hull_points)} for s in local_defenders(e,e.state.planet_id)],'inventory':e.state.defenses,'options':[defense_quote(e,d.id) for d in self.catalog.items['defenses'].values()], 'repairs':[{**defense_quote(e,u['type'],repair=u['id']),'unit_id':u['id']} for u in e.state.defenses['units'] if u['hp']<self.catalog.get('defenses',u['type']).hull_points], 'operational':min(e.capacities()['energy_coverage'],e.capacities()['workforce_coverage']), 'battles':[b for b in e.state.universe.get('battles',[]) if b['planet_id']==e.state.planet_id], 'strikes':[{'id':str(o.id),'due_at':epoch(o.due_at),**o.payload} for o in session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id==empire.universe_id,m.UniverseOrder.kind=='strategic_missile',m.UniverseOrder.resolved==False)) if o.payload['target']==e.state.planet_id or o.payload['origin_planet']==e.state.planet_id]}
