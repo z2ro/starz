@@ -25,3 +25,9 @@ it('tells a player without ships what the Horizon and the Wayfarer do, with the 
  render(<MemoryRouter initialEntries={['/fleets?plan=1']}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',execute:vi.fn(),setFeedback:vi.fn()}}/>}><Route path='/fleets' element={<OperationsView/>}/></Route></Routes></MemoryRouter>);
  expect(screen.getByText(/^Construa uma Horizon e aguarde a montagem/)).toHaveTextContent('ela explora sistemas desconhecidos e pode fundar colônias. A Wayfarer leva 6.300 de carga e também pode fundar colônias.');
 });
+
+it.each([[45,'45s'],[540,'9min'],[5400,'1h 30min'],[93780,'1d 2h 3min']])('writes the %s seconds of travel that the server gives as %s',async(eta_seconds,text)=>{
+ // The two clock times say something else: the screen must not compute the travel from them.
+ mock.api.mockResolvedValue({eta_seconds,launch_fuel:1,fuel_id:'ion_fuel',cargo_capacity:1000,origin:[0,0],destination:[2,1],departure_at:100,arrival_at:107,return_at:null,threat:{status:'UNKNOWN',message:'Sem informação'}});
+ mount('MOVE');await quote();expect(screen.getByText(/^Tempo de viagem:/)).toHaveTextContent(`Tempo de viagem: ${text} · combustível`);
+});
