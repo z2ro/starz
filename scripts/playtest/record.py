@@ -3,7 +3,7 @@ import json
 from collections import Counter
 from statistics import median
 
-LABELS = {'dando ordens': 'dando ordens (tempo das requisições)', 'ordens em curso': 'nada a pedir: pesquisas e obras em curso', 'refined_alloy': 'esperou Liga refinada',
+LABELS = {'dando ordens': 'dando ordens (sem a leitura do planeta natal)', 'ordens em curso': 'nada a pedir: pesquisas e obras em curso', 'refined_alloy': 'esperou Liga refinada',
           'components': 'esperou Componentes', 'volatiles': 'esperou Voláteis', 'raw_ore': 'esperou Minério',
           'ion_fuel': 'esperou combustível iônico', 'fusion_fuel': 'esperou combustível de fusão'}
 

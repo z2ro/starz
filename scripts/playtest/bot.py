@@ -10,7 +10,7 @@ import time
 
 DAY = 86400
 DOMAINS = ('civil', 'military', 'fundamental')
-# Shown only inside the text of a refused research ("Capacidade científica Civil: 1/3").
+# Shown only inside the text of a research requirement ("Capacidade científica Civil: 1/3").
 TIER_CAPACITY = (1, 3, 6, 10, 15)
 # Shown nowhere in the API; documented in docs/persistent-universe.md.
 RECRUIT = {'volatiles': 40, 'components': 4}

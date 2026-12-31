@@ -45,7 +45,7 @@ Os 20 dias parados são efeito da velocidade: a energia nasce em zero e sobe 1 p
 
 | O que segurava a próxima ordem (horas do ritmo) | direta | frotas | casual |
 |---|---|---|---|
-| Tempo das requisições | 558 (39%) | 770 (53%) | 328 (23%) |
+| Dando ordens, sem a leitura do planeta natal que abre cada visita (ela conta nas outras linhas) | 558 (39%) | 770 (53%) | 328 (23%) |
 | Nada a pedir: pesquisas e obras em curso | 372 (26%) | 408 (28%) | 793 (55%) |
 | Esperou Liga refinada | 516 (36%) | 259 (18%) | 321 (22%) |
 | Esperou Voláteis | 0 | 12 (1%) | 4 (0%) |
@@ -68,11 +68,11 @@ Não encurtam com `STARZ_SPEED`: proteção (7 dias reais), extinção, custódi
 
 - **Colônia:** com 24 de Liga e sem extrator nem processador, nada se constrói e o estoque não muda em 35 dias. Extrator, poço, segundo campo solar e processador custam 3.528 de Liga + Componentes; 3.496 vieram do planeta natal, em 14 viagens de Wayfarer e 640 de combustível iônico. A 500×: extrator 11 h depois da fundação, processador 20 h depois.
 - **Combustível iônico:** levantar os 48 sistemas do raio 3 custa 2.648; o estoque inicial é 400 e a refinaria nível 1 faz 1.440 por dia. A 500×, a conta de frotas ficou 11,9 h parada por isso até o dia 1,64, quando terminou o mapa; depois, nenhuma conta parou. Quem resolveu foi a refinaria. O comércio seria mais barato (300 de Liga, 50 min de um processador nível 1, por 180 de iônico, 3 h de refinaria), mas a oferta do dia 1,17 só foi aceita no 4,46: aceitar exige Logística 1.
-- **Expedição:** 40 de fusão (100 min de refinaria nível 1) por 28 de minério e 14 de voláteis (menos de 3 min de um extrator). Não paga o combustível nem a Odyssey (3.850 + 2.450).
+- **Expedição:** 40 de fusão (100 min de refinaria nível 1) por 28 de minério e 14 de voláteis (menos de 3 min de um extrator e de um poço). Não paga o combustível nem a Odyssey (3.850 + 2.450).
 - **Saque:** não jogado, por causa da proteção. Ver a medição em [balance.md](balance.md) 4.7.
 - **Travamento:** sem voláteis e sem trabalhadores livres, não dá para acolher habitantes nem abrir um poço. Aconteceu 5 vezes com frotas e 1 com casual; a saída foi demolir um processador.
-- **Integridade:** nenhum erro 500 em 2.501 requisições e nenhuma variação de estoque sem explicação, com tolerância de 1 unidade + 0,2%.
+- **Integridade:** nenhum erro 500 em 2.501 requisições e nenhum ganho acima da produção nem perda acima do consumo sem explicação, com tolerância de 1 unidade + 0,2%.
 
 ## Limites
 
-O programa não é um bom jogador: suas colônias não têm laboratórios, e ele só amplia voláteis quando faltam. As duas execuções rodaram juntas por 16 min, com outros trabalhos na mesma máquina.
+O programa não é um bom jogador: suas colônias não têm laboratórios, e ele só amplia voláteis quando faltam. As duas execuções rodaram juntas por 16 min, com outros trabalhos na mesma máquina. Uma segunda execução das duas velocidades, feita por outra pessoa, deu marcos com até cerca de 11% de diferença na mesma velocidade e as mesmas conclusões.
