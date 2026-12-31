@@ -15,6 +15,13 @@ OPERATIONS = {
     'hostility_or_capability_lost': 'sem ataque, porque o alvo saiu do alcance ou da guerra, ou o armamento foi perdido',
     'orbital_superiority_lost': 'sem bombardeio, porque a superioridade orbital foi perdida',
 }
+BOMBARDMENT_INTERRUPTED = 'sem bombardeio, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos'
+# Why a bombardment did not come, for its target. What the Stargrave lost is not said: the target does not see it.
+BOMBARDMENT_CANCELLED = {
+    'war_over': 'a guerra acabou',
+    'capability_lost': 'a Stargrave perdeu a capacidade de bombardear',
+    'orbital_superiority_lost': 'a Stargrave não tinha mais superioridade orbital',
+}
 
 
 def name(catalog, key):

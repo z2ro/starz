@@ -102,6 +102,10 @@ proposta aberta também vai para o diário do outro lado, com o nome de quem agi
 ato não gera outra linha lá. Uma linha que volta sem que o outro lado tenha agido sobe para o topo
 em vez de se somar, para um império não encher o diário do outro trocando de proposta.
 
+O alvo lê que um bombardeio estelar está em preparação e, se ele não acontece, lê o motivo na hora
+em que venceria: a guerra acabou, a superioridade orbital foi perdida ou a Stargrave perdeu a
+capacidade de bombardear. O que ela perdeu não é dito ao alvo.
+
 O mercado usa escrow: a oferta retira recursos; aceitar paga a contraparte atomicamente; duas
 entregas por timestamp têm taxa explícita de 10% e duração por distância. É um **contrato de
 courier**, não uma nave visual do jogador. Cancelar oferta aberta devolve o depósito
