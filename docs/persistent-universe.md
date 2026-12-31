@@ -103,6 +103,28 @@ por timestamp têm taxa explícita de 10% e duração por distância. É um **co
 courier**, não uma nave visual do jogador. Cancelar oferta aberta devolve o depósito
 no planeta de origem. Logística 1 é exigida para aceitar.
 
+## Recuperar uma conta
+
+Não há e-mail. Quem esquece a senha usa o código de recuperação; quem perdeu os dois pede ao
+administrador.
+
+- **Código:** a criação da conta responde com ele, uma vez. São sete grupos de quatro
+  caracteres (128 bits), sem `0 O 1 I L 2 Z 5 S 8 B U`. Maiúsculas, espaços e hífens não
+  importam ao digitar. O banco guarda só o SHA-256 dele.
+- **`POST /api/auth/recover`** (`username`, `code`, `password`: a senha nova): troca a senha,
+  encerra as sessões da conta, abre uma nova e responde com outro código; o usado deixa de
+  valer. Nome errado e código errado têm a mesma resposta. Um império extinto volta como no login.
+- **`POST /api/auth/recovery-code`** (`password`: a senha atual), com sessão: dá um código novo e
+  anula o anterior. Contas criadas antes desta versão começam sem código e o pedem aqui.
+  `has_recovery_code` em `GET /api/auth/me` diz se a conta tem um.
+- **Administrador:** `python -m starz.admin reset-password <usuário>` no servidor
+  ([com o Compose](../README.md#senha-perdida)). Gera uma senha temporária, encerra as sessões e
+  anula o código. Para escolher a própria senha, o jogador entra com a temporária, pede um código
+  novo e o usa na recuperação.
+
+O limite de 15 tentativas por minuto por endereço é um só para registro, login, recuperação e
+código novo.
+
 ## Proteção, extinção e planeta natal
 
 Decisões do responsável de 30 e 31/12/2026. Os dois prazos estão em
@@ -169,7 +191,8 @@ PostgreSQL é autoritativo. Cada requisição resolve a conta pelo cookie opaco 
 (`HttpOnly`, `SameSite=Strict`, `Secure` sob HTTPS); apenas o hash do token fica no
 banco. Senhas usam PBKDF2-HMAC-SHA256 com salt aleatório e 600.000 iterações.
 Mutações exigem header `X-Starz-Request: 1` e validam Origin quando presente.
-Login/registro têm limitação local de tentativas. Não há CORS liberado.
+As rotas de conta que recebem senha ou código têm limitação local de tentativas e não repetem o
+que foi digitado quando recusam um campo. Não há CORS liberado.
 Referências de API: [hashlib](https://docs.python.org/3/library/hashlib.html),
 [cookies Starlette](https://starlette.dev/responses/#set-cookie).
 
@@ -218,8 +241,8 @@ recursos. Não rode contra outro ambiente.
 
 ## Limitações deliberadas
 
-Experimento local, não pronto para exposição pública. Sem recuperação de senha,
-verificação de e-mail, sessões por dispositivo na UI ou rate limiter distribuído.
+Experimento local, não pronto para exposição pública. Sem e-mail (nem para
+recuperar a senha), sessões por dispositivo na UI ou rate limiter distribuído.
 Credenciais Compose são somente de desenvolvimento. Um universo por instalação;
 sem chat, alianças multilaterais, ranking, guildas, mercado automático ou conquista
 territorial. Reservas não se abastecem sozinhas. Recall e retorno são condicionados ao estado real e à reserva; colonização comprometida e retorno já iniciado não aceitam recall.
