@@ -10,15 +10,18 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'scripts/playtest'), str(ROOT / 'scripts/balance')]
+import match  # noqa: E402
 from bot import Account, needed, slowest, unexplained  # noqa: E402
+from plans import Guard, Straight  # noqa: E402
 from record import war  # noqa: E402
 from simulate import STARGRAVE, needed_levels, new_engine  # noqa: E402
 from starz.data import Catalog  # noqa: E402
 from starz.progression import research_quote  # noqa: E402
-from war import War  # noqa: E402
+from war import War, unfought  # noqa: E402
 
 
 class PlaytestTest(unittest.TestCase):
@@ -112,6 +115,88 @@ class WarTest(unittest.TestCase):
         self.assertIn('| 2800 / 840 |', lines[1])  # Two missiles; one structure of three is gone.
         self.assertEqual(attacker.oddities, [])
         self.assertEqual([text.split(':')[0] for text in defender.oddities], ['relatório repetido', 'relatório que não chegou'])
+
+
+class Player(Soldier):
+    """An account of a whole match without a server: it has only its war."""
+    pause = next = 0
+    day = staticmethod(lambda at=None: at or 0)
+    players, brings = {}, ()  # The accounts of this match; the strikes that the server answers with a battle.
+
+    def __init__(self, _host, name, _log):
+        super().__init__(name, [])
+        self.players[name] = self
+        self.marks, self.notes, self.api, self.done, self.story = {}, [], SimpleNamespace(calls=[]), False, self.campaign()
+
+    def campaign(self):
+        yield from ()
+
+    def step(self):
+        next(self.story, None)
+
+    def capital(self, name):
+        return {'id': name, 'x': 0, 'y': 0}
+
+    def accept(self, path, side, defender):
+        """The server accepts a strike; the report of its battle comes only from a server that works."""
+        now = time.time()
+        self.api.calls.append({'at': now, 'path': path, 'status': 200})
+        if side in self.brings:
+            unit = [{'id': 'unit', 'hp': 9, 'shield': 0}]
+            battle = {'at': now, 'kind': 'fleet', 'planet_id': defender, 'attacker': self.name, 'defender': defender, 'outcome': 'draw', 'loot': {}, 'combat_config': {},
+                      f'{side}_stellar_before': unit, f'{side}_stellar_after': unit, 'rounds': [{'defender': {}}]}
+            for name in (self.name, defender):
+                self.players[name].universe['battles'].insert(0, battle)
+        return {'departure_at': now, 'arrival_at': now, 'energy_cost': 0, 'order_id': None}
+
+
+class StarPlayer(Player, Straight):
+    def campaign(self):
+        self.unit = {'id': 'unit', 'state': 'operational', 'payload': {'energy': 10000, 'hp': 9, 'shield': 0, 'subsystems': {}}}
+        self.home.order = lambda path, body: self.accept(path, 'attacker', 'guarda')
+        yield from self.assault('guarda', 1)
+        yield from self.wait(lambda: self.players['guarda'].war)
+        self.done = True
+
+
+class GuardPlayer(Player, Guard):
+    def campaign(self):
+        self.universe['intelligence'] = []
+        self.star_battle = lambda: {'attacker_star': [{'id': 'unit'}]}
+        self.owned, self.level, self.wake = lambda hull: 1, lambda key: 0, lambda seconds: None
+        self.warships, self.locate = lambda: [{'id': 'ship'}], lambda unit: self.capital('direta')
+        self.send = lambda *args, **more: self.accept('/api/universe/mission', 'defender', 'direta')
+        yield from self.hunt()
+
+
+class MatchTest(unittest.TestCase):
+    """The end of a whole match: every strike is accepted, and only some bring a battle."""
+
+    def play(self, *brings):
+        """The exit code and the accounts."""
+        failures = []
+        with (tempfile.TemporaryDirectory() as out, patch.multiple(Player, players={}, brings=brings), patch.object(match, 'report', lambda _a, _s, errors: (failures.extend(errors) or '', {})),
+              patch.multiple(match, Straight=StarPlayer, Fleets=Player, Casual=Player, Guard=GuardPlayer),
+              patch.object(sys, 'argv', ['match.py', 'host', '--minutes', '.2', '--out', out]), open(os.devnull, 'w') as null,
+              patch.object(sys, 'stdout', null), patch.object(sys, 'stderr', null)):
+            code = 0
+            try:
+                match.main()
+            except SystemExit as end:
+                code = end.code
+            self.assertEqual(failures, [])
+            return code, dict(Player.players)
+
+    def test_only_battle_reports_say_that_the_stargrave_fought(self):
+        names = {'attacker': 'Stargrave ataca', 'defender': 'Stargrave é atacada'}
+        for brings, expected in (((), 3), (('attacker',), 3), (('defender',), 3), (('attacker', 'defender'), 0)):
+            with self.subTest(brings=brings):
+                code, players = self.play(*brings)
+                self.assertTrue(players['direta'].war and players['guarda'].war)  # Both strikes were accepted.
+                self.assertEqual(code, expected)
+                self.assertEqual({m for p in players.values() for m in p.marks}, {names[side] for side in brings})
+                for side, name in (('attacker', 'direta'), ('defender', 'guarda')):
+                    self.assertEqual(bool([*unfought(players[name])]), side not in brings)
 
 
 # Keeps each container, network and image as a file with its labels, and answers what run.sh asks about them.

@@ -7,7 +7,8 @@
 # SPEED, MINUTES (limit of the match), WAIT (limit in seconds for a server to answer) and OUT (folder of the record) may
 # be set. Needs docker, and python3 to compare two speeds. Its containers, network and image start with $PREFIX and are
 # removed at the end; the record stays in OUT.
-# Exit code: 0 when the match reached its goal, 3 when MINUTES passed before, another one for a failure.
+# Exit code: 0 when the match reached its goal (its battle reports have the Stargrave attacking and being attacked), 3 when
+# it ended without that, another one for a failure.
 set -eu
 OUT=${OUT:-$(mktemp -d)}
 mkdir -p "$OUT"

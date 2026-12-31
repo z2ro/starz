@@ -35,6 +35,28 @@ def summary(battle):
     return short
 
 
+def star_side(battle):
+    """The side of a Stargrave that fought in this battle, or None. A bombardment and a report without rounds are no fight."""
+    if battle['kind'] == 'fleet' and battle['rounds']:
+        return next((side for side in ('attacker', 'defender') if battle[side + '_star'][0]), None)
+
+
+def fought(accounts):
+    """The reports that the accounts read have a battle with a Stargrave as attacker and one with it as defender."""
+    return {'attacker', 'defender'} <= {star_side(b) for a in accounts for b in a.battles.values()}
+
+
+def unfought(account):
+    """The accepted attacks of this account without a battle in its reports, up to its next attack on the same planet."""
+    attacks = [o for o in account.war if 'attack' in o]
+    for i, order in enumerate(attacks):
+        planet, side, since = order['attack']
+        until = next((o['attack'][2] for o in attacks[i + 1:] if o['attack'][0] == planet), math.inf)
+        if not any(b['kind'] == 'fleet' and b['attacker'] == account.empire and b['planet_id'] == planet and since <= b['at'] < until
+                   and (not side or star_side(b) == side) for b in account.battles.values()):
+            yield order
+
+
 class War:
     """Mixin of an account. ``war`` keeps each order of the war with its answer, ``battles`` each report that it received."""
 
@@ -83,6 +105,8 @@ class War:
                         for r, amount in self.guns[kind]['cost'].items():
                             short[side + '_lost'][r] = short[side + '_lost'].get(r, 0) + n * amount
             if battle['attacker'] == self.empire:
+                if star_side(short):
+                    self.mark({'attacker': 'Stargrave ataca', 'defender': 'Stargrave é atacada'}[star_side(short)], battle['at'])
                 for r, n in battle['loot'].items():
                     self.home.credit[r] = self.home.credit.get(r, 0) + n
             else:
@@ -132,6 +156,7 @@ class War:
         fleet = self.send('ATTACK', ships[:CREWED], (planet['x'], planet['y']), target_planet_id=planet['id'], **aim) if ships else None
         self.tell(what, f'{len(ships[:CREWED])} naves, chegam em {fleet["arrival_at"] - fleet["departure_at"]:.0f} s reais' if fleet else '', calls)
         if fleet:
+            self.war[-1]['attack'] = (planet['id'], 'defender' if 'target_stellar_id' in aim else None, fleet['departure_at'])
             fleet['home_at'] = 2 * fleet['arrival_at'] - fleet['departure_at']
             self.wake(fleet['home_at'] - time.time() + .1)
         return fleet

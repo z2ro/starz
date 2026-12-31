@@ -3,7 +3,7 @@ import json
 from collections import Counter
 from statistics import median
 
-from war import value
+from war import unfought, value
 
 LABELS = {'dando ordens': 'dando ordens (sem a leitura do planeta natal)', 'ordens em curso': 'nada a pedir: pesquisas e obras em curso', 'refined_alloy': 'esperou Liga refinada',
           'components': 'esperou Componentes', 'volatiles': 'esperou Voláteis', 'raw_ore': 'esperou Minério',
@@ -79,6 +79,8 @@ def report(accounts, seconds, errors):
         parts.append('**Batalhas, no relatório dos jogadores**\n\n' + battles)
         orders = sorted(((o, a.name) for a in accounts for o in a.war), key=lambda x: x[0]['at'])
         parts.append('**Ordens da guerra**\n\n' + table(['Dia', 'Conta', 'Ordem', 'Rota', 'Resposta'], [[f'{o["day"]:.2f}', name, o['what'], o['path'], f'{o["status"]}: {o["answer"]}'] for o, name in orders]))
+    empty = [(o, a.name) for a in accounts for o in unfought(a)]
+    parts.append(f'**Ataques aceitos sem relatório de batalha até o fim:** {len(empty)}' + ''.join(f'\n- dia {o["day"]:.2f}, {name}: {o["what"]}' for o, name in empty))
     broken = [c for c in calls if c['status'] == 0 or c['status'] >= 500]
     parts.append(f'**Erros 500 ou sem resposta:** {len(broken)}' + ''.join(f'\n- {c["account"]} {c["method"]} {c["path"]}: {c["status"]} {c["detail"]}' for c in broken[:10]))
     odd = {a.name: {k: (len(v), v[0]) for k, v in a.oddities.items()} for a in accounts}
