@@ -84,6 +84,29 @@ class FirstSteps(unittest.TestCase):
                 first_steps(new_engine(universe_catalog()))
 
 
+class Prices(unittest.TestCase):
+    def test_a_refinery_of_level_1_makes_1_ion_and_0_4_fusion_a_minute(self):
+        stocks = {'volatiles': 1000, 'ion_fuel': 0, 'fusion_fuel': 0}
+        economy.produce(universe_catalog(), stocks, {'fuel_refinery': 1}, 60, 1)
+        self.assertAlmostEqual(stocks['ion_fuel'], 1)
+        self.assertAlmostEqual(stocks['fusion_fuel'], .4)
+
+    def paid(self, technology):
+        e = new_engine(universe_catalog())
+        e.state.universe['levels']['recruitment'] = technology
+        e.state.stocks.update(volatiles=1000, components=1000)
+        recruit(e, 10)
+        return {r: 1000 - e.state.stocks[r] for r in ('volatiles', 'components')}
+
+    def test_the_recruitment_technology_makes_the_volatiles_cheaper(self):
+        self.assertAlmostEqual(self.paid(0)['volatiles'], 400)
+        self.assertAlmostEqual(self.paid(3)['volatiles'], 400 / 1.24)
+
+    def test_the_recruitment_technology_does_not_make_the_components_cheaper(self):
+        self.assertAlmostEqual(self.paid(0)['components'], 40)
+        self.assertAlmostEqual(self.paid(3)['components'], 40)
+
+
 class WayHome(unittest.TestCase):
     def test_every_hull_comes_home_from_a_flight_out_of_its_own_planet(self):
         catalog = universe_catalog()
