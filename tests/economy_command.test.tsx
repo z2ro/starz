@@ -27,7 +27,7 @@ afterEach(cleanup);
 describe('Industrial Command Network', () => {
   it('renders only local stock with nominal production and local capacities', () => {
     renderEconomy();
-    expect(screen.getByText('Produção')).toBeInTheDocument();
+    expect(screen.getByText('REDE INDUSTRIAL LOCAL').parentElement).toHaveTextContent('Produção');
     expect(screen.getAllByText('Ferrita bruta').length).toBeGreaterThan(0);
     expect(screen.getAllByText('+4/min nom.').length).toBeGreaterThan(0);
     expect(screen.getByText('Geração')).toBeInTheDocument();
@@ -57,7 +57,66 @@ describe('Industrial Command Network', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Selecionar infraestrutura Processador de materiais' }));
     const processorDetail = screen.getByLabelText('Detalhe da infraestrutura');
     expect(within(processorDetail).getByText('Processador de materiais')).toBeInTheDocument();
-    expect(within(processorDetail).getByText('Impacto local')).toBeInTheDocument();
+    expect(within(processorDetail).getByLabelText('Impacto local')).toHaveTextContent('Trabalhadores6');
+  });
+
+  it('puts the balance, the next cost and the order of a resource in the panel', () => {
+    renderEconomy({ ...state, storage: { raw_ore: 32 }, building_quotes: { ore_extractor: { next_level: 3, cost: { refined_alloy: 9 } } } } as unknown as State);
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar recurso Ferrita bruta' }));
+    const detail = within(screen.getByLabelText('Detalhe do recurso'));
+    expect(detail.getByLabelText('Estoque e fluxo nominal')).toHaveTextContent(/Estoque32Limite32Saldo\+2[.,]5\/min/);
+    expect(detail.getByText(/Armazém cheio/)).toBeInTheDocument();
+    expect(detail.getByText('Extrator de ferrita · nível 3')).toBeInTheDocument();
+    expect(detail.getByText('Faltam 5')).toBeInTheDocument();
+    expect(detail.getByRole('link', { name: 'Ampliar em Instalações' })).toHaveAttribute('href', '/development?building=ore_extractor');
+  });
+
+  // The rules of starz.economy.produce: an empty stock stops a processor only when nothing on the planet yields that input.
+  const processorOf = (next: State) => { renderEconomy(next); fireEvent.click(screen.getByRole('button', { name: 'Selecionar infraestrutura Processador de materiais' })); return { panel: screen.getByLabelText('Detalhe da infraestrutura'), node: screen.getByRole('button', { name: 'Selecionar infraestrutura Processador de materiais' }) }; };
+
+  it('says which input stopped a processor', () => {
+    const { panel, node } = processorOf({ ...state, stocks: { ...state.stocks, volatiles: 0 } });
+    expect(panel).toHaveTextContent('Parado: falta Voláteis no estoque, sem produção neste planeta.');
+    expect(node).toHaveTextContent('Sem Voláteis');
+    expect(node).toHaveAttribute('data-starved', 'true');
+  });
+
+  it('does not call a processor stopped while the planet yields the input with an empty stock', () => {
+    const well = { ...catalog.districts[0], id: 'volatile_well', name: 'Poço de voláteis', production: { volatiles: 1 } };
+    const { panel, node } = processorOf({ ...state, stocks: { ...state.stocks, raw_ore: 0, volatiles: 0 }, districts: { ...state.districts, volatile_well: 1 }, economic_districts: [...catalog.districts, well] });
+    expect(panel).not.toHaveTextContent('Parado');
+    expect(panel).toHaveTextContent('Estoque zerado: Ferrita bruta, Voláteis. Trabalha no máximo no ritmo em que o planeta produz.');
+    expect(node).toHaveAttribute('data-starved', 'false');
+  });
+
+  it('does not call a processor stopped with less than one unit in stock', () => {
+    const { panel, node } = processorOf({ ...state, stocks: { ...state.stocks, volatiles: 0.4 } });
+    expect(panel.querySelector('.ux-warning')).toBeNull();
+    expect(node).toHaveTextContent('Processando');
+  });
+
+  it('says that full storage or no energy stops a processor', () => {
+    const full = { ...state, storage: { refined_alloy: 4, components: 1 } };
+    expect(processorOf(full).panel).toHaveTextContent('Parado: o armazém do que ele produz está cheio.'); cleanup();
+    expect(processorOf({ ...full, storage: { refined_alloy: 4, components: 2 } }).panel).not.toHaveTextContent('Parado'); cleanup();
+    expect(processorOf({ ...state, capacities: { ...state.capacities, energy_coverage: 0 } }).panel).toHaveTextContent('Parado: sem energia neste planeta.');
+  });
+
+  // jsdom measures no pages: that both fit on the first one at 1440x900 and 390x844 was checked in Chromium.
+  it('puts the cost of the next level right after the summary, for a resource and a processor', () => {
+    const quote = { next_level: 3, cost: { refined_alloy: 9 } };
+    const { panel } = processorOf({ ...state, building_quotes: { ore_extractor: quote, processor: quote } } as unknown as State);
+    const order = (root: HTMLElement) => [...root.querySelectorAll('.page-item')].map(item => item.querySelector('.installation-stats') ? 'summary' : item.querySelector('.ux-costs') ? 'cost' : 'other');
+    expect(order(panel).slice(0, 2)).toEqual(['summary', 'cost']);
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar recurso Ferrita bruta' }));
+    expect(order(screen.getByLabelText('Detalhe do recurso')).slice(0, 2)).toEqual(['summary', 'cost']);
+  });
+
+  it('opens the detail area when a node of the chain is chosen', () => {
+    renderEconomy();
+    expect(screen.getByRole('tab', { name: 'Cadeia' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Selecionar recurso Liga refinada' }));
+    expect(screen.getByRole('tab', { name: 'Detalhe' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('keeps the flow stable when no economic district is active', () => {
