@@ -18,6 +18,8 @@
 .ux-guide[data-compact=true] .ux-guide-actions .button{font-size:12px;padding:9px 12px;min-height:36px}
 .ux-guide[data-compact=true] .ux-guide-actions button{font-size:12px;padding:8px}
 @media(max-width:520px){.ux-guide[data-compact=true]{padding:10px 12px}.ux-guide[data-compact=true] .ux-guide-body{gap:6px}.ux-guide[data-compact=true] .ux-guide-body>div>small{display:none}}
+/* The population panel stands alone: this wins over the display:grid!important of the installations in compact-workspace.css. */
+.px-page-development .px-view[data-panel=population] .ux-development .ux-choice-layout:has(.ux-surface){display:none!important}
 .pixel-game .ux-development .ux-recruit .ux-costs{margin-bottom:10px}
 .pixel-game .ux-development .ux-recruit>small{margin-top:6px}
 /* Phones too low for the whole panel keep the numbers, one reason and the button above the bottom menu. */
