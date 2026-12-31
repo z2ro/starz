@@ -307,7 +307,8 @@ class Stargrave(unittest.TestCase):
         self.row.payload.update(active_order_id='new-operation', active_action='move')
         order = self.session.get(m.UniverseOrder, UUID(result['order_id']))
         self.a.state.last_updated = result['arrival_at']
-        sg.complete(self.store, self.session, order, {str(self.owner.id): self.a})
+        with patch.object(sg, 'load', return_value=self.b.state):
+            sg.complete(self.store, self.session, order, {str(self.owner.id): self.a})
         self.assertEqual(self.row.payload['active_order_id'], 'new-operation')
         self.assertEqual(order.payload['completion'], 'capability_lost')
 

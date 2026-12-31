@@ -1,5 +1,5 @@
 """Plain Portuguese for what a player reads in the diary and in a refusal."""
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal
 from math import ceil
 
 RELATIONS = {'war': 'em guerra', 'allied': 'aliança', 'neutral': 'neutro'}
@@ -14,6 +14,13 @@ OPERATIONS = {
     'capability_lost': 'interrompida, porque a unidade perdeu a contenção, o controle ou a propulsão',
     'hostility_or_capability_lost': 'sem ataque, porque o alvo saiu do alcance ou da guerra, ou o armamento foi perdido',
     'orbital_superiority_lost': 'sem bombardeio, porque a superioridade orbital foi perdida',
+}
+BOMBARDMENT_INTERRUPTED = 'sem bombardeio, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos'
+# Why a bombardment did not come, for its target. What the Stargrave lost is not said: the target does not see it.
+BOMBARDMENT_CANCELLED = {
+    'war_over': 'a guerra acabou',
+    'capability_lost': 'a Stargrave perdeu a capacidade de bombardear',
+    'orbital_superiority_lost': 'a Stargrave não tinha mais superioridade orbital',
 }
 
 
@@ -33,6 +40,11 @@ def short_amount(value):
     return amount(value, ROUND_DOWN)
 
 
+def needed_amount(value):
+    """What a cost asks for: rounded up, so that what one has never looks like enough."""
+    return amount(value, ROUND_CEILING)
+
+
 def cargo(catalog, goods):
     return ', '.join(f'{name(catalog, key)} {amount(n)}' for key, n in goods.items())
 
@@ -49,3 +61,27 @@ def fleet(title):
     if mission not in MISSIONS:
         return title
     return f'Frota de {MISSIONS[mission]} ({"1 nave" if ships == "1 naves" else ships})'
+
+
+def _offer(relation, proposed):
+    return 'aliança' if proposed == 'allied' else 'fim da aliança' if relation == 'allied' else 'paz'
+
+
+def diplomatic_act(name, intent, before, own):
+    """What the other side reads of an act that changed the relation ``before``.
+
+    ``own``: the proposal that was open, if any, came from the empire that acts now.
+    """
+    status, proposed = before['status'], before.get('proposal_status', 'allied')
+    pending = _offer(status, proposed)
+    if intent == 'accept':
+        end = {'war': ' A guerra acabou.', 'allied': ' A aliança acabou.' if proposed == 'neutral' else ''}
+        return f'{name} aceitou a sua proposta de {pending}.{end.get(status, "")}'
+    if intent == 'war':
+        if status != 'war':
+            return f'{name} {"rompeu a aliança e " if status == "allied" else ""}declarou guerra a você.'
+        return f'{name} {"retirou a" if own else "recusou a sua"} proposta de {pending}. A guerra continua.'
+    offer = _offer(status, 'allied' if intent == 'propose' else 'neutral')
+    article = {'aliança': 'uma', 'paz': 'a', 'fim da aliança': 'o'}[offer]
+    replaced = f', no lugar da sua proposta de {pending}' if before['proposal'] and not own else ''
+    return f'{name} propôs {article} {offer}{replaced}.'

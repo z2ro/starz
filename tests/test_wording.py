@@ -36,6 +36,13 @@ class Wording(unittest.TestCase):
         with self.assertRaises(DataValidationError) as refused:
             e._pay({'refined_alloy': 1500, 'components': 5.5})
         self.assertEqual(str(refused.exception), 'recursos locais insuficientes: Liga refinada (1.500), Componentes (5,5)')
+        for needed, text in ((5.04, '5,1'), (5.0000001, '5,1'), (5.1, '5,1'), (6, '6'), (1234.56, '1.234,6')):
+            with self.subTest(needed), self.assertRaises(DataValidationError) as refused:
+                e._pay({'components': needed})
+            self.assertEqual(str(refused.exception), f'recursos locais insuficientes: Componentes ({text})')
+        e.state.stocks = {}
+        with self.assertRaisesRegex(DataValidationError, r'Componentes \(0,1\)$'):
+            e._pay({'components': .04})
         with self.assertRaisesRegex(DataValidationError, 'necessária: Extração Estelar, Materiais Extremos$'):
             _science(e, 'stellar_extraction', 'extreme_materials')
 
