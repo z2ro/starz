@@ -50,8 +50,8 @@ class Stargrave(unittest.TestCase):
         self.row = m.StellarUnit(id=UUID(int=7), universe_id=self.universe, source_id=UUID(int=8),
             project_id=UUID(int=9), empire_id=self.owner.id, system_id=self.origin.id, planet_id=None,
             state='operational', created_at=utc(1000), stocks={},
-            payload={'hp': 5000, 'shield': 2000, 'original_owner_id': str(self.owner.id),
-                     'subsystems': dict.fromkeys(SUBSYSTEMS, 1000)})
+            payload={'hp': STELLAR_RULES['structural_hp'], 'shield': STELLAR_RULES['shield_capacity'], 'original_owner_id': str(self.owner.id),
+                     'subsystems': dict.fromkeys(SUBSYSTEMS, STELLAR_RULES['subsystem_hp'])})
         self.a = engine(self.catalog, 'a', {'gravitational_propulsion': 1, 'stellar_armaments': 1})
         self.b = engine(self.catalog, str(self.planet.id))
         self.session = MemorySession(self.owner, self.enemy, self.origin, self.destination, self.planet, self.row)
@@ -137,6 +137,7 @@ class Stargrave(unittest.TestCase):
         self.powered()
         self.row.planet_id, self.row.system_id = self.planet.id, self.destination.id
         self.row.empire_id = self.enemy.id
+        self.row.payload.update(hp=5000, shield=2000)  # What earlier battles left.
         for i in range(48): ship(self.a, 'leviathan_hull', f'a{i}')
         snapshots = sg.combat_units([self.row], self.b, 1000)
         report = resolve_battle(self.a, self.a.state.ships[:], self.b, self.b.state.planet_id,
@@ -166,14 +167,15 @@ class Stargrave(unittest.TestCase):
         result = apply_hits(hits, [snapshot], [])
         self.assertEqual(result['shots'], 1); self.assertEqual(ammo['round'], 0)
         self.assertEqual(snapshot['shield'], 0)
-        self.assertEqual(snapshot['subsystems']['weapons'], 1000-75/2)
-        self.assertEqual(snapshot['hp'], 5000)
+        self.assertEqual(snapshot['subsystems']['weapons'], STELLAR_RULES['subsystem_hp']-75/2)
+        self.assertEqual(snapshot['hp'], STELLAR_RULES['structural_hp'])
         self.assertEqual(result['hull_damage'], 0)
 
     def test_containment_blocked_by_shields_pool_intact_modules_then_falls_back(self):
         self.powered(); snapshot = sg.combat_units([self.row], self.a, 1000)[0]
         aim = {'target_stellar_id': snapshot['id'], 'target_subsystem': 'containment'}
-        for shield, external, pool in ((1, 999, 0), (0, 1000, 0), (0, 999, 10)):
+        intact = STELLAR_RULES['subsystem_hp']
+        for shield, external, pool in ((1, intact-1, 0), (0, intact, 0), (0, intact-1, 10)):
             target = copy.deepcopy(snapshot); target['shield'] = shield
             target['subsystems']['weapons'] = external
             targets = [target, unit('generator', kind='defense', hp=10000, pool=pool)] if pool else [target]
@@ -181,19 +183,19 @@ class Stargrave(unittest.TestCase):
             hits = plans([unit('s', damage=100)], targets, {}, aim=aim, telemetry=trace)
             self.assertEqual(len(hits[0]), 2)
             self.assertEqual(trace[0]['aimed_shot_fallback'], 'target_ineligible')
-        snapshot['shield'] = 0; snapshot['subsystems']['weapons'] = 999
+        snapshot['shield'] = 0; snapshot['subsystems']['weapons'] = intact-1
         hits = plans([unit('s', damage=100)], [snapshot], {}, aim=aim)
         self.assertEqual(hits[0][2], 'containment')
         apply_hits(hits, [snapshot], [])
-        self.assertEqual(snapshot['subsystems']['containment'], 950)
+        self.assertEqual(snapshot['subsystems']['containment'], intact-50)
 
     def test_destroyed_module_disables_next_salvo_and_weapon_energy_once(self):
-        self.powered(1300)
+        self.powered(1800)
         u = sg.combat_units([self.row], self.a, 1000)[0]
         sg.prepare_salvo([u])
-        self.assertEqual(u['energy'], 1280)
+        self.assertEqual(u['energy'], 1600)
         hits = plans([u], [unit('target', hp=10000)], {})
-        self.assertEqual(len(hits), 1); self.assertEqual(u['energy'], 1180)
+        self.assertEqual(len(hits), 1); self.assertEqual(u['energy'], 1200)
         u['subsystems']['weapons'] = 0
         sg.prepare_salvo([u])
         self.assertEqual(plans([u], [unit('target')], {}), [])
@@ -228,6 +230,7 @@ class Stargrave(unittest.TestCase):
         defense(self.b, 'orbital_platform', 'home-fort')
         self.b.state.defenses['ammunition']['anti_ship_missile'] = 7
         before = copy.deepcopy((self.b.state.defenses, self.b.state.stocks))
+        self.row.payload.update(hp=5000, shield=2000)  # What earlier battles left.
         for i in range(48): ship(self.a, 'leviathan_hull', f'a{i}')
         snapshots = sg.combat_units([self.row], self.b, 1000)
         report = resolve_battle(self.a, self.a.state.ships[:], self.b, str(self.planet.id),
@@ -288,7 +291,7 @@ class Stargrave(unittest.TestCase):
             sg.complete(self.store, self.session, order, {str(self.owner.id): self.a})
         battle = self.a.state.universe['battles'][0]
         self.assertEqual(battle['defenses_before'][0]['id'], 'native-shield')
-        self.assertEqual(battle['rounds'][0]['defender']['shield_absorbed'], 300)
+        self.assertEqual(battle['rounds'][0]['defender']['shield_absorbed'], 350)
         self.assertEqual(self.planet.empire_id, self.enemy.id)
 
     def test_incapacitation_cancels_preparation_without_cancelling_new_operation_on_replay(self):
@@ -360,6 +363,44 @@ class Stargrave(unittest.TestCase):
                     sg.complete(self.store, self.session, order, {str(self.owner.id): self.a})
                     self.assertEqual(before, self.b.state.districts)
                     self.assertFalse(self.b.state.universe.get('battles'))
+
+    def test_one_charge_pays_a_battle_then_a_bombardment_then_a_journey(self):
+        self.planet.empire_id = self.enemy.id
+        self.row.system_id, self.row.planet_id = self.destination.id, self.planet.id
+        def fight(energy):
+            self.powered(energy)
+            enemy = engine(self.catalog, 'fleet')
+            for i in range(15): ship(enemy, 'dominion_hull', f'd{i}')
+            units = sg.combat_units([self.row], self.a, 1000)
+            report = resolve_battle(self.a, [], enemy, 'fleet', stellar_attackers=units)
+            shots = [len(r['targeting']['attacker']['shots']) for r in report['rounds']]
+            sg.apply_result([self.row], units, 1000)
+            return shots, self.row.payload['energy'], self.row.payload['shield'] < STELLAR_RULES['shield_capacity']
+        # Six rounds of shot and shield cost 3,600; below that the floor of 1,000 stops the last shot, not the shield.
+        self.assertEqual(fight(4599)[:2], ([1] * 5 + [0], 1399))
+        self.setUp(); self.planet.empire_id = self.enemy.id
+        self.row.system_id, self.row.planet_id = self.destination.id, self.planet.id
+        self.assertEqual(fight(10000), ([1] * 6, 6400, True))
+        engines = {str(self.owner.id): self.a}
+        levels = sum(self.b.state.districts.values())
+        with patch.object(sg, 'load', return_value=self.b.state):
+            bombard = self.command(action='bombard', idempotency_key='bombard')
+            self.assertEqual((bombard['energy_cost'], self.row.payload['energy']), (2000, 4400))
+            self.a.state.last_updated = bombard['arrival_at']
+            sg.complete(self.store, self.session, self.session.get(m.UniverseOrder, UUID(bombard['order_id'])), engines)
+        self.assertEqual(levels - sum(self.b.state.districts.values()), 10)
+        # The 18 hours of the preparation do not count here: what the battle and the bombardment left pays the journey.
+        self.row.payload.update(energy=4400, energy_at=self.a.state.last_updated)
+        self.planet.empire_id, self.destination.x = self.owner.id, 35
+        self.row.system_id, self.row.planet_id = self.origin.id, None
+        with self.assertRaisesRegex(DataValidationError, 'piso'):
+            self.command(idempotency_key='too-far')
+        self.destination.x = 34
+        journey = self.command(idempotency_key='journey')
+        self.assertEqual((journey['energy_cost'], self.row.payload['energy']), (3400, 1000))
+        self.a.state.last_updated = journey['arrival_at']
+        sg.complete(self.store, self.session, self.session.get(m.UniverseOrder, UUID(journey['order_id'])), engines)
+        self.assertEqual((self.row.state, self.row.planet_id), ('operational', self.planet.id))
 
     def test_strategic_damage_does_not_launch_or_intercept_missiles(self):
         defense(self.b, 'missile_interceptor', 'interceptor')

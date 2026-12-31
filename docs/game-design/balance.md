@@ -106,7 +106,7 @@ Ajustes aplicados no catálogo persistente:
 
 Resultado: Dominion empata com Leviathan por custo; capitais de linha eliminam Atlas; Atlas fica levemente à frente de Vanguard; leves seguem vencendo capitais de linha. Defesas ficam com 9,5–12 de dano por 1.000 contra 6–8 das naves.
 
-`OPEN`: a força da Stargrave, medida em 4.9. Tecnologias, doutrinas, escoltas, mísseis e saque foram medidos em 4.7.
+Em 31/12/2026 o responsável escolheu a força da Stargrave: casco 160.000, escudo 40.000, subsistema 12.000, dano 2.500 e bombardeio 2.000 (4.9). Tecnologias, doutrinas, escoltas, mísseis e saque foram medidos em 4.7.
 
 ## 4.6. Sistemas com várias estrelas (`IMPLEMENTED`, sujeito a ajuste)
 
@@ -123,7 +123,7 @@ Comando: `PYTHONPATH=tests .venv/bin/python -m tests.test_star_systems`. Sem afa
 
 ## 4.7. Medição de combate (`IMPLEMENTED` só a medição; nenhum número de combate mudou)
 
-Comando: `python scripts/balance/warfare.py` (todas as tabelas; aceita o nome de uma seção). O defensor gasta sempre 357.000 de Liga + Componentes (10 Dominion). Células: valor perdido pelo defensor / pelo atacante; `V`, o atacante elimina tudo em seis rodadas; `D`, é eliminado. O limite de 100 naves por missão não é aplicado; o script marca com `*` as frotas que passam dele. Frota mista: 30% Dominion, 20% Leviathan, 10% Atlas, 20% Aegis, 20% Vanguard.
+Comando: `python scripts/balance/warfare.py` (todas as tabelas; aceita o nome de uma seção). O defensor gasta sempre 357.000 de Liga + Componentes (10 Dominion), fora a munição das baterias. Células: valor perdido pelo defensor / pelo atacante; `V`, o atacante elimina tudo em seis rodadas; `D`, é eliminado. O limite de 100 naves por missão não é aplicado; o script marca com `*` as frotas que passam dele. Frota mista: 30% Dominion, 20% Leviathan, 10% Atlas, 20% Aegis, 20% Vanguard.
 
 | Atacante (frota mista) | Defensor | 1× | 1,5× | 2× |
 |---|---|---|---|---|
@@ -155,13 +155,13 @@ Comando: `python scripts/balance/warfare.py` (todas as tabelas; aceita o nome de
 | 10% do orçamento em interceptação | 3% (0,9×) | 19% (2,5×) | 73% (3,7×) | 100% (2,5×) |
 | 25% em interceptação | 0% (0,4×) | 0% (0,4×) | 46% (2,5×) | 100% (2,5×) |
 
-- **Mísseis:** com até 10% do orçamento em interceptação, da segunda à décima salva destroem 2,5 a 4,4 vezes o que custam; 25% seguram as duas primeiras. Sem defesa em pé, uma salva de 14.000 derruba 25 dos 94 níveis de instalações de um planeta avançado (275.333).
+- **Mísseis:** com até 10% do orçamento em interceptação, da segunda à décima salva destroem 2,5 a 4,4 vezes o que custam em Liga + Componentes; 25% seguram as duas primeiras. Sem defesa em pé, uma salva de 14.000 derruba 25 dos 94 níveis de instalações de um planeta avançado (275.333).
 
 | Saque a 5 sistemas, 2× o orçamento da defesa | Liga + Componentes | Perda do atacante | Fusão |
 |---|---|---|---|
 | planeta vazio, 20 Wayfarer | 3.600 | 0 | 4.124 |
 | defesa de 1 Dominion, 80 Wayfarer | 13.860 | 5.670 | 8.684 |
-| defesa de 2,5 Dominion, 80 Wayfarer | 12.520 | 41.720 | 12.062 |
+| defesa de 2,5 Dominion, 79 Wayfarer | 12.520 | 41.720 | 12.062 |
 
 - **Saque:** a carga (180 por Wayfarer) ficou fora do × 35 e limita o ganho; com 2,5 Dominion de defesa o atacante já perde mais do que traz.
 
@@ -212,20 +212,24 @@ O jogador guloso não varia de forma contínua: × 15, 18 e 22 dão até +8,5% n
 | Leviathan | 0,5 → 4,9 | 1,5 → 14,7 | 2,5 → 24,5 | 4,9 → 48,9 |
 | Dominion | 0,8 → 8,2 | 2,5 → 24,8 | 4,1 → 41,2 | 8,2 → 82,3 |
 
+No dia 30, a refinaria de nível 10 deixaria faltar 33% dos Voláteis (o script imprime como −33% sem uso).
+
 `OPEN`: sem frotas, os Voláteis continuam sobrando. A carga das naves e o pacote colonial não foram escalados.
 
-## 4.9. Stargrave: medição e opções (`OPEN`, decisão do responsável)
+## 4.9. Força da Stargrave (`IMPLEMENTED`, conjunto B escolhido pelo responsável em 31/12/2026)
 
-Comando: `python scripts/balance/stargrave.py`. `STELLAR_RULES` não mudou; os conjuntos existem só no script. Batalhas de seis rodadas em sequência, uma por hora; nada conserta a Stargrave entre elas. Orçamentos em Dominion.
+Comando: `python scripts/balance/stargrave.py [minutos entre batalhas]`. `STELLAR_RULES` tem o conjunto B; os outros existem só no script. Batalhas de seis rodadas em sequência, uma por hora; nada conserta a Stargrave entre elas. Orçamentos em Dominion.
+
+O B gasta até 3.600 de energia por batalha: 400 por tiro e 200 por rodada de escudo. A migração `d09000000001` leva as Stargraves que já existiam à nova escala, com a mesma fração de casco, escudo e subsistemas; a energia não muda.
 
 | Conjunto | Casco / escudo / subsistema | Dano | Bombardeio |
 |---|---|---|---|
-| atual | 5.000 / 2.000 / 1.000 | 300 | 1.000 |
+| antes | 5.000 / 2.000 / 1.000 | 300 | 1.000 |
 | A paridade | 80.000 / 20.000 / 16.000 | 2.500 | 1.000 |
-| B fortaleza | 160.000 / 40.000 / 12.000 | 2.500 | 2.000 |
+| **B fortaleza (escolhido)** | 160.000 / 40.000 / 12.000 | 2.500 | 2.000 |
 | C cerco | 16.000 / 6.000 / 2.000 | 700 | 4.000 |
 
-| Menor orçamento que a para (e o que perde) | atual | A | B | C |
+| Menor orçamento que a para, de 2 em 2 acima de 20 (e o que perde) | antes | A | B | C |
 |---|---|---|---|---|
 | só Dominion, até 20 batalhas | 3 (1) | 30 (28) | 44 (33) | 7 (5) |
 | frota mista, até 20 batalhas | 2 (1,2) | 14 (8,5) | 19 (11,9) | 6 (3,4) |
@@ -236,6 +240,12 @@ Comando: `python scripts/balance/stargrave.py`. `STELLAR_RULES` não mudou; os c
 | Energia por batalha, de 9.000 úteis | 720 | 720 | 3.600 | 720 |
 
 A Stargrave dá um tiro por rodada, na nave de menor casco: destrói no máximo seis naves por batalha, seja qual for o dano. Por isso frotas com naves baratas perdem pouco em todos os conjuntos.
+
+Com o B:
+
+- **Contramedidas:** uma frota mista de 10 Dominion que mira armamentos e depois contenção a incapacita em 6 batalhas, uma por hora, e perde 17%. "Para" inclui incapacitar: o casco ainda tem 95%, e a mesma frota precisa de mais 19 batalhas, sem perdas, para deixar o núcleo selado. Sem contramedidas, essa frota é destruída.
+- **Ataques a cada 10 minutos** (`stargrave.py 10`): a energia não volta a tempo, e em até 20 batalhas bastam 38 Dominion, 13 de frota mista ou 6 com contramedidas.
+- **Defesa do planeta:** na medição, a munição das baterias (seis tiros cada) dura só a primeira batalha.
 
 ## 5. Dependências
 
