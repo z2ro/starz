@@ -16,7 +16,7 @@ from starz.persistent import routes
 from starz.persistent.service import PersistentStore
 from tests import test_persistent_universe as sql_fixtures
 
-PUBLIC = {'/api/catalog', '/api/auth/login', '/api/auth/register'}
+PUBLIC = {'/api/catalog', '/api/auth/login', '/api/auth/register', '/api/auth/recover'}
 # The page, its assets, the health check and FastAPI's own documentation. None of them reads an empire.
 OUTSIDE_API = {'/', '/static', '/health', '/docs', '/docs/oauth2-redirect', '/redoc', '/openapi.json'}
 
@@ -113,6 +113,7 @@ class ApiTests(unittest.TestCase):
                     return response.json()
 
                 account = await post('/api/auth/register', {'username': 'contract', 'password': 'synthetic-test-password'})
+                self.assertTrue(account.pop('recovery_code'))
                 self.assertEqual((await player.get('/api/auth/me')).json(), account)
                 opening = await state()
                 self.assertEqual(len(opening['travel_modes']), 3)
