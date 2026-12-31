@@ -118,7 +118,7 @@ O que está implementado:
 - **Terreno do planeta real.** `DevelopmentView` deriva semente, família e parâmetros com `createVisualDescriptor` e passa `generation` ao diorama. O chão é amostrado com `samplePlanet`/`planetSurfaceColor`, os mesmos do globo da Visão geral. Sem identidade ou família, usa o preset da família derivada (ou `terran`) com o ID do planeta como semente.
 - **Local de pouso determinístico**: primeira planície de terra firme entre candidatos semeados. A pegada da colônia é sempre terra; fora dela valem costa, oceano e biomas do gerador.
 - **Relevo em colunas de 0,25**, plano sob a colônia, em terraços ao fundo e limitado entre a câmera e os edifícios. As bordas escurecem até o fundo `#020711`.
-- **Pipeline de pixel aprovado** (`ShipPixelPipeline`, paleta padrão, contorno e dither), mirando cerca de 320 linhas de baixa resolução em Instalações e 250 em Defesas, quando o painel tem altura para isso.
+- **Pipeline de pixel aprovado** (`ShipPixelPipeline`, paleta padrão, contorno e dither), mirando cerca de 320 linhas de baixa resolução em Instalações e 270 em Defesas, quando o painel tem altura para isso.
 - **Câmera dimétrica 2:1** (azimute 45°, elevação 30°), sem rotação; zoom contínuo de 0,6× a 3×.
 - **Natureza por bioma da célula** (árvores, arbustos, rochas, formações minerais, gelo), nunca sobre setores, vias ou à frente dos edifícios.
 - **Doze instalações com modelo procedural e microanimação**: as três anteriores mais `solar_field`, `processor`, `volatile_well`, `manufacturing`, `orbital_shipyard` (estação em órbita), `research_lab`, `civil_lab`, `military_lab` e `fundamental_lab`. `orbital_battery` não tem modelo, pois Instalações a oculta no modo persistente.
