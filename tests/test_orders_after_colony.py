@@ -173,13 +173,17 @@ class OrdersAfterColony(unittest.TestCase):
     def defenders(self, planet):
         return self.run_engine(lambda e: [ship['id'] for ship in local_defenders(e, planet)])
 
-    def order_of(self, fleet_id, **changes):
-        """The open order of a fleet, with these changes in its payload."""
+    def order_of(self, fleet_id, before=False, **changes):
+        """The open order of a fleet, with these changes in its payload; before: in the form that 0373c76 writes."""
         with Session(self.db) as session, session.begin():
             order = session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.resolved == False,
                                                                  m.UniverseOrder.payload['fleet_id'].astext == fleet_id))
-            order.payload = {**order.payload, **changes}
-            return order.payload
+            payload = {**order.payload, **changes}
+            if before:
+                payload.pop('departure_planet', None)
+                payload['origin_planet'] = self.home
+            order.payload = payload
+            return payload
 
     def stock(self, planet, resource='raw_ore'):
         return self.snapshot()['stocks_by_planet'][planet].get(resource, 0)
@@ -202,8 +206,7 @@ class OrdersAfterColony(unittest.TestCase):
         self.run_engine(lambda e: e.state.stocks.update(ion_fuel=1000), colony['id'])
         self.assertEqual(self.dispatch(ship, colony['x'] + 1, colony['y'], planet_id=colony['id'])['status'], 'TRANSIT')
 
-    def test_an_expedition_from_the_colony_brings_its_cargo_to_the_colony(self):
-        _, _, colony = self.found()
+    def science_ship(self):
         def research(e):
             for technology in self.catalog.items['technologies']:
                 e.state.universe['levels'][technology] = max(1, e.state.universe['levels'].get(technology, 0))
@@ -213,7 +216,11 @@ class OrdersAfterColony(unittest.TestCase):
             e.state.population_total = 1000
             e.state.districts['solar_field'] = 30
         self.run_engine(research)
-        ship = self.ready_ship('odyssey_hull')
+        return self.ready_ship('odyssey_hull')
+
+    def test_an_expedition_from_the_colony_brings_its_cargo_to_the_colony(self):
+        _, _, colony = self.found()
+        ship = self.science_ship()
         there = self.dispatch(ship, 0, 0, 'REINFORCE', planet_id=self.home, target_planet_id=colony['id'])
         self.settle(there['arrival_at'])
         self.reserve(there['id'], 5000)
@@ -233,22 +240,64 @@ class OrdersAfterColony(unittest.TestCase):
         ship, fleet, colony = self.found()
         self.reserve(fleet['id'], 500)
         before = self.stock(colony['id'])
-        self.survey_and_back(ship, colony['x'] + 1, colony['y'], origin_planet=self.home, cargo={'raw_ore': 5000})
+        self.survey_and_back(ship, colony['x'] + 1, colony['y'], before=True, cargo={'raw_ore': 5000})
         self.assertGreaterEqual(self.stock(colony['id']), before + 5000)
         self.assertEqual((self.defenders(colony['id']), self.defenders(self.home)), ([ship], []))
 
-    def test_a_fleet_that_left_open_space_defends_no_planet_and_its_cargo_goes_to_none(self):
-        ship, home = self.ready_ship(), self.snapshot()
+    def in_open_space(self, ship):
+        """The ship waits in a system without a planet of the player."""
+        home = self.snapshot()
         away = self.dispatch(ship, home['system_x'] + 1, home['system_y'], planet_id=self.home)
         self.settle(away['arrival_at'])
-        self.reserve(away['id'], 500)
+        self.reserve(away['id'], 5000)
+        return home['system_x'] + 1, home['system_y']
+
+    def comes_back_to_open_space(self, fleet_id, place, cargo):
+        """The planet of origin gets this cargo at the arrival, once, and the fleet stands on no planet."""
+        arrival = self.fleet(fleet_id)['arrival_at']
+        self.settle(arrival - 1)
         before = self.stock(self.home)
-        back = self.survey_and_back(ship, home['system_x'] + 2, home['system_y'], cargo={'raw_ore': 5000})
-        self.assertEqual((back['x'], back['y']), (home['system_x'] + 1, home['system_y']))
+        self.settle(arrival)
+        after = self.stock(self.home)
+        self.assertAlmostEqual(after - before, cargo, delta=1)  # One second of production.
+        self.settle(arrival + 1)
+        self.assertAlmostEqual(self.stock(self.home), after, delta=1)
+        back = self.fleet(fleet_id)
+        self.assertEqual((back['status'], back['x'], back['y']), ('ARRIVED', *place))
         self.assertEqual(self.defenders(self.home), [])
-        self.assertLess(self.stock(self.home), before + 5000)
-        reports = self.snapshot()['universe']['reports']
-        self.assertIn('Carga perdida, sem planeta seu neste sistema', reports[0]['message'])
+        self.assertIsNone(self.snapshot()['universe']['fleet_planets'][fleet_id])
+
+    def expedition_from_open_space(self, before):
+        ship = self.science_ship()
+        x, y = self.in_open_space(ship)
+        out = self.dispatch(ship, x + 1, y, 'EXPEDITION', planet_id=self.home)
+        self.order_of(out['id'], before)
+        self.settle(out['arrival_at'])
+        cargo = self.order_of(out['id'])['cargo']['raw_ore']
+        self.assertGreater(cargo, 5)
+        self.comes_back_to_open_space(out['id'], (x, y), cargo)
+
+    def transport_called_back_to_open_space(self, before):
+        """No order loads cargo in open space, so the cargo is written on the order of a flight."""
+        ship = self.ready_ship()
+        x, y = self.in_open_space(ship)
+        out = self.dispatch(ship, x + 1, y, 'SURVEY', planet_id=self.home)
+        self.order_of(out['id'], before, mission='TRANSPORT', target=self.home, cargo={'raw_ore': 5000})
+        self.settle(out['arrival_at'] - 1)
+        self.recall(out['id'])
+        self.comes_back_to_open_space(out['id'], (x, y), 5000)
+
+    def test_an_expedition_from_open_space_brings_its_cargo_to_the_planet_of_origin(self):
+        self.expedition_from_open_space(before=False)
+
+    def test_an_expedition_of_the_version_before_brings_its_cargo_to_the_planet_of_origin(self):
+        self.expedition_from_open_space(before=True)
+
+    def test_a_transport_called_back_to_open_space_brings_its_cargo_to_the_planet_of_origin(self):
+        self.transport_called_back_to_open_space(before=False)
+
+    def test_a_transport_of_the_version_before_called_back_brings_its_cargo_to_the_planet_of_origin(self):
+        self.transport_called_back_to_open_space(before=True)
 
     def test_a_fleet_recorded_on_the_wrong_planet_is_read_where_it_stands(self):
         ship, fleet, colony = self.found()
