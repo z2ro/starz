@@ -260,7 +260,7 @@ function createScene(host:HTMLDivElement, planetId:string, planet:Planet, genera
   const render=()=>{if(!disposed&&!request)request=requestAnimationFrame(tick);};
   function tick(time:number){
     request=0;if(disposed)return;
-    const animated=!motion.matches&&!document.hidden&&models.length>0;
+    const animated=!motion.matches&&!document.hidden&&host.clientHeight>0&&models.length>0;
     if(animated){models.forEach(m=>m.animate(time/1000));if(beacon)beacon.visible=time/1000%1.6<1;}
     pipeline.render(renderer,scene,camera,settings);
     if(animated)render();
