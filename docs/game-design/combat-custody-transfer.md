@@ -50,7 +50,7 @@ A decisão de 30/12/2026 substitui a de 08/11/2026, que separava inatividade de 
 - Na extinção, o núcleo selado em órbita fica onde está, **sem custodiante**; um núcleo em reboque volta à órbita onde foi coletado. Um novo controlador cumpre o fluxo de claim que já existe: estabilização, presença, prazo e contestação. Não há transferência instantânea.
 - Uma Stargrave operacional ou em viagem do império extinto vira um destroço selado, para que a estrela não se perca. Um projeto não concluído é cancelado e a estrela dele fica livre. Uma relíquia continua relíquia.
 - A regra completa está em [Proteção, extinção e planeta natal](../persistent-universe.md#proteção-extinção-e-planeta-natal).
-- `OPEN`: uma Stargrave que nunca saiu do sistema onde foi montada não tem órbita planetária. O destroço dela cai na regra de espaço profundo de D11-D e ninguém consegue reivindicá-lo.
+- Decisão de 31/12/2026: o núcleo de uma Stargrave sem órbita planetária, como a que nunca saiu do sistema onde foi montada, vai para a órbita do **antigo planeta natal** do império extinto, onde pode ser reivindicado. Só neste caso um núcleo parado muda de lugar sem viagem.
 
 ## 5. D11-D — localização autoritativa do destroço (`APPROVED` como design)
 
@@ -66,7 +66,7 @@ A decisão de 30/12/2026 substitui a de 08/11/2026, que separava inatividade de 
 
 - A posição é persistente, vinculada à nave e ao evento de derrota; não se calcula pela posição de câmera, sprite ou próximo planeta.
 - Um núcleo não é simultaneamente reivindicável em órbita, espaço profundo e trânsito.
-- Deslocamentos futuros do núcleo são operações reais, com vínculo e ETA, sem teleporte e sem gerar cópias.
+- Deslocamentos futuros do núcleo são operações reais, com vínculo e ETA, sem teleporte (exceção em D11-C) e sem gerar cópias.
 
 ## 6. D11-E — arbitragem, janelas e proteção offline (`APPROVED` como design)
 

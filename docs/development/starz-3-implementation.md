@@ -30,7 +30,7 @@ Evidência: `.qa/runs/starz3-p2-combat/unit-final.log` (31 testes); `.qa/runs/st
 
 ## Pendências funcionais delimitadas
 
-O escopo orbital P3–P6 foi implementado; o fechamento e seus limites estão registrados adiante. Espaço profundo depende de presença/âncora e combate suportados pelo servidor; não será falsificado como alvo planetário. Extinção de império não existe como estado autoritativo; offline não habilita custódia órfã. Direitos especiais de terceiros neutros e os contratos civis não aprovados permanecem fora das operações habilitadas.
+O escopo orbital P3–P6 foi implementado; o fechamento e seus limites estão registrados adiante. Espaço profundo depende de presença/âncora e combate suportados pelo servidor; não será falsificado como alvo planetário. A extinção de império por inatividade segue [D11-C](../game-design/combat-custody-transfer.md). Direitos especiais de terceiros neutros e os contratos civis não aprovados permanecem fora das operações habilitadas.
 
 ## P3 — captura, módulos e construção
 
@@ -114,7 +114,7 @@ A acumulação de impérios/ordens entre métodos do mesmo fixture tornava o lot
 - Um império fica extinto após 365 dias sem acesso, e a custódia dele fica órfã ([D11-C](../game-design/combat-custody-transfer.md)). Direitos de terceiros neutros e colonização após repatriação aguardam contratos próprios.
 - Automação logística civil, variações operacionais propostas em R3.0-D02 e reparo genérico de unidades não derrotadas não são apresentados como implementados.
 - Transporte retido sem âncora própria alcançável mantém núcleo e portador reais, sem travar a reconciliação nem permitir reaproveitar a frota. Cancelar pela custódia pode retomar retorno físico após regularizar âncora/reserva. Reabastecimento remoto e troca de portador não foram implementados.
-- Custos, HP, energia, tempos, salvamento e contestação EW são experimentais. Reserva de captura não possui limite/expiração novos inventados; esses parâmetros exigem decisão e simulação.
+- Custos, tempos, salvamento e contestação EW são experimentais. Reserva de captura não possui limite/expiração novos inventados; esses parâmetros exigem decisão e simulação.
 - Captura não recalcula clima, geografia ou economia planetária por analogia. Não há vitória automática, planetocídio ou explosão estelar temporizada.
 - Capturas são fixtures locais explicitamente identificadas; provam renderização/interação, não execução de partidas reais. O fluxo persistente foi verificado em PostgreSQL sintético descartável. O ambiente do responsável não foi migrado ou reiniciado.
 
