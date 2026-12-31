@@ -97,9 +97,13 @@ locais e as estruturas do planeta alvo. Saque continua limitado ao estoque/carga
 seis categorias, mísseis estratégicos, fórmulas, reparos e migração das baterias antigas.
 
 Diplomacia permite declarar guerra, propor aliança/paz e aceitar a proposta da outra
-parte. Nenhuma dessas operações pode agir como outro império. O mercado usa escrow:
-a oferta retira recursos; aceitar paga a contraparte atomicamente; duas entregas
-por timestamp têm taxa explícita de 10% e duração por distância. É um **contrato de
+parte. Nenhuma dessas operações pode agir como outro império. Um ato que muda a relação ou a
+proposta aberta também vai para o diário do outro lado, com o nome de quem agiu; repetir o mesmo
+ato não gera outra linha lá. Uma linha que volta sem que o outro lado tenha agido sobe para o topo
+em vez de se somar, para um império não encher o diário do outro trocando de proposta.
+
+O mercado usa escrow: a oferta retira recursos; aceitar paga a contraparte atomicamente; duas
+entregas por timestamp têm taxa explícita de 10% e duração por distância. É um **contrato de
 courier**, não uma nave visual do jogador. Cancelar oferta aberta devolve o depósito
 no planeta de origem. Logística 1 é exigida para aceitar.
 
@@ -181,9 +185,9 @@ escolha de correção para a escala local, não arquitetura de MMO de alta conco
 
 Um heartbeat a cada 2 segundos resolve as ordens vencidas de todo o universo mesmo sem
 navegador aberto. Indústria e pesquisa avançam no império que faz a requisição, no
-alvo de um bombardeio pedido e nos que uma ordem vencida toca ou que têm transporte, ataque,
-espionagem, reconhecimento, míssil ou Stargrave a caminho de um império extinto, até o
-instante da ordem ou da extinção. Para os outros, o heartbeat avança um império por vez, o
+alvo de um bombardeio pedido, no outro lado de um ato diplomático que muda algo e nos que
+uma ordem vencida toca ou que têm transporte, ataque, espionagem, reconhecimento, míssil ou
+Stargrave a caminho de um império extinto, até o instante da ordem ou da extinção. Para os outros, o heartbeat avança um império por vez, o
 mais atrasado.
 Uma troca de `STARZ_SPEED` ou de catálogo vale também para o tempo que um império ainda
 não avançou, e para a energia que uma Stargrave ainda não recebeu, até a capacidade.

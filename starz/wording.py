@@ -54,3 +54,27 @@ def fleet(title):
     if mission not in MISSIONS:
         return title
     return f'Frota de {MISSIONS[mission]} ({"1 nave" if ships == "1 naves" else ships})'
+
+
+def _offer(relation, proposed):
+    return 'aliança' if proposed == 'allied' else 'fim da aliança' if relation == 'allied' else 'paz'
+
+
+def diplomatic_act(name, intent, before, own):
+    """What the other side reads of an act that changed the relation ``before``.
+
+    ``own``: the proposal that was open, if any, came from the empire that acts now.
+    """
+    status, proposed = before['status'], before.get('proposal_status', 'allied')
+    pending = _offer(status, proposed)
+    if intent == 'accept':
+        end = {'war': ' A guerra acabou.', 'allied': ' A aliança acabou.' if proposed == 'neutral' else ''}
+        return f'{name} aceitou a sua proposta de {pending}.{end.get(status, "")}'
+    if intent == 'war':
+        if status != 'war':
+            return f'{name} {"rompeu a aliança e " if status == "allied" else ""}declarou guerra a você.'
+        return f'{name} {"retirou a" if own else "recusou a sua"} proposta de {pending}. A guerra continua.'
+    offer = _offer(status, 'allied' if intent == 'propose' else 'neutral')
+    article = {'aliança': 'uma', 'paz': 'a', 'fim da aliança': 'o'}[offer]
+    replaced = f', no lugar da sua proposta de {pending}' if before['proposal'] and not own else ''
+    return f'{name} propôs {article} {offer}{replaced}.'
