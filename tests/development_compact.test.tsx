@@ -10,6 +10,7 @@ vi.mock('react-router-dom',async importOriginal=>({...await importOriginal<typeo
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>mocks.universe}));
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn()})}));
 vi.mock('../frontend/src/pixel-command/ContentPages',()=>({ContentPages:({children}:{children:React.ReactNode})=><div>{children}</div>}));
+import {shortage} from '../frontend/src/universe/experience';
 import {DevelopmentView} from '../frontend/src/universe/DevelopmentView';
 
 afterEach(cleanup);
@@ -107,4 +108,51 @@ describe('the price of 10 inhabitants',()=>{
   const {button,section}=show({volatiles:371,components:39});
   expect(within(section).getByText(/Recursos insuficientes:.*29 faltando.*1 faltando/)).toBeTruthy();expect(button).toBeDisabled();
  });
+});
+
+describe('the rules from the war',()=>{
+ /** The Poço, the last Distrito civil and an ordinary installation, with nobody free and energy to spare. */
+ function show(id:string,{level=0,free=0,energy=100}={}){
+  const source=rawCatalog as Catalog,base=source.districts.find(d=>d.id==='ore_extractor')!;
+  const districts=[{...base,workforce:4,energy_consumption:2,requires:[]},{...base,id:'volatile_well',name:'Poço de voláteis',workforce:4,energy_consumption:2,requires:[],production:{volatiles:10},builds_without_free_workers:true,last_level_stays:true},{...source.districts.find(d=>d.id==='civil_district')!,workforce:0,energy_consumption:0,requires:[]}];
+  const state=planetSnapshot();state.population={total:100,available:free,capacity:300};state.stocks={};state.districts=Object.fromEntries(districts.map(d=>[d.id,level]));
+  Object.assign(state.capacities,{energy_generation:energy,energy_consumption:0});const execute=vi.fn().mockResolvedValue({});
+  mocks.context={state,catalog:{...source,districts,technologies:[]},activePlanetId:'planet-test',execute,busy:false,setFeedback:vi.fn()};
+  mocks.universe={data:{buildings:districts.map(d=>({id:d.id,level,next_level:level+1,cost:{},duration:10,production_multiplier:1}))},isFetching:false};
+  render(<MemoryRouter initialEntries={[`/development?building=${id}`]}><DevelopmentView/></MemoryRouter>);
+  const detail=within(screen.getByRole('region',{name:'Detalhe da instalação'})),list=within(screen.getByRole('region',{name:'Instalações disponíveis'}));
+  return {execute,detail,list,build:detail.getByRole('button',{name:/^Construir/})};
+ }
+ it('builds the Poço without free workers and says that it will use them',()=>{
+  const {detail,list,build,execute}=show('volatile_well');
+  expect(build).toBeEnabled();expect(detail.queryByText(/trabalhadores livres; há/)).toBeNull();
+  expect(detail.getByText('Requisitos locais atendidos. A obra não exige trabalhadores livres; quando operar, usará 4.')).toBeTruthy();
+  expect(detail.getByText('Trabalhadores').parentElement).toHaveTextContent('4 ao operar');
+  expect(list.getByRole('button',{name:/Poço de voláteis/})).toHaveTextContent('Pronto para construir');
+  expect(list.getByRole('button',{name:/Extrator/})).toHaveTextContent('Trabalhadores insuficientes');
+  fireEvent.click(build);expect(execute).toHaveBeenCalledWith('build',{id:'volatile_well',planet_id:'planet-test'});
+ });
+ it('still asks for energy for the Poço, and for free workers for the others',()=>{
+  const well=show('volatile_well',{energy:1});expect(well.build).toBeDisabled();expect(well.detail.getByText(/Precisa de 2 de energia livre/)).toBeTruthy();
+  expect(well.list.getByRole('button',{name:/Poço de voláteis/})).toHaveTextContent('Energia insuficiente');
+  expect(well.detail.getByText('Trabalhadores').parentElement).toHaveTextContent('4 ao operar');cleanup();
+  const ore=show('ore_extractor');expect(ore.build).toBeDisabled();expect(ore.detail.getByText(/Precisa de 4 trabalhadores livres; há 0/)).toBeTruthy();
+  expect(ore.detail.queryByText(/ao operar/)).toBeNull();
+ });
+ it.each([['volatile_well',/^Este é o último Poço de voláteis do planeta\. Sem ele, o planeta não produz Voláteis, necessários para acolher habitantes e fabricar liga\.$/],['civil_district',/^Este é o último Distrito civil do planeta\. Ele sustenta a colônia\.$/]])('refuses to demolish the last level of %s before the click, with the reason',(id,reason)=>{
+  const {detail,execute}=show(id,{level:1});fireEvent.click(detail.getByRole('button',{name:'Demolir um nível'}));
+  const dialog=within(detail.getByRole('group',{name:'Confirmar demolição'}));expect(dialog.getByText(reason)).toBeTruthy();
+  const confirm=dialog.getByRole('button',{name:'Confirmar'});expect(confirm).toBeDisabled();fireEvent.click(confirm);expect(execute).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole('button',{name:'Cancelar'}));expect(detail.getByRole('button',{name:'Demolir um nível'})).toBeEnabled();
+ });
+ it.each([['volatile_well',2],['civil_district',2],['ore_extractor',1]])('demolishes %s at level %i',(id,level)=>{
+  const {detail,execute}=show(id,{level});fireEvent.click(detail.getByRole('button',{name:'Demolir um nível'}));
+  expect(detail.getByText(`Demolir o nível ${level} agora? Sem reembolso.`)).toBeTruthy();fireEvent.click(detail.getByRole('button',{name:'Confirmar'}));
+  expect(execute).toHaveBeenCalledWith('demolish',{id,planet_id:'planet-test'});
+ });
+});
+it('lets an order go when the rounded stock may pay the price, and refuses it a cent below',()=>{
+ const price={volatiles:400/1.24};// 322,5806…
+ expect(shortage({volatiles:322.58},price)).toEqual([]);expect(shortage({volatiles:322.57},price)).toHaveLength(1);
+ expect(shortage({volatiles:400},{volatiles:400})).toEqual([]);expect(shortage({volatiles:399.99},{volatiles:400})).toHaveLength(1);
 });
