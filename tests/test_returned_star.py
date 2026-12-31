@@ -23,6 +23,7 @@ from starz.persistent.service import PersistentStore
 from starz.persistent.set_aside import KEY
 from starz.universe import colonization_viability, generate_system, star_count
 import test_empire_lifecycle as fixtures
+import test_rules_from_war as war_fixtures
 
 DAY = 86400
 
@@ -490,6 +491,27 @@ class BrokenOrders(Universe):
             order.payload = {**order.payload, KEY: {'at': 1, 'error': 'x'}}
             self.assertFalse(_hostile_arrival_due(self.store, session, empire, e, row))
 
+
+
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
+class BrokenBombardment(Universe):
+    Fixture = war_fixtures.Preparation
+    prepare, commission, adopt, order, besieged = Fixture.prepare, Fixture.commission, Fixture.adopt, Fixture.order, Fixture.besieged
+    unit, cancel, peace = Fixture.unit, Fixture.cancel, Fixture.peace
+
+    def test_the_owner_cancels_a_broken_bombardment_and_the_peace_ends_one(self):
+        a, b, unit, planet = self.besieged()
+        for end in (lambda order: self.cancel(a, unit, order), lambda order: self.peace(a, b)):
+            order = self.order(a, 'bombard', unit, planet)
+            self.now[0] = order['arrival_at']
+            with patch.object(self.store, 'resolve', side_effect=KeyError('broken')), self.assertLogs('starz.orders', 'ERROR'):
+                self.store.tick()
+            row = self.one(m.UniverseOrder, m.UniverseOrder.id == UUID(order['order_id']))
+            self.assertEqual((KEY in row.payload, row.resolved), (True, False))
+            self.assertEqual(self.unit(unit).payload['active_order_id'], order['order_id'])
+            end(order['order_id'])
+            self.assertTrue(self.one(m.UniverseOrder, m.UniverseOrder.id == row.id).resolved)
+            self.assertIsNone(self.unit(unit).payload['active_order_id'])
 
 if __name__ == '__main__':
     unittest.main()

@@ -243,7 +243,8 @@ Enquanto a ordem espera, fica preso o que ela usa:
 
 - **Frota:** fica parada no destino e não aceita outra missão; a carga e os módulos continuam na
   ordem. O jogador pode chamá-la de volta, salvo em retorno, colonização ou transporte de núcleo.
-- **Stargrave:** em viagem continua em trânsito; em bombardeio continua ocupada.
+- **Stargrave:** em viagem continua em trânsito; em bombardeio continua ocupada até o dono cancelar ou a
+  guerra acabar.
 - **Núcleo, módulo em fabricação e fase:** continuam na etapa em que estavam.
 - **Contrato e mísseis:** nada é entregue nem devolvido.
 - **Sistema:** o destino de uma colonização ou de uma viagem de Stargrave posta de lado não aceita
