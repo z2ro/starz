@@ -16,6 +16,7 @@ import {
 } from './planetVisual';
 import type { PlanetVisualState } from './types';
 import { visualAssetRegistry } from '../visual/AssetRegistry';
+import { createVoxelBuilding } from '../universe/VoxelBuilding';
 
 const STAR_POSITION = new THREE.Vector3(3.55, 1.38, -2.65);
 
@@ -193,6 +194,7 @@ export class PlanetRenderer {
   private planetGroup?: THREE.Group;
   private cloudLayer?: THREE.Object3D;
   private stationOrbit?: THREE.Group;
+  private station?: ReturnType<typeof createVoxelBuilding>;
   private frame: number | undefined;
   private disposed = false;
   private visualRevision = 0;
@@ -243,6 +245,7 @@ export class PlanetRenderer {
     this.planetGroup = undefined;
     this.cloudLayer = undefined;
     this.stationOrbit = undefined;
+    this.station = undefined;
     this.starMaterial = undefined;
     const planetGroup = new THREE.Group();
     this.planetGroup = planetGroup;
@@ -264,7 +267,7 @@ export class PlanetRenderer {
     this.addStarVisual(star);
     this.addStarfield(input.seed);
     this.addOrbitLines(input.seed);
-    if (hasShipyard(input.capacities.shipyard_slots)) this.addShipyard(revision);
+    if (hasShipyard(input.capacities.shipyard_slots)) this.addShipyard();
     input.fleets.filter(fleet => fleetIsInSystem(fleet, input.systemX, input.systemY)).forEach((fleet, index) => this.addFleetMarker(index, revision, fleet.hullId));
   }
 
@@ -282,6 +285,7 @@ export class PlanetRenderer {
     this.planetGroup = undefined;
     this.cloudLayer = undefined;
     this.stationOrbit = undefined;
+    this.station = undefined;
   }
 
   private animate = (): void => {
@@ -291,6 +295,7 @@ export class PlanetRenderer {
       if (this.planetGroup) this.planetGroup.rotation.y += 0.00034;
       if (this.cloudLayer) this.cloudLayer.rotation.y += 0.00062;
       if (this.stationOrbit) this.stationOrbit.rotation.y += 0.0009;
+      this.station?.animate(performance.now() / 1000);
     }
     if (this.starMaterial) this.starMaterial.uniforms.time.value += 0.002;
     this.controls.update();
@@ -409,52 +414,19 @@ export class PlanetRenderer {
     planetGroup.add(new THREE.Points(geometry, cityLightMaterial(starDirection)));
   }
 
-  private addShipyard(revision: number): void {
+  private addShipyard(): void {
     this.stationOrbit = new THREE.Group();
     this.stationOrbit.rotation.z = -0.28;
-    this.stationOrbit.position.set(0, 0.1, 0.58);
-    const station = new THREE.Group();
-    station.position.set(1.24, 0.22, 0.34);
-    station.name = 'procedural-fallback';
-    station.scale.setScalar(1.74);
-    const metal = new THREE.MeshStandardMaterial({ color: '#7f99a7', metalness: 0.68, roughness: 0.38 });
-    const darkMetal = new THREE.MeshStandardMaterial({ color: '#243b4a', metalness: 0.62, roughness: 0.46 });
-    const glow = new THREE.MeshBasicMaterial({ color: '#71c2d0' });
-    station.add(new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.026, 8, 32), metal));
-    station.add(new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.014, 6, 24), darkMetal));
-    const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.52, 8), darkMetal);
-    spine.rotation.z = Math.PI / 2;
-    station.add(spine);
-    station.add(new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.026, 0.1), metal));
-    [-0.3, 0.3].forEach(x => {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.2, 0.07), darkMetal);
-      arm.position.x = x;
-      station.add(arm);
-    });
-    [-0.36, 0.36].forEach(x => {
-      const dock = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.06, 0.16), metal);
-      dock.position.set(x, 0, 0.02);
-      station.add(dock);
-    });
-    [-0.12, 0.04, 0.2].forEach(x => {
-      const window = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), glow);
-      window.position.set(x, 0.03, 0.075);
-      station.add(window);
-    });
-    const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.24, 5), glow);
-    antenna.position.set(0.04, 0.16, 0);
-    station.add(antenna);
-    this.stationOrbit.add(station);
+    // The same voxel station as the colony scene, in front of the planet so that a narrow window shows it too.
+    this.station = createVoxelBuilding('orbital_shipyard', false)!;
+    const model = this.station.group;
+    model.scale.setScalar(0.11);
+    model.position.set(0.05, -0.2, 1.3);
+    // The star is behind the planet here: a short-range lamp keeps the colours of the station readable without lighting the surface.
+    const lamp = new THREE.PointLight('#d6eff5', 2.3, 0.7, 1);
+    lamp.position.copy(model.position).add(new THREE.Vector3(0.12, 0.3, 0.42));
+    this.stationOrbit.add(model, lamp);
     this.content.add(this.stationOrbit);
-    void visualAssetRegistry.loadClone('orbital_shipyard').then(asset => {
-      if (!asset || this.disposed || revision !== this.visualRevision || !this.stationOrbit) return;
-      asset.position.copy(station.position);
-      asset.rotation.copy(station.rotation);
-      asset.scale.multiply(station.scale);
-      this.stationOrbit.remove(station);
-      disposeObject(station);
-      this.stationOrbit.add(asset);
-    });
   }
 
   private addFleetMarker(index: number, revision: number, hullId?: string): void {
