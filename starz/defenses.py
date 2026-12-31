@@ -5,7 +5,7 @@ from uuid import uuid4, uuid5, NAMESPACE_URL
 from .data import DataValidationError
 from .effects import require_available
 from .progression import effect, level
-from . import pace
+from . import pace, wording
 
 
 def ensure_defenses(catalog, state):
@@ -59,7 +59,7 @@ def defense_quote(engine,id,count=1,repair=None):
             if level(s,ref)<needed:requirements.append(f'{c.get("technologies",ref).name}: nível {needed}')
     capacities=engine.capacities()
     industrial=capacities['industrial_capacity']*min(capacities['energy_coverage'],capacities['workforce_coverage'])
-    if industrial<item.industrial_requirement:requirements.append(f'Capacidade industrial efetiva: {industrial:g}/{item.industrial_requirement}.')
+    if industrial<item.industrial_requirement:requirements.append(f'Capacidade industrial efetiva: {wording.short_amount(industrial)}/{item.industrial_requirement}.')
     if capacities['construction_slots_available']<1:requirements.append('Todas as equipes de construção estão ocupadas.')
     if not repair and item.kind=='structure':
         pending=[(c.get('defenses',j['type']),j['count']) for j in s.defenses['queue'] if not j.get('repair')]

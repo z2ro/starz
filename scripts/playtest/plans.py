@@ -23,14 +23,15 @@ class Commander(Account):
         system = self.home.state['system']
         self.at = (system['x'], system['y'])
 
-    def docked(self, hull):
-        """Ships of a class ready at the home planet."""
+    def docked(self, hull, drive=None):
+        """Ships of a class, with this drive if one is given, ready at the home planet."""
         out = set()
         for fleet in self.home.state['fleets']:
             if fleet['status'] == 'TRANSIT' or fleet['id'] in self.colonists or (fleet['x'], fleet['y']) != self.at:
                 out.update(fleet['ship_ids'])
         out |= self.stranded
-        return [s for s in self.home.state['ships'] if s['hull_id'] == hull and s['ready_at'] <= self.home.now and s['id'] not in out]
+        return [s for s in self.home.state['ships'] if s['hull_id'] == hull and drive in (None, s['propulsion_id'])
+                and s['ready_at'] <= self.home.now and s['id'] not in out]
 
     def owned(self, hull):
         return sum(s['hull_id'] == hull for s in self.home.state['ships'])
@@ -370,7 +371,7 @@ class Fleets(Commander):
     def supply(self):
         """Freighters carry what the next installation of a colony costs."""
         for colony in self.colonies:
-            ships, cargo = self.docked('wayfarer_hull'), {}
+            ships, cargo = self.docked('wayfarer_hull', 'chemical_drive'), {}
             if not colony.requested or not ships:
                 continue
             each = self.hulls['wayfarer_hull']['cargo_capacity'] * (1 + self.effect('cargo'))
@@ -403,23 +404,27 @@ class Fleets(Commander):
                         self.observed.add((mission, player['id']))
                         self.mark({'RECON': 'Primeiro reconhecimento', 'ESPIONAGE': 'Primeira espionagem'}[mission])
                         ships = ships[1:]
-            if ships and ('ATTACK', player['id']) not in self.observed:
+            if ships and ('ATTACK', player['id']) not in self.observed and not player['protected_until']:
                 self.observed.add(('ATTACK', player['id']))
                 self.home.order('/api/universe/diplomacy', {'target': player['id'], 'intent': 'war'}, probe='guerra')
                 self.send('ATTACK', ships[:1], (home['x'], home['y']), probe='ataque de frota', target_planet_id=home['id'])
 
     def expedition(self):
-        """Up to three expeditions. What one brings is shown only while it returns, in the missions of the console."""
+        """Up to three expeditions, each with a Wayfarer: the hold of an Odyssey is too small for what it finds.
+        What one brings is shown only while it returns, in the missions of the console."""
         if not self.level('expedition_science') or len(self.expeditions) >= 3:
             return
         if self.owned('odyssey_hull') < 1:
             self.home.ship('odyssey_hull', 'nuclear_drive')
-        ships = self.docked('odyssey_hull')
+        # Ships of one fleet need the same drive, and the freighters of the colonies have the chemical one.
+        elif not any(s['hull_id'] == 'wayfarer_hull' and s['propulsion_id'] == 'nuclear_drive' for s in self.home.state['ships']):
+            self.home.ship('wayfarer_hull', 'nuclear_drive')
+        ships = [*self.docked('odyssey_hull')[:1], *self.docked('wayfarer_hull', 'nuclear_drive')[:1]]
         # The cargo is the same at any distance; from 30 systems away it is seen on the way back.
         if any(self.expeditions):
             return
         target = (self.at[0] + (30 if self.expeditions else 1), self.at[1])
-        fleet = self.send('EXPEDITION', ships[:1], target) if ships else None
+        fleet = self.send('EXPEDITION', ships, target) if len(ships) == 2 else None
         if fleet:
             self.mark('Primeira expedição')
             time.sleep(max(0, fleet['arrival_at'] - time.time()) + .1)

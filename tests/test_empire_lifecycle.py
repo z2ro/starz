@@ -67,6 +67,12 @@ class Universe(unittest.TestCase):
         self.store.tick()
         return [ship['id'] for ship in built]
 
+    @staticmethod
+    def protect(session, identity, at):
+        """Begins the protection again, which only the database can do: no rule does."""
+        empire = session.get(m.Empire, UUID(str(identity)))
+        empire.created_at, empire.protection_ended_at = utc(at), None
+
     def expire(self, empire, at):
         """The last access of this account was 365 days before ``at``."""
         with Session(self.db) as session, session.begin():
@@ -129,20 +135,50 @@ class Universe(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
 class Protection(Universe):
-    def test_nobody_declares_war_until_seven_real_days_passed(self):
+    def test_nobody_declares_war_one_second_before_the_end_of_the_protection(self):
         old = self.player('old')
         self.now[0] += 30 * DAY
-        new = self.player('new')
+        self.addCleanup(pace.configure, pace.SPEED)
+        for speed, seconds in ((1, 7 * DAY), (1500, 404)):  # 604,800 / 1500 = 403.2, rounded up.
+            with self.subTest(speed=speed):
+                pace.configure(speed)
+                new, start = self.player(f'new{speed}'), self.now[0]
+                self.now[0] = start + seconds - 1
+                with self.assertRaisesRegex(DataValidationError, f'new{speed} está sob proteção'):
+                    self.intent(old, new, 'war')
+                self.assertEqual((self.relation(old, new), self.protected_until(old, new)), ('neutral', start + seconds))
+                self.now[0] = start + seconds + 1
+                self.assertIsNone(self.protected_until(old, new))
+                self.intent(old, new, 'war')
+                self.assertEqual(self.relation(old, new), 'war')
+
+    def protected_until(self, actor, empire):
+        view = self.store.transaction(actor, self.store.overview)
+        return next(player['protected_until'] for player in view['players'] if player['id'] == str(empire))
+
+    def test_a_slower_universe_gives_the_protection_back_only_to_who_had_no_war(self):
+        a, b, c = (self.player(name) for name in 'abc')
         start = self.now[0]
         self.addCleanup(pace.configure, pace.SPEED)
-        pace.configure(600)
-        self.now[0] = start + 7 * DAY - 1
-        with self.assertRaisesRegex(DataValidationError, 'new está sob proteção'):
-            self.intent(old, new, 'war')
-        self.assertEqual(self.relation(old, new), 'neutral')
-        self.now[0] = start + 7 * DAY + 1
-        self.intent(old, new, 'war')
-        self.assertEqual(self.relation(old, new), 'war')
+        pace.configure(1500)
+        self.now[0] = start + 500
+        self.intent(a, b, 'war')
+        pace.configure(1)
+        # Both sides of the war stay without protection, also after a peace; c had no war and is protected again.
+        self.assertEqual([self.protected_until(a, empire) for empire in (a, b, c)], [None, None, start + 7 * DAY])
+        self.intent(a, b, 'neutral')
+        self.intent(b, a, 'accept')
+        self.intent(c, b, 'war')
+        self.assertEqual(self.protected_until(a, c), None)
+
+    def test_a_faster_universe_ends_the_protection_earlier(self):
+        a, b = self.player('a'), self.player('b')
+        self.now[0] += 500
+        self.assertIsNotNone(self.protected_until(a, b))
+        self.addCleanup(pace.configure, pace.SPEED)
+        pace.configure(1500)
+        self.assertIsNone(self.protected_until(a, b))
+        self.intent(a, b, 'war')
 
     def test_the_protection_is_over_at_seven_days(self):
         old = self.player('old')
@@ -212,9 +248,8 @@ class Protection(Universe):
         self.intent(old, new, 'war')
         fleet = self.send(old, 'ATTACK', planet, fighters)
         strike = self.missiles(old, planet)
-        # Only the database can make this state: the rule does not let the protection begin again.
         with Session(self.db) as session, session.begin():
-            session.get(m.Empire, new).created_at = utc(self.now[0])
+            self.protect(session, new, self.now[0])
         self.now[0] = max(fleet['arrival_at'], strike['arrival_at'])
         self.store.tick()
         for empire in (old, new):
@@ -1054,7 +1089,7 @@ class Stars(Universe):
         now[0] = self.order(a, 'attack', unit, planet)['arrival_at']
         store.tick()
         with Session(self.db) as session, session.begin():
-            session.get(m.Empire, b).created_at = utc(now[0])
+            self.protect(session, b, now[0])
         for action in ('attack', 'bombard'):
             with self.assertRaises(DataValidationError):
                 self.order(a, action, unit, planet)
@@ -1063,7 +1098,7 @@ class Stars(Universe):
         store.tick()
         # A core in the orbit of the attacker that the protected empire keeps.
         with Session(self.db) as session, session.begin():
-            session.get(m.Empire, b).created_at = utc(now[0])
+            self.protect(session, b, now[0])
             row, anchor = session.get(m.StellarUnit, UUID(unit)), session.get(m.Planet, UUID(self.home(a)))
             row.state, row.custodian_empire_id, row.planet_id, row.system_id = 'sealed_wreck', b, anchor.id, anchor.system_id
             row.payload = {**row.payload, 'hp': 0, 'defeated_at': now[0] - custody.STABILIZATION_SECONDS}
@@ -1074,7 +1109,7 @@ class Stars(Universe):
         conquest = self.act(store, a, unit, 'conquer')
         # The same check when the conquest is due.
         with Session(self.db) as session, session.begin():
-            session.get(m.Empire, b).created_at = utc(now[0])
+            self.protect(session, b, now[0])
         now[0] = conquest['complete_at']
         store.tick()
         self.assertEqual(self.unit(unit).custodian_empire_id, b)

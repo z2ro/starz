@@ -202,12 +202,16 @@ def strategic_impact(alive,power,target_type=None):
     return shield,damage,power
 
 
-def damage_installations(state,infrastructure):
+# Damage that takes one level of an installation down: a bombardment by a Stargrave, a strategic missile.
+BOMBARD_LEVEL_DAMAGE,MISSILE_LEVEL_DAMAGE=200,2000
+
+
+def damage_installations(state,infrastructure,level_damage):
     lost={}
     for key in sorted(state.districts):
         if key=='civil_district':continue
-        while infrastructure>=200 and state.districts[key]>0:
-            state.districts[key]-=1;infrastructure-=200;lost[key]=lost.get(key,0)+1
+        while infrastructure>=level_damage and state.districts[key]>0:
+            state.districts[key]-=1;infrastructure-=level_damage;lost[key]=lost.get(key,0)+1
     return lost
 
 
@@ -218,7 +222,7 @@ def strategic_damage(attacker,defender,power):
     shield,damage,infrastructure=strategic_impact([u for u in units if u['hp']>0],power)
     surviving={u['id']:u for u in units if u['hp']>0}
     s.defenses['units']=[{**u,'hp':surviving[u['id']]['hp'],'charge':max(0,surviving[u['id']].get('charge_initial',0)-surviving[u['id']].get('pool_initial',0)+surviving[u['id']].get('pool',0))} for u in s.defenses['units'] if u['id'] in surviving]
-    losses=damage_installations(s,infrastructure/(1+effect(defender.catalog,s,'armor')))
+    losses=damage_installations(s,infrastructure/(1+effect(defender.catalog,s,'armor')),BOMBARD_LEVEL_DAMAGE)
     return {'kind':'stellar_bombardment','planet_id':s.planet_id,'at':attacker.state.last_updated,
             'shield_absorbed':shield,'hull_damage':damage,'defenses_before':before,
             'defenses_after':deepcopy(s.defenses['units']),'infrastructure_losses':losses,
@@ -237,7 +241,7 @@ def resolve_missiles(attacker,defender,count,target_type=None):
         shield+=absorbed;damage+=dealt;infrastructure+=remainder/(1+effect(c,s,'armor'))
     surviving={u['id']:u for u in units if u['hp']>0}
     s.defenses['units']=[{**u,'hp':surviving[u['id']]['hp'],'charge':max(0,surviving[u['id']].get('charge_initial',0)-surviving[u['id']].get('pool_initial',0)+surviving[u['id']].get('pool',0))} for u in s.defenses['units'] if u['id'] in surviving]
-    lost_buildings=damage_installations(s,infrastructure)
+    lost_buildings=damage_installations(s,infrastructure,MISSILE_LEVEL_DAMAGE)
     return {'kind':'missile','planet_id':s.planet_id,'at':s.last_updated,'incoming':count,'intercepted':intercepted,'shield_absorbed':shield,'hull_damage':damage,'defenses_before':before,'defenses_after':deepcopy(s.defenses['units']),'infrastructure_losses':lost_buildings,'ammunition_before':ammo_before,'ammunition_consumed':{'interceptor_missile':intercepted},'technology':{'attacker':technology_snapshot(attacker,{'weapons'}),'defender':technology_snapshot(defender,{'armor','shields'})},'ammunition_after':deepcopy(ammo),'outcome':'resolved','loot':{}}
 
 

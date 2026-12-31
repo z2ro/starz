@@ -116,7 +116,7 @@
     capital: 1.3
 - id: missile_interceptor
   name: Sistema de interceptação de mísseis
-  description: Interceta até dois mísseis estratégicos por sistema e salva, consumindo
+  description: Interceta até seis mísseis estratégicos por sistema e salva, consumindo
     munição real. Não combate frotas.
   category: Defense
   kind: structure
@@ -135,7 +135,7 @@
   energy_consumption: 3
   workforce: 2
   ammunition: interceptor_missile
-  intercept_capacity: 2
+  intercept_capacity: 6
 - id: anti_ship_missile
   name: Míssil antinavio
   description: Munição consumível fabricada localmente.
@@ -171,9 +171,9 @@
   kind: ammunition
   duration: 700
   cost:
-    refined_alloy: 210
-    components: 70
-    volatiles: 175
+    refined_alloy: 1050
+    components: 350
+    volatiles: 875
   requires:
   - military_tier_2
   - sensor_array
