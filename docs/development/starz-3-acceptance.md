@@ -8,9 +8,9 @@ Esta matriz relaciona os critérios aprovados [D07 T01–T16](../game-design/com
 
 | PASS | PARTIAL | BLOCKED | WAIVED | Total |
 |---|---|---|---|---|
-| 79 | 0 | 0 | 3 (T31, T33, T59) | 82 |
+| 78 | 1 (T16) | 0 | 3 (T31, T33, T59) | 82 |
 
-Os 34 cenários que passaram de PARTIAL a PASS nesta data têm evidência dos aliases AG, AS, AB, SB e SG, executada em 31/12/2026 com PostgreSQL 17. T33 e T59 foram dispensados por decisão de 31/12/2026. As demais linhas conservam a evidência de novembro.
+Os 33 cenários que passaram de PARTIAL a PASS nesta data têm evidência dos aliases AG, AS, AB, SB e SG, executada em 31/12/2026 com PostgreSQL 17. T33 e T59 foram dispensados por decisão de 31/12/2026. T16 espera uma decisão sobre o campo `interference`. As demais linhas conservam a evidência anterior.
 
 ## Significado dos estados e limites
 
@@ -82,7 +82,7 @@ As referências abaixo usam `alias.method` e apontam para a classe exata de unit
 
 | ID | Status | Evidência executável | Limite restante / escopo exato |
 |---|---|---|---|
-| T01 | PASS | AG.test_T01_an_attack_without_the_new_fields_is_a_conventional_battle_and_comes_back | A ordem sem `combat`, `chain_id`, `interdiction_applied` e `departure_planet` dá em PG a mesma batalha, perdas e retorno que a ordem completa. Defensor sem plataforma de interdição. |
+| T01 | PASS | AG.test_T01_an_attack_without_the_new_fields_is_a_conventional_battle_and_comes_back; AG.test_T01_an_attack_without_the_new_fields_is_interdicted_once_and_only_on_arrival | A ordem sem `combat`, `chain_id`, `interdiction_applied` e `departure_planet` dá em PG a mesma batalha, perdas e retorno que a ordem completa. Com uma plataforma em interdição, as duas atrasam uma vez na chegada e não atrasam na volta; uma plataforma ligada depois da batalha não muda nada. Leitura de 31/12/2026: a interdição vale também para a ordem sem os campos novos; "indevida" é a que age duas vezes, na volta ou depois da chegada resolvida. |
 | T02 | PASS | CO.test_T02_dispatch_validates_freezes_and_duplicate_cannot_spend | Payload de doutrina e perfil congelado, propriedade e recusa de despacho ou pagamento duplicado verificados em PG. |
 | T03 | PASS | C3.test_b11_ew_source_lost_next_salvo_and_no_secret_telemetry | A perda do emissor passa a valer no snapshot da salva seguinte. |
 | T04 | PASS | C3.test_b11_b12_pure_ew_presence_redundancy_and_resistance; CI.test_transit_remote_or_multiple_emitters_do_not_invent_protection | Múltiplos emissores reais não acumulam interferência indefinidamente. |
@@ -97,7 +97,7 @@ As referências abaixo usam `alias.method` e apontam para a classe exata de unit
 | T13 | PASS | SO.test_conventional_fleet_can_defeat_real_commissioned_unit_without_containment; CP.test_paid_construction_real_move_conventional_defeat_claim_and_relic | Construção paga real e derrota por 48 Leviathans convencionais, sem substituir a Stargrave por um hull convencional ampliado. |
 | T14 | PASS | SG.test_sealed_units_never_regenerate_or_move_and_view_keeps_defeat_time; CP.test_paid_construction_real_move_conventional_defeat_claim_and_relic | Destroço seguro, identidade estelar preservada, energia militar zerada e movimento bloqueado. |
 | T15 | PASS | AS.test_T15_T18_T42_T44_B18_a_killed_server_ends_each_order_once | Servidor real morto com SIGKILL no meio do tick e mais três vidas: cada ordem resolvida uma vez. |
-| T16 | PASS | AS.test_T16_neither_the_log_nor_an_answer_shows_the_technology_of_an_enemy | Log do servidor, com falha provocada no heartbeat, e respostas de `/api/state`, `/api/universe` e `/api/universe/stellar`. Não inclui o texto desenhado no navegador. |
+| T16 | PARTIAL | AS.test_T16_neither_the_log_nor_an_answer_shows_the_technology_of_an_enemy; [battle_secrecy.test.tsx](../../tests/battle_secrecy.test.tsx) | Depois de uma espionagem e de uma batalha com guerra eletrônica, nenhum nível do inimigo aparece no log do servidor, com falha provocada no heartbeat, nas respostas dos GET de `/api/` a cada lado, na prévia de missão do atacante, nem nos relatórios desenhados em jsdom. `/api/state`, `/api/universe` e `/api/universe/stellar` são recusadas para o planeta inimigo. Leitura de 31/12/2026: o relatório pode dizer que a guerra eletrônica degradou a doutrina, porque a nave que interfere está na batalha e é vista; não mostra nível de tecnologia do inimigo nem fonte fora da batalha. **Falta decidir:** uma observação de qualidade 0, com as naves desconhecidas, traz `interference: true` em `/api/universe` e assim revela uma fonte não observada; a tela não desenha esse campo. |
 
 ## T17–T32 — núcleo seguro e destinos
 
@@ -110,7 +110,7 @@ As referências abaixo usam `alias.method` e apontam para a classe exata de unit
 | T21 | PASS | CR.test_loss_of_military_presence_does_not_leave_pending_claim | A perda de presença militar local encerra a tentativa sem transferir custódia; verificação em CPU. |
 | T22 | PASS | AG.test_T22_T45_two_destinations_at_the_same_instant_move_one_core | Reconstrução e repatriação ao mesmo tempo, em duas conexões: uma operação, módulos e combustível de uma só. |
 | T23 | PASS | CR.test_rebuild_consumes_five_local_paid_modules_preserving_original_history_and_identity; CP.test_real_colony_transport_then_rebuild_uses_same_core_and_immutable_factory_origin | A conclusão reprocessada consome cinco módulos físicos de reposição uma única vez, preservando o histórico do projeto original. |
-| T24 | PASS | AG.test_T24_T25_T41_T46_T60_a_journey_that_fails_twice_and_then_gives_the_star_back | Jornada em PG: conexão morta no COMMIT da coleta, frota retida sem combustível, retorno e segunda viagem concluída. |
+| T24 | PASS | AG.test_T24_T25_T41_T46_T60_a_journey_that_fails_twice_and_then_gives_the_star_back | Jornada em PG: conexão morta no COMMIT da coleta, frota retida com a reserva de combustível zerada no banco, retorno e segunda viagem concluída. |
 | T25 | PASS | AG.test_T24_T25_T41_T46_T60_a_journey_that_fails_twice_and_then_gives_the_star_back | Mesma fonte, sistema, IDs e dados de planetas antes e depois; estoques do núcleo sem alteração. |
 | T26 | PASS | AG.test_T26_T42_T54_an_old_offer_a_lost_answer_and_a_relic | As nove ações de custódia e três da Stargrave recusadas para o dono e para um inimigo, sem mudança em tabela alguma; energia zero e estrela ausente após 30 dias. |
 | T27 | PASS | CR.test_cancel_rebuild_releases_unconsumed_modules_without_refund; TR.test_recall_after_pickup_backtracks_then_tows_same_core_home_without_refund | Sem reembolso da fabricação; o rebocador consumido permanece consumido; o núcleo embarcado retorna fisicamente. Verificações CPU não substituem durabilidade após queda. |
@@ -124,7 +124,7 @@ As referências abaixo usam `alias.method` e apontam para a classe exata de unit
 
 | ID | Status | Evidência executável | Limite restante / escopo exato |
 |---|---|---|---|
-| T33 | WAIVED | CP.test_same_actor_concurrent_claims_and_destinations_have_one_effect | **Dispensado em 31/12/2026.** Só o dono do planeta em cuja órbita o núcleo está pode reivindicá-lo, por isso dois impérios nunca têm direito igual à mesma estrela. T20 cobre os dois pedidos simultâneos. |
+| T33 | WAIVED | CP.test_same_actor_concurrent_claims_and_destinations_have_one_effect | **Dispensado em 31/12/2026.** Só o dono do planeta em cuja órbita o núcleo está pode reivindicá-lo, por isso dois impérios nunca podem reivindicar o mesmo núcleo ao mesmo tempo. T20 cobre os dois pedidos simultâneos. |
 | T34 | PASS | CR.test_due_real_hostile_fleet_or_stellar_arrival_contests_for_both_uuid_orders; CR.test_real_battle_before_or_after_claim_due_never_awards_custody_ahead_of_hostilities | As correções mais recentes em CPU cobrem ambas as ordens de UUID e funções reais de combate. CP.test_same_tick_real_hostile_attack_cannot_lose_contestation_to_claim_uuid passou no complemento PG, com ambas as ordens de UUID e sem adjudicação antes das hostilidades. |
 | T35 | PASS | CR.test_claim_is_timed_replayed_once_and_conflicting_key_is_rejected; CP.test_actual_tick_claim_cession_private_views_and_cancel_replay | O mesmo pedido recebe resposta estável, sem segunda operação ou custo. |
 | T36 | PASS | CR.test_claim_is_timed_replayed_once_and_conflicting_key_is_rejected; CR.test_ledger_provenance_is_once_and_rejects_conflicting_reuse | Reutilização conflitante recusada sem aplicar outro efeito. |
@@ -133,8 +133,8 @@ As referências abaixo usam `alias.method` e apontam para a classe exata de unit
 | T39 | PASS | CR.test_t39_third_empire_cannot_accept_cancel_or_claim_another_offer; CP.test_t39_postgres_third_party_cannot_change_custody | PostgreSQL isolado: terceiro não aceita, cancela, reivindica nem oferece usando IDs válidos; sessões independentes confirmam núcleo, operações, ledger e estoques inalterados, e o destinatário legítimo aceita posteriormente. Teste CPU também cobre conquista e reutilização de chave. |
 | T40 | PASS | CP.test_same_actor_concurrent_claims_and_destinations_have_one_effect | Um único destino ativo e um conjunto de efeitos na corrida PG real entre reconstrução e relíquia. |
 | T41 | PASS | AG.test_T24_T25_T41_T46_T60_a_journey_that_fails_twice_and_then_gives_the_star_back | Rebocador e combustível consumidos não voltam nem são cobrados de novo. A reconstrução consome os cinco módulos de uma vez, sem consumo parcial. |
-| T42 | PASS | AG.test_T26_T42_T54_an_old_offer_a_lost_answer_and_a_relic; AS.test_T15_T18_T42_T44_B18_a_killed_server_ends_each_order_once | Resposta perdida depois do COMMIT, no pedido e no tick, e servidor morto antes de responder: a mesma chave encontra uma operação e um pagamento. |
-| T43 | PASS | AG.test_T43_no_stellar_row_points_into_another_universe | As 18 FKs compostas com `universe_id` das seis tabelas estelares recusam em PG uma linha de outro universo. |
+| T42 | PASS | AG.test_T26_T42_T54_an_old_offer_a_lost_answer_and_a_relic; AS.test_T15_T18_T42_T44_B18_a_killed_server_ends_each_order_once | Resposta perdida depois do COMMIT, no pedido e no tick, e servidor morto depois do COMMIT, com a conexão do cliente já fechada: a mesma chave encontra uma operação e um pagamento. |
+| T43 | PASS | AG.test_T43_the_composite_keys_refuse_a_row_of_another_universe | As 18 FKs compostas com `universe_id` das seis tabelas estelares recusam em PG uma linha de outro universo. |
 | T44 | PASS | AS.test_T15_T18_T42_T44_B18_a_killed_server_ends_each_order_once | Quatro processos do servidor seguidos, todos mortos com SIGKILL, com um destroço selado: a linha do núcleo não muda. |
 | T45 | PASS | AG.test_T22_T45_two_destinations_at_the_same_instant_move_one_core | Repatriação e retirada ao mesmo tempo, em duas conexões: uma frota parte. |
 | T46 | PASS | AG.test_T24_T25_T41_T46_T60_a_journey_that_fails_twice_and_then_gives_the_star_back | A galáxia gerada depois da reinstalação mostra a estrela presente, com o mesmo ID e uma só fonte. Ela continua `reserved`: o sistema não aceita colônia nem nova captura. |
@@ -182,9 +182,9 @@ Um PASS nesta tabela aceita apenas a invariante técnica identificada. **Nenhuma
 | B12 | PASS | CI.test_B12_new_observation_degraded_only_with_local_living_odyssey; CI.test_transit_remote_or_multiple_emitters_do_not_invent_protection | Apenas novas observações, relatório anterior inalterado e emissor local físico. |
 | B13 | PASS | AB.test_B13_the_anti_shield_profile_pays_only_against_planetary_shields | A mesma frota destrói mais valor com o perfil contra 40 escudos planetários e 20 canhões, e menos contra 40 canhões ou contra uma frota igual. |
 | B14 | PASS | CO.test_T07_T08_T09_interdiction_once_then_peace_and_return; CO.test_interdiction_disable_does_not_refund_committed_delay_and_reports_private | Comportamento real de sucessora, paz, resolução offline, desativação e retorno; atrasos experimentais não representam balanceamento final. |
-| B15 | PASS | SB.test_44_dominion_without_countermeasures_leave_a_sealed_wreck_and_30_are_lost; [balance.md](../game-design/balance.md), seção 4.9 | 44 Dominion sem contramedidas derrotam a Stargrave; 30 são perdidas. Custos na seção citada. |
-| B16 | PASS | SB.test_a_prepared_mixed_fleet_of_ten_dominion_ends_it_in_six_battles; SG.test_destroyed_module_disables_next_salvo_and_weapon_energy_once | Com contenção, uma frota mista com dez Dominion termina em seis batalhas; o módulo destruído perde a função na salva seguinte. |
-| B17 | PASS | AB.test_B17_no_escort_takes_a_shot_for_a_stargrave | Com ou sem mira, nenhum tiro na Stargrave é desviado para escoltas, que cobrem cascos comuns na mesma batalha. |
+| B15 | PASS | SB.test_44_dominion_without_countermeasures_leave_a_sealed_wreck_and_30_are_lost; [balance.md](../game-design/balance.md), seção 4.9 | 44 Dominion sem contramedidas derrotam a Stargrave; 35 são perdidas. Custos na seção citada. |
+| B16 | PASS | SB.test_a_prepared_mixed_fleet_of_22_dominion_ends_it_in_four_battles_and_ten_are_lost; SG.test_destroyed_module_disables_next_salvo_and_weapon_energy_once | Com contenção, uma frota mista no valor de 22 Dominion termina em quatro batalhas; o módulo destruído perde a função na salva seguinte. |
+| B17 | PASS | AB.test_B17_no_escort_takes_a_shot_for_a_stargrave | Com mira, os tiros vão à Stargrave e nenhum é desviado. Sem mira, nenhum tiro vai a ela, e as mesmas escoltas cobrem cascos comuns. |
 | B18 | PASS | AS.test_T15_T18_T42_T44_B18_a_killed_server_ends_each_order_once; AG.test_T22_T45_two_destinations_at_the_same_instant_move_one_core | Servidor morto e reiniciado: carga, recuperação e relatório uma vez. Pedidos simultâneos pagam uma vez. |
 
 ## Limites do fechamento e exclusões deliberadas
