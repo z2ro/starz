@@ -127,7 +127,7 @@ it('exposes provenance and missing contracts, and disposes failed renderer start
   mount(); expect(await screen.findByRole('alert')).toHaveTextContent('GPU startup failed');
   expect(gpu.dispose).toHaveBeenCalledTimes(1);
   await screen.findByText('Snapshot sincronizado');
-  expect(screen.getByText(/Estação: UNKNOWN/)).toBeInTheDocument(); expect(screen.getByText(/Lua: UNKNOWN/)).toBeInTheDocument();
+  expect(screen.getByText(/Estação: estaleiro orbital construído/)).toBeInTheDocument(); expect(screen.getByText(/Lua: UNKNOWN/)).toBeInTheDocument();
   fireEvent.click(screen.getByText(/Decisões do adapter/));
   expect(screen.getByText('runtime.shipPlacement')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Comparar Lab 02' })).toHaveAttribute('href', '/space-scene-lab');

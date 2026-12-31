@@ -4,7 +4,7 @@ import { disposeLabObject } from '../planetlab/PlanetModel';
 import { ShipPixelPipeline } from '../shipgeometrylab/ShipPixelPipeline';
 import { DEFAULT_SHIP_SETTINGS } from '../shipgeometrylab/shipLabTypes';
 import type { SpaceSceneDescriptor } from '../visual-state/types';
-import { createLiveSceneModel } from './LiveSceneModel';
+import { createLiveSceneModel, VIEW_DIRECTION } from './LiveSceneModel';
 import { representativeShip } from './livePresentation';
 import { PLANET_OUTER_RADIUS } from '../planetlab/PlanetModel';
 import { heroFrustum, planetGuideFrame, type HeroInsets } from './heroFraming';
@@ -73,7 +73,7 @@ export class LiveSceneRenderer {
     this.options = options; this.renderSettings.raw = options.raw;
     if (resize) this.resize();
   }
-  resetCamera() { this.camera.up.set(0, 1, 0); this.camera.position.set(3.4, 3.5, 4.6).normalize().multiplyScalar(8); this.camera.zoom = 1; this.controls.target.set(0, 0, 0); this.camera.lookAt(0, 0, 0); this.controls.update(); }
+  resetCamera() { this.camera.up.set(0, 1, 0); this.camera.position.copy(VIEW_DIRECTION).normalize().multiplyScalar(8); this.camera.zoom = 1; this.controls.target.set(0, 0, 0); this.camera.lookAt(0, 0, 0); this.controls.update(); }
   private resize() {
     if (this.disposed) return;
     const rect = this.host.getBoundingClientRect(), width = Math.max(1, rect.width), height = Math.max(1, rect.height);
