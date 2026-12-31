@@ -1,4 +1,5 @@
 """Recruitment and travel in the pace of the persistent universe: a new account meets no wall and a fleet that left home can return."""
+import os
 import sys
 import unittest
 from types import SimpleNamespace
@@ -107,6 +108,7 @@ class WayHome(unittest.TestCase):
                 self.assertGreaterEqual(e.state.fleets[0]['fuel_reserve'], 0)
 
 
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated persistent DB required')
 class OrdersFromBefore(unittest.TestCase):
     def setUp(self):
         sql_fixtures.SharedUniverse.setUpClass.__func__(type(self))
