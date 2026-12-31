@@ -12,15 +12,18 @@ vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({})}));
 const CODE='ACDE-FGHJ-KMNP-QRTV-WXY3-4679-ACDF',SECRET='senha-muito-secreta',account={username:'zara',empire_id:'e1',extinction_notice_at:null,has_recovery_code:true};
 type Answer=[number,unknown];
 let answers:Record<string,()=>Answer|Promise<Answer>>,fetcher:ReturnType<typeof vi.fn>,client:QueryClient,said:unknown[][];
+// jsdom cannot reload a page, and says so on its own console.
+const page=(globalThis as unknown as {jsdom:{virtualConsole:{on:(event:string,listen:(error:Error)=>void)=>void;off:(event:string,listen:(error:Error)=>void)=>void}}}).jsdom.virtualConsole;
+let reloads=0;const reloaded=(error:Error)=>{if(error.message.includes('navigation'))reloads++;};
 const noSession=():Answer=>[401,{detail:'Entre na sua conta para acessar o império.'}];
 beforeEach(()=>{
  answers={'/api/auth/me':noSession};said=[];localStorage.clear();sessionStorage.clear();window.location.hash='';
  fetcher=vi.fn(async(path:string)=>{const [status,body]=await answers[path]();return {ok:status<400,status,json:async()=>body};});vi.stubGlobal('fetch',fetcher);
  for(const level of ['log','info','warn','debug'] as const)vi.spyOn(console,level).mockImplementation((...all)=>{said.push(all);});
- // jsdom cannot reload a page and says so here.
- vi.spyOn(console,'error').mockImplementation((...all)=>{if(!String(all[0]).includes('Not implemented: navigation'))said.push(all);});
+ vi.spyOn(console,'error').mockImplementation((...all)=>{said.push(all);});
+ reloads=0;page.on('jsdomError',reloaded);
 });
-afterEach(()=>{cleanup();client.clear();vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks();Reflect.deleteProperty(navigator,'clipboard');Reflect.deleteProperty(document,'execCommand');});
+afterEach(()=>{page.off('jsdomError',reloaded);cleanup();client.clear();vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks();Reflect.deleteProperty(navigator,'clipboard');Reflect.deleteProperty(document,'execCommand');});
 const open=(game=<p>PRIVATE EMPIRE</p>)=>{client=new QueryClient({defaultOptions:{queries:{retry:false}}});return render(<QueryClientProvider client={client}><SessionGate>{game}</SessionGate></QueryClientProvider>);};
 const shell=(path='/universe')=><MemoryRouter initialEntries={[path]}><PixelShell state={planetSnapshot()} catalog={rawCatalog}><p>PRIVATE EMPIRE</p></PixelShell></MemoryRouter>;
 const type=(label:string|RegExp,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
@@ -39,10 +42,10 @@ it('shows the code of a new account once and opens the game only after it is kep
  expect(screen.getByText(/peça ao administrador/)).toBeTruthy();expect(screen.getByText(/abra o jogo e faça outro/)).toBeTruthy();
  expect(screen.queryByText('PRIVATE EMPIRE')).toBeNull();expect(document.querySelector('input[type=password]')).toBeNull();
  const go=screen.getByRole('button',{name:'Entrar no jogo'});expect(go).toBeDisabled();fireEvent.submit(document.querySelector('form')!);expect(window.location.hash).toBe('');
- fireEvent.click(screen.getByLabelText('Guardei o código'));expect(go).toBeEnabled();fireEvent.click(go);expect(window.location.hash).toBe('#/universe');
+ fireEvent.click(screen.getByLabelText('Guardei o código'));expect(go).toBeEnabled();expect(reloads).toBe(0);fireEvent.click(go);expect(window.location.hash).toBe('#/universe');await vi.waitFor(()=>expect(reloads).toBe(1));
  expect(kept()).not.toContain(CODE);expect(kept()).not.toContain(SECRET);
 });
-it('keeps the code on the screen while the check of the session goes on',async()=>{
+it('keeps the code on the screen past the time of the next checks of the session',async()=>{
  vi.useFakeTimers({shouldAdvanceTime:true});
  answers['/api/auth/register']=()=>{answers['/api/auth/me']=()=>[200,account];return [200,{...account,recovery_code:CODE}];};
  open();await screen.findByRole('button',{name:'Entrar'});press('Criar uma conta independente');type('Comandante','zara');type(/^Senha/,SECRET);press('Criar conta e império');
@@ -92,10 +95,16 @@ it.each([[429,'Muitas tentativas; aguarde um minuto.'],[409,'O universo não tem
  type('Comandante','zara');type('Código de recuperação',CODE);type(/^Senha nova/,SECRET);press('Trocar a senha e entrar');
  expect(await screen.findByRole('alert')).toHaveTextContent(detail);expect(posts('/api/auth/recover')).toHaveLength(1);
 });
-it('does not repeat a recovery whose answer was lost, and says that it may have worked',async()=>{
- answers['/api/auth/recover']=()=>{throw new TypeError('Failed to fetch');};open();await screen.findByRole('button',{name:'Entrar'});press('Esqueci a senha');
- type('Comandante','zara');type('Código de recuperação',CODE);type(/^Senha nova/,SECRET);press('Trocar a senha e entrar');
- expect(await screen.findByRole('alert')).toHaveTextContent('O servidor não respondeu. A senha pode já ter mudado: tente entrar com a nova.');expect(posts('/api/auth/recover')).toHaveLength(1);
+const lost:[string,()=>Answer][]=[['no answer',()=>{throw new TypeError('Failed to fetch');}],['a failure of a proxy',()=>[502,{}]],['an answer cut short',()=>[200,{}]]];
+it.each(lost)('says what to do about the code when a registration, a recovery or a new code ends in %s, and does not repeat it',async(_,answer)=>{
+ answers['/api/auth/register']=answers['/api/auth/recover']=answers['/api/auth/recovery-code']=answer;open();await screen.findByRole('button',{name:'Entrar'});
+ press('Criar uma conta independente');type('Comandante','zara');type(/^Senha/,SECRET);press('Criar conta e império');
+ expect(await screen.findByRole('alert')).toHaveTextContent('O servidor não respondeu. A conta pode já existir: entre e faça outro código em “Código de recuperação”.');expect(posts('/api/auth/register')).toHaveLength(1);
+ press('Já tenho conta');press('Esqueci a senha');type('Código de recuperação',CODE);type(/^Senha nova/,SECRET);press('Trocar a senha e entrar');
+ expect(await screen.findByRole('alert')).toHaveTextContent('O servidor não respondeu. A senha pode já ter mudado: entre com a nova e faça outro código em “Código de recuperação”.');expect(posts('/api/auth/recover')).toHaveLength(1);
+ expect(window.location.hash).toBe('');cleanup();
+ await openForm();press('Gerar código novo');
+ expect(await screen.findByRole('alert')).toHaveTextContent('O servidor não respondeu. O código anterior pode já não valer: faça outro em “Código de recuperação”.');expect(posts('/api/auth/recovery-code')).toHaveLength(1);
 });
 it('makes a new code from the bar and from the menu of a phone, with the current password',async()=>{
  answers['/api/auth/me']=()=>[200,account];answers['/api/auth/recovery-code']=()=>[403,{detail:'Senha incorreta.'}];
@@ -122,4 +131,103 @@ it('reminds an account without a code on the first screen until it is closed, an
 });
 it('does not remind an account that has a code',async()=>{
  answers['/api/auth/me']=()=>[200,account];open(shell());await screen.findByText('PRIVATE EMPIRE');expect(screen.queryByText(/Conta sem código de recuperação/)).toBeNull();
+});
+
+// The session belongs to the browser: another tab changes the account under an open page.
+const other={...account,username:'yuri',empire_id:'e2'},is=(who:typeof account)=>():Answer=>[200,who];
+const silent:[string,()=>Answer][]=[['no network',()=>{throw new TypeError('Failed to fetch');}],['an error of the server',()=>[503,{detail:'temporariamente indisponível'}]]];
+const check=()=>act(async()=>{await vi.advanceTimersByTimeAsync(31000);});
+const later=()=>{let answer!:(answer:Answer)=>void;const promise=new Promise<Answer>(resolve=>{answer=resolve;});return {promise,answer:(a:Answer)=>act(async()=>{answer(a);await promise;})};};
+/** The form for a new code, opened by zara, with a password in it. */
+async function openForm(){answers['/api/auth/me']=is(account);open(shell());fireEvent.click(await screen.findByRole('button',{name:'Código de recuperação'}));type('Senha atual',SECRET);}
+async function openCode(entering:boolean){
+ if(entering){
+  answers['/api/auth/me']=noSession;answers['/api/auth/register']=()=>{answers['/api/auth/me']=is(account);return [200,{...account,recovery_code:CODE}];};open(shell());await screen.findByRole('button',{name:'Entrar'});
+  press('Criar uma conta independente');type('Comandante','zara');type(/^Senha/,SECRET);press('Criar conta e império');
+ }else{answers['/api/auth/recovery-code']=()=>[200,{recovery_code:CODE}];await openForm();press('Gerar código novo');}
+ await screen.findByRole('heading',{name:'Seu código de recuperação'});
+}
+const noForm=()=>{expect(screen.queryByLabelText('Senha atual')).toBeNull();expect(document.body.innerHTML).not.toContain(SECRET);};
+const noCode=()=>{expect(document.querySelector('code')).toBeNull();expect(document.body.textContent).not.toContain(CODE);expect(kept()).not.toContain(CODE);};
+
+it('closes the form of an account when another one is in, and does not open it again',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});await openForm();press('Mostrar senha');
+ answers['/api/auth/me']=is(other);await check();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();noForm();
+ answers['/api/auth/me']=is(account);await check();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();noForm();
+});
+it('closes the form when the session ends, and opens the game for the next account',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});await openForm();
+ answers['/api/auth/me']=noSession;await check();expect(screen.getByRole('button',{name:'Entrar'})).toBeTruthy();expect(screen.getByLabelText(/^Senha/)).toHaveValue('');noForm();
+ answers['/api/auth/me']=is(account);await check();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();noForm();
+});
+it.each(silent)('leaves the form and what was typed after %s',async(_,answer)=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});await openForm();answers['/api/auth/me']=answer;await check();expect(screen.getByLabelText('Senha atual')).toHaveValue(SECRET);
+ press('Gerar código novo');expect(await screen.findByRole('alert')).toHaveTextContent('O servidor não respondeu. Tente de novo.');expect(posts('/api/auth/recovery-code')).toHaveLength(0);
+});
+it('sends no password for another account that came in since the last check',async()=>{
+ await openForm();answers['/api/auth/me']=is(other);press('Gerar código novo');
+ await screen.findByText('PRIVATE EMPIRE');expect(posts('/api/auth/recovery-code')).toHaveLength(0);noForm();
+});
+it.each([['another account',is(other),'PRIVATE EMPIRE'],['no session',noSession,'Acessar seu império']])('shows no code when the answer meets %s',async(_,next,page)=>{
+ answers['/api/auth/recovery-code']=()=>{answers['/api/auth/me']=next;return [200,{recovery_code:CODE}];};
+ await openForm();press('Gerar código novo');await screen.findByText(page);noCode();noForm();
+});
+it('shows no code when nobody can say whose it is, and says what to do',async()=>{
+ answers['/api/auth/recovery-code']=()=>{answers['/api/auth/me']=silent[0][1];return [200,{recovery_code:CODE}];};
+ await openForm();press('Gerar código novo');expect(await screen.findByRole('alert')).toHaveTextContent(/faça outro em “Código de recuperação”/);noCode();
+});
+it('shows no code when another account was in while the request ran, even if the first one is back',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});const code=later();answers['/api/auth/recovery-code']=()=>code.promise;
+ await openForm();press('Gerar código novo');await vi.waitFor(()=>expect(posts('/api/auth/recovery-code')).toHaveLength(1));
+ answers['/api/auth/me']=is(other);await check();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();
+ answers['/api/auth/me']=is(account);await code.answer([200,{recovery_code:CODE}]);await check();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();noCode();
+});
+it.each([['a registration',true],['the game',false]])('takes the code of %s away when another account is in, and does not bring it back',async(_,entering)=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});await openCode(entering);
+ answers['/api/auth/me']=is(other);await check();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();noCode();
+ answers['/api/auth/me']=is(account);await check();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();noCode();
+});
+it.each([['a registration',true],['the game',false]])('takes the code of %s away when the session ends',async(_,entering)=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});await openCode(entering);
+ answers['/api/auth/me']=noSession;await check();expect(screen.getByRole('heading',{name:'Acessar seu império'})).toBeTruthy();noCode();
+});
+it.each(silent)('leaves the code after %s',async(_,answer)=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});await openCode(true);answers['/api/auth/me']=answer;await check();await check();expect(document.querySelector('code')).toHaveTextContent(CODE);
+ answers['/api/auth/me']=is(account);await check();expect(document.querySelector('code')).toHaveTextContent(CODE);
+});
+it('leaves the code when a check from before the registration answers late',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});answers['/api/auth/me']=noSession;open(shell());await screen.findByRole('button',{name:'Entrar'});
+ const old=later();answers['/api/auth/me']=()=>old.promise;await check();
+ answers['/api/auth/register']=()=>{answers['/api/auth/me']=is(account);return [200,{...account,recovery_code:CODE}];};
+ press('Criar uma conta independente');type('Comandante','zara');type(/^Senha/,SECRET);press('Criar conta e império');await screen.findByRole('heading',{name:'Seu código de recuperação'});
+ await old.answer(noSession());await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(document.querySelector('code')).toHaveTextContent(CODE);
+});
+it('checks at once when the player comes back to a page of one account',async()=>{
+ await openCode(false);answers['/api/auth/me']=is(other);act(()=>{document.dispatchEvent(new Event('visibilitychange',{bubbles:true}));});await screen.findByText('PRIVATE EMPIRE');noCode();
+});
+it('keeps the login form, what was typed and what it says through the checks, until an account is in',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});answers['/api/auth/register']=lost[0][1];open();await screen.findByRole('button',{name:'Entrar'});
+ press('Criar uma conta independente');type('Comandante','zara');type(/^Senha/,SECRET);press('Criar conta e império');await screen.findByRole('alert');
+ await check();answers['/api/auth/me']=silent[0][1];await check();expect(screen.getByRole('alert')).toHaveTextContent(/A conta pode já existir/);expect(screen.getByLabelText('Comandante')).toHaveValue('zara');expect(screen.getByLabelText(/^Senha/)).toHaveValue(SECRET);
+ answers['/api/auth/me']=is(other);await check();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();expect(document.querySelector('form')).toBeNull();
+});
+it('closes the notice of an extinct empire only for the account that read it',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});const extinct=(who:typeof account)=>({...who,extinction_notice_at:1800000000}) as unknown as typeof account;
+ answers['/api/auth/me']=is(extinct(account));answers['/api/auth/extinction-notice']=()=>[409,{detail:'Recusado.'}];
+ open();await screen.findByText('COMANDANTE zara');press('Assumir o novo império');await screen.findByText('Recusado.');expect(fetcher.mock.calls.filter(([url])=>url==='/api/auth/extinction-notice')).toHaveLength(1);
+ answers['/api/auth/me']=is(extinct(other));press('Assumir o novo império');await screen.findByText('COMANDANTE yuri');
+ expect(fetcher.mock.calls.filter(([url])=>url==='/api/auth/extinction-notice')).toHaveLength(1);expect(screen.queryByText('Recusado.')).toBeNull();expect(screen.getByRole('button',{name:'Assumir o novo império'})).toBeEnabled();
+});
+it('sends a registration once for a double click',async()=>{
+ const answer=later();answers['/api/auth/register']=()=>answer.promise;open();await screen.findByRole('button',{name:'Entrar'});press('Criar uma conta independente');type('Comandante','zara');type(/^Senha/,SECRET);
+ const button=screen.getByRole('button',{name:'Criar conta e império'});fireEvent.click(button);fireEvent.click(button);await vi.waitFor(()=>expect(posts('/api/auth/register').length).toBeGreaterThan(0));expect(button).toBeDisabled();expect(posts('/api/auth/register')).toHaveLength(1);
+});
+it('asks for a new code once for a double click, with the password hidden again',async()=>{
+ const answer=later();answers['/api/auth/recovery-code']=()=>answer.promise;await openForm();press('Mostrar senha');expect(screen.getByLabelText('Senha atual')).toHaveAttribute('type','text');
+ const button=screen.getByRole('button',{name:'Gerar código novo'});fireEvent.click(button);fireEvent.click(button);expect(screen.getByLabelText('Senha atual')).toHaveAttribute('type','password');
+ await vi.waitFor(()=>expect(posts('/api/auth/recovery-code').length).toBeGreaterThan(0));await act(async()=>{await new Promise(done=>setTimeout(done,50));});expect(posts('/api/auth/recovery-code')).toHaveLength(1);
+});
+it('sends no current password that is longer than the server takes',async()=>{
+ answers['/api/auth/recovery-code']=()=>[403,{detail:'Senha incorreta.'}];await openForm();type('Senha atual','x'.repeat(129));press('Gerar código novo');expect(screen.getByRole('alert')).toHaveTextContent(/no máximo 128/);expect(posts('/api/auth/recovery-code')).toHaveLength(0);
+ type('Senha atual','🚀'.repeat(128));press('Gerar código novo');await screen.findByText('Senha incorreta.');expect(posts('/api/auth/recovery-code')).toHaveLength(1);
 });
