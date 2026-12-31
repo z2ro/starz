@@ -2,7 +2,7 @@
 
 Três contas jogadas por um programa, só pela API pública, em 31/12/2026, no código de `717baef`. Nenhuma regra ou número mudou.
 
-> Depois desta partida, em 31/12/2026, seis regras mudaram: a proteção e a energia da Stargrave seguem `STARZ_SPEED`, a Wayfarer leva 6.300, a expedição rende 35 vezes mais, o Poço de voláteis não pede trabalhadores livres, e mísseis e Escudos têm outros números ([balance.md](balance.md) 4.4 e 4.7). O texto abaixo é o registro da partida e não foi refeito.
+> Depois desta partida, em 31/12/2026, seis regras mudaram: a proteção e a energia da Stargrave seguem `STARZ_SPEED`, a Wayfarer leva 6.300, a expedição rende 35 vezes mais, o Poço de voláteis não pede trabalhadores livres, e mísseis e Escudos têm outros números ([balance.md](balance.md) 4.4 e 4.7). O texto abaixo é o registro da partida e não foi refeito. A partida com as regras novas e com guerra está em [match-with-a-war.md](match-with-a-war.md).
 
 ```bash
 scripts/playtest/run.sh                  # a partida a 1500×, de um banco vazio até a Stargrave (58 min)
