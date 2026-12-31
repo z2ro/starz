@@ -8,16 +8,16 @@ Esta matriz relaciona os critérios aprovados [D07 T01–T16](../game-design/com
 
 | PASS | PARTIAL | BLOCKED | WAIVED | Total |
 |---|---|---|---|---|
-| 79 | 1 (T33) | 1 (T59) | 1 (T31) | 82 |
+| 79 | 0 | 0 | 3 (T31, T33, T59) | 82 |
 
-Os 34 cenários que passaram de PARTIAL a PASS nesta data têm evidência dos aliases AG, AS, AB, SB e SG, executada em 31/12/2026 com PostgreSQL 17. T33 e T59 estão à espera de decisão. As demais linhas conservam a evidência de novembro.
+Os 34 cenários que passaram de PARTIAL a PASS nesta data têm evidência dos aliases AG, AS, AB, SB e SG, executada em 31/12/2026 com PostgreSQL 17. T33 e T59 foram dispensados por decisão de 31/12/2026. As demais linhas conservam a evidência de novembro.
 
 ## Significado dos estados e limites
 
 - **PASS:** um teste identificado e executado comprova diretamente o comportamento delimitado, na revisão de código daquela execução. Não significa aprovação de todo o subsistema, de todos os modos de falha ou da versão final atual.
 - **PARTIAL:** existe cobertura executada relacionada, mas falta o cenário exato, a camada de integração ou a reexecução necessária. O nome de um teste, por si só, nunca comprova aceitação.
 - **BLOCKED:** o cenário completo depende de um contrato funcional deliberadamente não suportado. Um teste que comprova a recusa segura não torna a operação indisponível implementada.
-- **WAIVED:** a compatibilidade com saves obsoletos de desenvolvimento descartável foi expressamente dispensada. Persistência, identidade e reprocessamento correto durante a execução continuam obrigatórios.
+- **WAIVED:** o responsável dispensou expressamente o cenário; a linha dá o motivo. Em T31, a dispensa abrange a compatibilidade com saves obsoletos de desenvolvimento descartável. Persistência, identidade e reprocessamento correto durante a execução continuam obrigatórios.
 
 As fixtures de CPU exercitam funções reais das regras com fronteiras sintéticas de ORM e sessão. Não comprovam bloqueios do PostgreSQL nem durabilidade após queda do processo. As fixtures PG são isoladas e sintéticas. O teste de derrota real constrói, comissiona, movimenta e derrota uma Stargrave por ordens reais; os demais testes que posicionam um destroço sintético comprovam custódia ou transporte, não derrota em combate.
 
@@ -124,7 +124,7 @@ As referências abaixo usam `alias.method` e apontam para a classe exata de unit
 
 | ID | Status | Evidência executável | Limite restante / escopo exato |
 |---|---|---|---|
-| T33 | PARTIAL | CP.test_same_actor_concurrent_claims_and_destinations_have_one_effect | **À espera de decisão.** A custódia exige planeta próprio, por isso dois impérios nunca são elegíveis ao mesmo tempo. T20 cobre os dois pedidos simultâneos. |
+| T33 | WAIVED | CP.test_same_actor_concurrent_claims_and_destinations_have_one_effect | **Dispensado em 31/12/2026.** Só o dono do planeta em cuja órbita o núcleo está pode reivindicá-lo, por isso dois impérios nunca têm direito igual à mesma estrela. T20 cobre os dois pedidos simultâneos. |
 | T34 | PASS | CR.test_due_real_hostile_fleet_or_stellar_arrival_contests_for_both_uuid_orders; CR.test_real_battle_before_or_after_claim_due_never_awards_custody_ahead_of_hostilities | As correções mais recentes em CPU cobrem ambas as ordens de UUID e funções reais de combate. CP.test_same_tick_real_hostile_attack_cannot_lose_contestation_to_claim_uuid passou no complemento PG, com ambas as ordens de UUID e sem adjudicação antes das hostilidades. |
 | T35 | PASS | CR.test_claim_is_timed_replayed_once_and_conflicting_key_is_rejected; CP.test_actual_tick_claim_cession_private_views_and_cancel_replay | O mesmo pedido recebe resposta estável, sem segunda operação ou custo. |
 | T36 | PASS | CR.test_claim_is_timed_replayed_once_and_conflicting_key_is_rejected; CR.test_ledger_provenance_is_once_and_rejects_conflicting_reuse | Reutilização conflitante recusada sem aplicar outro efeito. |
@@ -155,7 +155,7 @@ As referências abaixo usam `alias.method` e apontam para a classe exata de unit
 | T56 | PASS | test_empire_lifecycle.Extinction.test_edge_of_365_days_and_everything_that_ends; SG.test_sealed_units_never_regenerate_or_move_and_view_keeps_defeat_time | Um segundo antes de 365 dias o império ainda existe. Critério alterado pela decisão de 30/12/2026. |
 | T57 | PASS | test_empire_lifecycle.Stars.test_a_sealed_core_stays_and_another_empire_claims_it; test_empire_lifecycle.Stars.test_an_operational_stargrave_becomes_a_wreck_that_another_empire_claims | O núcleo do império extinto fica sem custodiante e outro império o reivindica pelo fluxo existente. |
 | T58 | PASS | AG.test_T58_a_fleet_at_another_planet_of_the_same_system_claims_nothing | Frota em outro planeta do mesmo sistema: recusada. Depois de chegar à órbita, a reivindicação conclui. |
-| T59 | BLOCKED | CR.test_stabilization_presence_deep_space_and_existing_claims_are_enforced | **À espera de decisão.** Existe recusa por falta de âncora. Presença, combate e custódia em espaço profundo continuam não suportados; recuperação de transportador retido é um estado de segurança, não gameplay em espaço profundo. |
+| T59 | WAIVED | CR.test_stabilization_presence_deep_space_and_existing_claims_are_enforced | **Dispensado em 31/12/2026.** O jogo não tem presença, combate nem custódia em espaço profundo, entre os sistemas. Existe recusa por falta de âncora; recuperação de transportador retido é um estado de segurança, não gameplay em espaço profundo. |
 | T60 | PASS | AG.test_T24_T25_T41_T46_T60_a_journey_that_fails_twice_and_then_gives_the_star_back | Chegada repetida como ordem nova: recusada, sem mudança. O tick repete a recusa e não avança enquanto a ordem corrompida existir. |
 | T61 | PASS | CR.test_hostile_real_stellar_contest_terminates_without_transfer_and_allows_manual_retry | Reivindicação vencida e contestada torna-se terminal sem conceder custódia; nova tentativa manual recebe nova janela. |
 | T62 | PASS | CR.test_claim_is_timed_replayed_once_and_conflicting_key_is_rejected; CR.test_ledger_provenance_is_once_and_rejects_conflicting_reuse | Uma única custódia ou efeito sob reprocessamento; sem segunda titularidade ou recompensa. |
@@ -190,8 +190,8 @@ Um PASS nesta tabela aceita apenas a invariante técnica identificada. **Nenhuma
 ## Limites do fechamento e exclusões deliberadas
 
 1. Os complementos direcionados acima fecharam as falhas e casos interrompidos do lote abrangente. Não houve um segundo `full` com saída zero; esse resultado não deve ser inventado. Não reexecutar casos aprovados sem mudanças relevantes somente para obter uma apresentação uniforme.
-2. Presença militar e custódia em espaço profundo permanecem BLOCKED (T59), à espera de decisão. Um núcleo selado retido em um transportador real é um estado de segurança com nova tentativa explícita de retorno físico, não um quarto destino final ou uma mecânica de extinção.
-3. A exigência de planeta próprio limita a elegibilidade simultânea. Os testes comprovam exclusividade entre pedidos simultâneos, não adjudicação entre dois impérios elegíveis (T33).
+2. Presença militar, combate e custódia em espaço profundo não existem no jogo; T59 foi dispensado (WAIVED). Um núcleo selado retido em um transportador real é um estado de segurança com nova tentativa explícita de retorno físico, não um quarto destino final ou uma mecânica de extinção.
+3. A exigência de planeta próprio limita a elegibilidade simultânea. Os testes comprovam exclusividade entre pedidos simultâneos, não adjudicação entre dois impérios elegíveis; T33 foi dispensado (WAIVED).
 4. Queda do processo, perda da conexão no COMMIT, perda da resposta e downgrade com dados foram testados em 31/12/2026 em bancos sintéticos (T12, T15, T42, T48). Nenhuma reversão destrutiva ou reset de dados reais foi tentado.
 5. Custos, volume de módulos, HP, energia, prazos, recuperação de materiais e coeficientes de combate continuam experimentais. O artefato de amostras registra expressamente `balanced: false`; nenhuma meta de taxa de vitória em produção foi inferida.
 6. Capturas de tela, acessibilidade, revisão de código e fixtures de frontend são evidências separadas. Esta matriz técnica não declara privacidade no navegador ou aceitação visual para lançamento a partir dos testes de backend.
