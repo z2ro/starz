@@ -67,6 +67,12 @@ class Universe(unittest.TestCase):
         self.store.tick()
         return [ship['id'] for ship in built]
 
+    @staticmethod
+    def protect(session, identity, at):
+        """Begins the protection again, which only the database can do: no rule does."""
+        empire = session.get(m.Empire, UUID(str(identity)))
+        empire.created_at, empire.protection_ended_at = utc(at), None
+
     def expire(self, empire, at):
         """The last access of this account was 365 days before ``at``."""
         with Session(self.db) as session, session.begin():
@@ -242,10 +248,8 @@ class Protection(Universe):
         self.intent(old, new, 'war')
         fleet = self.send(old, 'ATTACK', planet, fighters)
         strike = self.missiles(old, planet)
-        # Only the database can make this state: the rule does not let the protection begin again.
         with Session(self.db) as session, session.begin():
-            empire = session.get(m.Empire, new)
-            empire.created_at, empire.protection_ended_at = utc(self.now[0]), None
+            self.protect(session, new, self.now[0])
         self.now[0] = max(fleet['arrival_at'], strike['arrival_at'])
         self.store.tick()
         for empire in (old, new):
@@ -1085,7 +1089,7 @@ class Stars(Universe):
         now[0] = self.order(a, 'attack', unit, planet)['arrival_at']
         store.tick()
         with Session(self.db) as session, session.begin():
-            session.get(m.Empire, b).created_at = utc(now[0])
+            self.protect(session, b, now[0])
         for action in ('attack', 'bombard'):
             with self.assertRaises(DataValidationError):
                 self.order(a, action, unit, planet)
@@ -1094,7 +1098,7 @@ class Stars(Universe):
         store.tick()
         # A core in the orbit of the attacker that the protected empire keeps.
         with Session(self.db) as session, session.begin():
-            session.get(m.Empire, b).created_at = utc(now[0])
+            self.protect(session, b, now[0])
             row, anchor = session.get(m.StellarUnit, UUID(unit)), session.get(m.Planet, UUID(self.home(a)))
             row.state, row.custodian_empire_id, row.planet_id, row.system_id = 'sealed_wreck', b, anchor.id, anchor.system_id
             row.payload = {**row.payload, 'hp': 0, 'defeated_at': now[0] - custody.STABILIZATION_SECONDS}
@@ -1105,7 +1109,7 @@ class Stars(Universe):
         conquest = self.act(store, a, unit, 'conquer')
         # The same check when the conquest is due.
         with Session(self.db) as session, session.begin():
-            session.get(m.Empire, b).created_at = utc(now[0])
+            self.protect(session, b, now[0])
         now[0] = conquest['complete_at']
         store.tick()
         self.assertEqual(self.unit(unit).custodian_empire_id, b)
