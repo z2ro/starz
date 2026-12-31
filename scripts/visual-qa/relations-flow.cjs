@@ -47,7 +47,7 @@ function inspectReach({whole=false,pans='',part}={}){
  return {problems:problems.concat(...over),small,shortened,controls,texts};
 }
 
-async function relationsFlow(page,{view,touch=false,onPage,settle}){
+async function relationsFlow(page,{view,filled=true,touch=false,onPage,settle}){
  const board=page.locator('.relations-board'),found=[],small=[],shortened=[],seen=new Set();let screens=0;
  // Two frames: ContentPages measures in the first one.
  const pause=settle??(()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))));
@@ -72,7 +72,7 @@ async function relationsFlow(page,{view,touch=false,onPage,settle}){
   for(let n=0;n<30&&await step(back);n++);
  };
  const cards=async(area,where)=>{
-  if(!await area.locator('.ship-strip').count()){await look(where);return;}
+  if(!await area.locator('.ship-strip .ship-card').count()){if(filled)found.push(`${where} · nothing to choose from`);await look(where);return;}
   for(let sheet=1,n=1;sheet<=30;sheet++){
    const here=area.locator('.fleet-list .ship-card');
    for(let i=0;i<await here.count();i++,n++){await press(here.nth(i));await pause();await pages(area,`${where} ${n}`);}

@@ -21,6 +21,8 @@ const phoneScreens=[
  {view:'diplomacy',route:'relations',need:[]},{view:'market',route:'relations?tab=market',need:[]},{view:'reports',route:'relations?tab=reports',need:[]},
  {view:'stellar',route:'stellar',fresh:['Reservar estrela'],need:[/^Revisar custódia/]},
 ];
+// The fields of step 2 of "Planejar missão" for each mission of the list, besides the four that every mission has.
+const missionFields={MOVE:[],REINFORCE:[],SURVEY:[],COLONIZE:['Índice'],TRANSPORT:['Recurso','Quantidade'],RECON:['Unidade estelar alvo'],ESPIONAGE:['Unidade estelar alvo','Inspecionar Inteligência →'],ATTACK:['Doutrina de ataque','Perfil de armamento','Unidade estelar alvo','Subsistema','Consultar relações e guerra →'],EXPEDITION:[],STELLAR_DELIVERY:['Recurso','Quantidade','Projeto de destino','Projeto, fabricação e manifesto →']};
 // Who plays: an empire with everything, one that is short of everything, and an account of the first minute without orders. The value is the shared data under it.
 const phoneStates={populated:'populated',poor:'populated',new:'empty'};
 /** States that the shared data has not: names of 24 letters that differ at the end, a proposal under protection, high costs, a battle, the news of a return. */
@@ -34,6 +36,13 @@ function phoneData(source,view,who='populated'){
  if(who==='poor'){for(const key of Object.keys(state.stocks))state.stocks[key]=40;Object.assign(state.capacities,{construction_slots_available:0,energy_generation:state.capacities.energy_consumption});state.population.available=0;}
  else for(const quote of u.buildings)if(quote.id==='manufacturing'||quote.id==='ore_extractor'&&view!=='shell')for(const key of Object.keys(quote.cost))quote.cost[key]=48217.4;
  if(view==='shell'&&who!=='poor'){state.construction=[];state.capacities.construction_slots_available=1;}
+ // A Stargrave of another empire over a known planet, and an answer to "Calcular missão" with all that it may bring.
+ if(view==='missions'){
+  const known=value=>({status:'CONFIRMED',value}),planet_id=a.planets[0].id,unit='84000000-0000-4000-8000-000000000009',report={...u.intelligence[0],id:'intel-stellar',planet_id,planet_name:a.name,quality:3};
+  f.stellar.contacts=[{id:unit,planet_id,system_id:'81000000-0000-4000-8000-000000000001',owner_id:a.id,state:'operational'}];
+  u.intelligence.unshift({...report,scope:'stellar',stellar_units:known({[unit]:{state:'operational',hp:90000,shield:40000,subsystems:{containment:1,shielding:1,control:1,propulsion:1,weapons:1}}})});
+  f.preview=mission=>({eta_seconds:1234.5,fuel_id:'ion_fuel',launch_fuel:82.4,cargo_capacity:1200,origin:[state.system.x,state.system.y],destination:[1,0],departure_at:now,arrival_at:now+1234,return_at:['MOVE','REINFORCE','COLONIZE'].includes(mission)?null:now+2468,threat:{status:'OUTDATED',message:'Observação histórica; reforços podem ter chegado desde a coleta.',at:now-60,expires_at:now-1,ships:known({scout_hull:12,vanguard_hull:4,dominion_hull:1}),defenses:known({point_defense:8,planetary_shield:1,orbital_platform:3})}});
+ }
  if(view==='first-mission'){state.ships=[];state.fleets=[];}
  state.notices=[...state.notices??[],'STAGED NOTICE: a produção de Combustível de fusão parou porque o armazém está cheio.'];
  return f;
@@ -44,7 +53,7 @@ function phoneVisit({universe,state}){
 }
 
 async function phoneFlow(page,{view,who='populated',onPage,refuse}){
- const screen=phoneScreens.find(s=>s.view===view),read=[],found=[],small=[],seen=new Set(),known=new Set();let screens=0;
+ const screen=phoneScreens.find(s=>s.view===view),read=[],found=[],small=[],walked=[],seen=new Set(),known=new Set();let screens=0,near=new Set();
  // The clock of the page stands still and moves by hand: the 3D scenes draw only the frames that a step needs.
  const pause=async(ms=40)=>{await page.clock.runFor(ms);await page.waitForTimeout(16);await page.clock.runFor(40);};
  const look=async (where,part)=>{
@@ -52,7 +61,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
   // The pages are measured again after a change; only what stays is a problem.
   for(let n=0;n<4&&[...r.problems,...r.small].some(p=>!known.has(p));n++){await page.waitForTimeout(n*80);await pause(200);r=await inspect();}
   for(const p of [...r.problems,...r.small])known.add(p);
-  found.push(...r.problems.map(p=>`${where} · ${p}`));small.push(...r.small.map(p=>`${where} · ${p}`));for(const c of r.controls)if(c.ok)seen.add(c.name);read.push(...r.texts);
+  found.push(...r.problems.map(p=>`${where} · ${p}`));small.push(...r.small.map(p=>`${where} · ${p}`));for(const c of r.controls)if(c.ok){seen.add(c.name);near.add(c.name);}read.push(...r.texts);
   if(onPage)await onPage(where);
  };
  const press=async(at,where)=>{
@@ -60,6 +69,8 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
   for(let n=0;n<2;n++)try{await at.first().tap({timeout:2500});await pause();return true;}catch{await pause(200);}
   {const name=await at.first().evaluate(el=>(el.getAttribute('aria-label')??el.textContent).trim().slice(0,60)).catch(()=>'gone');found.push(`${where} · cannot be tapped: ${name}`);return false;}
  };
+ // What the walk cannot do without: when it is missing, the rest of the walk would pass over it.
+ const must=async(at,where,name)=>{if(await at.count())return press(at,where);found.push(`${where} · not in reach: ${name}`);return false;};
  const scope=async()=>await page.locator('dialog[open]').count()?page.locator('dialog[open]').last():page.locator('#app');
  const button=(area,name)=>area.getByRole('button',{name,exact:typeof name==='string'}).filter({visible:true});
  const tab=name=>page.locator('.px-page').getByRole('tab',{name,exact:typeof name==='string'}).filter({visible:true});
@@ -90,7 +101,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
  };
  const show=async()=>{for(const name of screen.from??[])if(!await page.locator(screen.list).first().isVisible().catch(()=>false)||name===screen.from[0]){if(await tab(name).count())await press(tab(name),name);else await press(button(page.locator('.px-page'),name),name);}};
  const items=async()=>{
-  const groups=screen.groups?await page.locator(screen.groups).count():1;
+  const groups=screen.groups?await page.locator(screen.groups).count():1;if(!groups)found.push(`nothing to choose from in ${screen.groups}`);
   for(let g=0;g<groups;g++){
    await show();if(screen.groups)await press(page.locator(screen.groups).nth(g),'grupo');
    for(let sheet=1;sheet<=10;sheet++){
@@ -99,7 +110,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
     for(let i=0;i<count;i++){
      await show();const item=all.nth(i),name=(await item.innerText()).split('\n').filter(t=>t.trim().length>2)[0]??await item.getAttribute('aria-label')??i;
      if(!await press(item,'lista'))continue;
-     if(screen.detail&&await tab(screen.detail).count())await press(tab(screen.detail),name);
+     if(screen.detail)await must(tab(screen.detail),name,screen.detail);
      await pages(`${name}`);
     }
     await show();const next=page.locator('.ship-pagination button:visible').last();if(!await next.count()||await next.isDisabled()||!await press(next,'lista'))break;
@@ -110,7 +121,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
  const resized=async(where,{runs=10,start,field,type,sizes,button:name,acted})=>{
   const whole=page.viewportSize();if(who!=='populated'||whole.width!==390||whole.height!==844)return;
   for(let run=0;run<runs;run++){
-   await start();const at=field();if(!await press(at,where))return;
+   await start();const at=field();if(!await must(at,where,'the field in use'))return;
    for(const [width,height]of [...sizes,[390,844]]){
     // The clock runs while the size changes: the layouts on the way are measured too, as in a real browser.
     await page.clock.resume();await page.setViewportSize({width,height});await page.waitForTimeout(250);await page.clock.pauseAt(await page.evaluate(()=>Date.now())+1000);await pause();
@@ -153,42 +164,74 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
   },
   async missions(){
    const step=n=>page.getByRole('tab',{name:new RegExp(`^${n} ·`)});
-   await press(step(3),'3 sem naves');await pages('3 sem naves');await press(step(2),'2');await pages('2 sem naves');await press(step(1),'1');await tabs('1',['Etapas da missão']);
+   await must(step(3),'3 sem naves','3');await pages('3 sem naves');await must(step(2),'2','2');await pages('2 sem naves');await must(step(1),'1','1');await tabs('1',['Etapas da missão']);
    if(who==='new')return;
    await press(tab('Por classe'),'1');const amount=page.getByLabel('Quantidade Horizon'),more=page.locator('.px-mission-ships [data-qa-next]:visible');for(let n=0;n<20&&!await amount.isVisible()&&await more.count()&&await press(more,'1');n++);if(await amount.isVisible())await amount.fill('1');else found.push('1 · not in reach: Quantidade Horizon');
    const count=page.locator('.px-mission-ships input[type=number]:visible');await resized('1 em uso',{start:async()=>{await press(step(1),'1');await pause();},field:()=>count.first(),type:'1',sizes:[[844,390]],button:/^Escolher destino/,acted:async()=>await step(2).getAttribute('aria-selected')==='true'});await press(step(1),'1');
-   await press(button(page,/^Escolher destino/),'1');const mission=page.getByLabel('Missão',{exact:true});
-   for(const value of await mission.locator('option').evaluateAll(all=>all.map(o=>o.value))){if(!await mission.isVisible()){found.push('2 · not in reach: Missão');break;}await mission.selectOption(value);await pause();await pages(`2 ${value}`);}
-   await press(button(page,/^Revisar missão/),'2');await pages('3 com naves');
+   await must(button(page,/^Escolher destino/),'1','Escolher destino');
+   // The role takes the name of the field alone: the text of its label also holds the options.
+   const field=name=>page.locator('.px-mission-destination,dialog[open]').getByRole('combobox',{name,exact:true}),here=page.locator('.px-mission-destination');
+   const rewind=async where=>{for(let n=0;n<30&&await press(here.locator('[data-qa-previous]:visible'),where);n++);};
+   /** Turns the pages from the first one, and opens the parts in the full screen, until the field is in view. */
+   const reach=async(name,where)=>{
+    const at=field(name).filter({visible:true}),next=here.locator('[data-qa-next]:visible');await rewind(where);
+    for(let n=0;n<30;n++){
+     if(await at.count())return at;
+     for(const open of await button(here,/em tela cheia/).all())if(await press(open,where)){const more=page.locator('dialog[open] [data-qa-next]:visible');for(let m=0;m<30&&!await at.count()&&await press(more,where);m++);if(await at.count())return at;await close(where);}
+     if(!await press(next,where))break;
+    }
+    found.push(`${where} · not in reach: ${name}`);
+   };
+   const shut=async where=>{while(await page.locator('dialog[open]').count())await close(where);};
+   const choose=async(name,value,where)=>{const at=await reach(name,where);if(!at)return false;await at.selectOption(value);await pause();await shut(where);return true;};
+   /** The button of a step, on the page that shows it. */
+   const reachIn=async(area,name,where)=>{const at=button(page.locator(area),name),next=page.locator(`${area} [data-qa-next]:visible`);for(let n=0;n<30&&!await at.count()&&await press(next,where);n++);return must(at,where,name);};
+   // The first choice of the step stands on its page: a phone does not have to open it in the full screen.
+   const first=await reach('Missão','2');if(!first)return;if(await page.locator('dialog[open]').count())found.push('2 · only in the full screen: Missão');
+   const options=await first.locator('option').evaluateAll(all=>all.map(o=>o.value));await shut('2');
+   for(const value of Object.keys(missionFields))if(!options.includes(value))found.push(`2 · not in the list of missions: ${value}`);
+   for(const value of options){
+    const where=`2 ${value}`;if(!await choose('Missão',value,where))continue;
+    if(value==='ATTACK'){await choose('Unidade estelar alvo',{index:1},where);await choose('Subsistema',{index:1},where);}
+    if(value==='STELLAR_DELIVERY')await choose('Projeto de destino',{index:1},where);
+    await rewind(where);near=new Set();await pages(where);
+    const missing=['Missão','Planeta de destino','Coordenada X','Coordenada Y',...missionFields[value]??[]].filter(name=>!near.has(name));for(const name of missing)found.push(`${where} · not in reach: ${name}`);
+    await must(button(page,/^Revisar missão/),where,'Revisar missão');near=new Set();
+    if(!walked.length)await pages(`3 ${value}`);
+    if(await reachIn('.px-mission-confirm',/^Calcular missão/,`3 ${value}`)){await page.waitForTimeout(50);await pause(200);await pages(`3 ${value} calculada`);}
+    if(![...near].some(name=>/^Confirmar envio/.test(name)))found.push(`3 ${value} · not in reach: Confirmar envio`);
+    walked.push(value);await must(step(2),`3 ${value}`,'2');
+   }
+   if(!options.length)found.push('2 · nothing to choose from in Missão');
   },
   async galaxy(){
-   await tabs('');await press(tab('Mapa'),'mapa');const strange=page.locator('.spatial-system.unknown');if(await strange.count()){await strange.first().dispatchEvent('click');await pause();if(await tab('Sistema e missão').count())await press(tab('Sistema e missão'),'desconhecido');await pages('desconhecido');}
+   await tabs('');await press(tab('Mapa'),'mapa');const strange=page.locator('.spatial-system.unknown');if(await strange.count()){await strange.first().dispatchEvent('click');await pause();await must(tab('Sistema e missão'),'desconhecido','Sistema e missão');await pages('desconhecido');}else found.push('mapa · no unknown system');
    await press(tab('Mapa'),'mapa');await page.locator('.spatial-system.home').dispatchEvent('click');await pause();await press(tab('Mapa'),'mapa');
-   if(!await press(button(page,'Abrir sistema'),'mapa'))return;
+   if(!await must(button(page,'Abrir sistema'),'mapa','Abrir sistema'))return;
    for(let n=0;n<10&&!await page.locator('.orbital-labels button').count();n++){await page.waitForTimeout(50);await pause(200);}if(!await page.locator('.orbital-labels button').count())found.push('sistema · no planets');await look('sistema');
    // The names move with the scene; the list of planets stands still.
    for(let i=0;i<await page.locator('.orbital-labels button').count();i++){
     await press(tab('Mapa'),'sistema');const list=page.getByLabel('Selecionar planeta na órbita');if(!await list.isVisible()){found.push('sistema · not in reach: the list of planets');break;}
     await list.selectOption({index:i+1});await pause();
-    if(await tab('Sistema e missão').count())await press(tab('Sistema e missão'),'planeta');await pages(`planeta ${i+1}`);
+    await must(tab('Sistema e missão'),'planeta','Sistema e missão');await pages(`planeta ${i+1}`);
     const needs=button(page,/requisitos de colonização/);if(await needs.count()&&await press(needs,'planeta')){await pages('requisitos');await close('requisitos');}
    }
   },
  };
  await page.clock.pauseAt(await page.evaluate(()=>Date.now())+5000);await pause();
  if(special[view])await special[view]();
- else if(['diplomacy','market','reports'].includes(view)){await look('');const r=await relationsFlow(page,{view,touch:true,onPage:look,settle:pause});screens=r.screens;found.push(...r.problems);small.push(...r.small);
+ else if(['diplomacy','market','reports'].includes(view)){await look('');const r=await relationsFlow(page,{view,filled:who!=='new',touch:true,onPage:look,settle:pause});screens=r.screens;found.push(...r.problems);small.push(...r.small);
   if(view==='market')await resized('oferta em uso',{start:async()=>{await press(tab(/^Ofertas abertas/),'oferta');await press(tab('Publicar oferta'),'oferta');},field:()=>page.getByLabel('Quantidade oferecida',{exact:true}),type:'2',sizes:[[390,400]],button:'Publicar oferta',acted:async()=>await page.locator('.toast').count()>0});
   if(view==='diplomacy'&&who!=='new'){const names=new Set();const cards=page.locator('.px-diplomacy .ship-card'),[back,next]=['first','last'].map(end=>page.locator('.px-diplomacy .ship-pagination button')[end]());
    for(let n=0;n<10&&await press(back,'império');n++);
    for(let n=0;n<10;n++){for(const card of await cards.all()){const whole=await card.locator('strong').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1?el.textContent:'');if(whole)names.add(whole);}if(await next.isDisabled()||!await press(next,'império'))break;}
    for(const name of ['comandante_galactico_01','comandante_galactico_02'])if(!names.has(name))found.push(`império · the name cannot be read: ${name}`);}}
- else{if(view==='defense')await typedInReview();await tabs('');if(screen.list&&!(who==='new'&&view==='fleets'))await items();if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await press(button(page,/Mostrar seleção/),'seleção');await tabs('seleção');}}
+ else{if(view==='defense')await typedInReview();await tabs('');if(screen.list&&!(who==='new'&&view==='fleets'))await items();if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await must(button(page,/Mostrar seleção/),'seleção','Mostrar seleção');await tabs('seleção');}}
  const names=[...seen];
  for(const wanted of screen.read??[])if(!read.some(t=>wanted.test(t)))found.push(`cannot be read: ${wanted}`);
  for(const wanted of who==='new'&&screen.fresh||screen.need)if(!(wanted instanceof RegExp?names.some(n=>wanted.test(n)):wanted.split('|').some(w=>names.some(n=>n===w||n.startsWith(w+' ·')))))found.push(`not in reach: ${wanted}`);
  // The same finding on several pages counts once, with the first place that shows it.
  const once=all=>[...new Map(all.map(p=>[p.split(' · ').slice(1).join(' · ')||p,p]).reverse()).values()].reverse(),problems=once(found),tiny=once(small);
- return {kind:'phone-reach',view,who,screens,problems,small:tiny,passed:!problems.length&&!tiny.length};
+ return {kind:'phone-reach',view,who,screens,...(view==='missions'?{missions:walked}:{}),problems,small:tiny,passed:!problems.length&&!tiny.length};
 }
 module.exports={phoneFlow,phoneStates,phoneScreens,phoneSizes,phoneData,phoneVisit};

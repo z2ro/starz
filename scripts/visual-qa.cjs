@@ -86,6 +86,8 @@ async function main(){
     if(url.origin!==origin){security.push({code:'unexpected-network',origin:url.origin});await route.abort();await page.close();return;}
     if(!url.pathname.startsWith('/api/')){await route.continue();return;}
     if(request.method()!=='GET'&&live.refuse){await route.fulfill({status:409,json:{detail:'STAGED: ordem recusada no planeta, recursos locais insuficientes: ion_fuel (82)'}});return;}
+    // The answer to a question about a mission changes nothing.
+    if(f.preview&&url.pathname==='/api/universe/mission-preview'){await route.fulfill({json:f.preview(request.postDataJSON().mission)});return;}
     if(profile.view==='login'&&url.pathname==='/api/auth/me'){await route.fulfill({status:401,json:{detail:'STAGED: no session.'}});return;}
     if(request.method()!=='GET'){security.push({code:'blocked-api-mutation',path:url.pathname});await route.fulfill({status:403,json:{detail:'Visual QA forbids gameplay mutations.'}});return;}
     if(url.pathname==='/api/state'&&profile.id==='error'){await route.fulfill({status:503,json:{detail:'STAGED API FAILURE'}});return;}
@@ -105,6 +107,7 @@ async function main(){
    try{
     ({context,page,errors}=await open(one,true,live));
     reach=await phoneFlow(page,{view:profile.view,who:stateName,refuse:on=>{live.refuse=on;}});
+    if(reach.missions?.length)console.log(`${profile.id} ${stateName} ${width}x${height}: steps 2 and 3 for ${reach.missions.length} missions: ${reach.missions.join(', ')}`);
     if(!reach.passed)console.error(`${profile.id} ${stateName} ${width}x${height}: ${reach.problems.concat(reach.small).slice(0,6).join(' | ')}`);
     await page.screenshot({path:path.join(output,screenshot),timeout:20000});
    }catch(e){errors.push('Phone walk: '+e.message);}
