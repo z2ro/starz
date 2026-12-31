@@ -89,6 +89,8 @@ Assets usados pela interface ficam em `frontend/assets/buildings/concepts/`, imp
 | Complexo de Pesquisa Militar | `military_research_complex.webp` |
 | Processador de materiais | `materials_processor.webp` |
 
+`orbital_shipyard.webp` é um render próprio do modelo `orbital_shipyard` de [VoxelBuilding](../frontend/src/universe/VoxelBuilding.ts), sem material de terceiros: Three.js em Chromium, câmera ortográfica na direção (0,34; 0,5; 0,8), luz direcional `#ffe2a8` e hemisférica `#a9c0d4`/`#2a3340`, 896×896 com fundo transparente, reduzido para 224×224 e salvo com `cwebp -q 90`. O modelo ocupa 150 px de altura, como as artes vizinhas. O script do render não está no repositório.
+
 Não há registro de aprovação de uma normalização pixel-perfect de todo o catálogo. Não assumir que o tamanho 224×224 garante uma grade de pixels artisticamente consistente.
 
 ## 5. Instalações e superfície unificadas
@@ -305,14 +307,13 @@ A pasta `referencias/` está **não rastreada** e pertence ao responsável. Não
 
 1. Jogar com `STARZ_SPEED` alto e ajustar o ritmo pela experiência real.
 2. Decidir a força da Stargrave em batalha: custa cerca de 40 Dominion e causa menos dano por salva que dois (`STELLAR_RULES`).
-3. Mostrar a estação em Visão geral e no modo procedural de Planeta: as duas telas usam `space-scene-live/LiveSceneModel.ts`, que ainda não a desenha.
-4. Escalar recrutamento e combustível de viagem, que ficaram fora do passe de ritmo.
-5. Continuar a análise visual, uma tela por vez: Estaleiro, Frotas, Diplomacia, Colônias, Mercado.
-6. Pendências pequenas: painel de detalhe da Produção no visual antigo; arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
+3. Escalar recrutamento e combustível de viagem, que ficaram fora do passe de ritmo.
+4. Continuar a análise visual, uma tela por vez: Estaleiro, Frotas, Diplomacia, Colônias, Mercado.
+5. Pendências pequenas: painel de detalhe da Produção no visual antigo; arte de cartão para `solar_field`, `volatile_well` e `storage_depot`; sprites de pesquisa mais fracos (Economia de combustível, Extração estelar, Armamentos estelares, Computação).
 
 Decisões respondidas pelo responsável:
 
-- o estaleiro fica na órbita do planeta e se chama "Estaleiro orbital";
+- o estaleiro fica na órbita do planeta e se chama "Estaleiro orbital"; Visão geral e o modo procedural de Planeta mostram a estação quando ele está construído ([LiveSceneModel](../frontend/src/space-scene-live/LiveSceneModel.ts));
 - visual vulcânico: agora não;
 - as defesas ficam no mesmo terreno da colônia, em cena própria;
 - aparência por faixa de nível: agora não.
