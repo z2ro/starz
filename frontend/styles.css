@@ -34,9 +34,6 @@ small { display: block; color: var(--muted); font-size: 11px; }
 .metric-icon, .badge { display: grid; width: 24px; height: 24px; flex: 0 0 auto; place-items: center; border-radius: 6px; color: #9ccaff; background: rgba(62, 102, 144, .18); font-size: 9px; font-weight: 700; }.metric-icon.green{ color: #b8dfc8; background: rgba(69, 140, 98, .17); }
 .metric-label, .eyebrow { display: block; color: #70849b; font-size: 8px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
 .metric-value { color: #f1f7fd; font-size: 15px; font-weight: 600; line-height: 1.16; }.metric-detail { color: #51d692; font-size: 9px; }.status-dot{ display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #48db99; box-shadow: 0 0 8px rgba(72, 219, 153, .7); }
-
-.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; margin-bottom: 26px; }
-.page-header p { margin: 0; }
 .eyebrow { margin-bottom: 7px; color: var(--accent); font-size: 9px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
 .panel { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(145deg, rgba(16, 25, 38, .94), rgba(11, 18, 28, .94)); box-shadow: 0 18px 46px #0002; }
 .panel + .panel { margin-top: 16px; }
@@ -101,7 +98,6 @@ small { display: block; color: var(--muted); font-size: 11px; }
 select { width: 100%; min-height: 39px; margin-top: 6px; padding: 0 34px 0 11px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--text); background: #0d1621; }
 
 .fleet-list { grid-template-columns: repeat(2, minmax(330px, 1fr)); }
-
 .galaxy-layout { display: grid; grid-template-columns: minmax(420px, 1.25fr) minmax(320px, .75fr); min-height: 620px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: #080d15; }
 .system-node { position: relative; z-index: 2; align-self: center; justify-self: center; width: 76px; height: 64px; border: 0; color: var(--muted); background: transparent; cursor: pointer; }
 .system-node i { display: block; width: 9px; height: 9px; margin: 0 auto 8px; border-radius: 50%; background: #f2d8a9; box-shadow: 0 0 10px 3px #e2b76f55; transition: transform .16s, box-shadow .16s; }
@@ -127,7 +123,7 @@ select { width: 100%; min-height: 39px; margin-top: 6px; padding: 0 34px 0 11px;
 @keyframes loading { 0% { transform: translateX(-100%); } 100% { transform: translateX(390%); } }
 @media (max-width: 1000px) {
   body { min-width: 680px; }
-  .galaxy-layout{ grid-template-columns: 1fr; }.system-detail { border-top: 1px solid var(--line); border-left: 0; } .resource-cards { grid-template-columns: repeat(2, 1fr); }.fleet-list{ grid-template-columns: 1fr; }
+  .galaxy-layout{ grid-template-columns: 1fr; }.system-detail { border-top: 1px solid var(--line); border-left: 0; } .resource-cards { grid-template-columns: repeat(2, 1fr); }
 }
 .galaxy-planet { display:grid; gap:5px; width:100%; padding:11px; text-align:left; color:var(--text); background:var(--surface-2); border:1px solid var(--line); }
 .galaxy-planet:hover, .galaxy-planet.selected { border-color:var(--accent); }
@@ -162,7 +158,7 @@ select { width: 100%; min-height: 39px; margin-top: 6px; padding: 0 34px 0 11px;
 
 .notice { display: flex; gap: 9px; margin-bottom: 11px; color: var(--muted); font-size: 11px; }.notice i { width: 5px; height: 5px; flex: 0 0 auto; margin-top: 6px; border-radius: 50%; background: var(--warn); }
 @media (max-width: 1400px) {.inspector-section { padding-inline: 17px; }.hero-overlays { right: 14px; left: 14px; gap: 10px; } }
-@media (max-width: 1000px) { body { min-width: 680px; }.metric { min-width: 85px; padding-inline: 9px; }.metric-icon { display: none; } .galaxy-layout{ grid-template-columns: 1fr; } .resource-cards { grid-template-columns: repeat(2, 1fr); }.fleet-list{ grid-template-columns: 1fr; }.planet-hero { min-height: 850px; }.hero-overlays { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { body { min-width: 680px; }.metric { min-width: 85px; padding-inline: 9px; }.metric-icon { display: none; } .galaxy-layout{ grid-template-columns: 1fr; } .resource-cards { grid-template-columns: repeat(2, 1fr); }.planet-hero { min-height: 850px; }.hero-overlays { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {.planet-hero { min-height: 850px; }.hero-header { left: 20px; }.hero-overlays { left: 14px; right: 14px; } }
 
 /* Stellar Atlas icon system: monochrome SVGs stay tintable through currentColor. */

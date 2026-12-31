@@ -1,39 +1,75 @@
 import {WorkspaceHeader} from '../pixel-command/master/MasterUI';
 import {ContentPages} from '../pixel-command/ContentPages';
-import { Costs, CostBlock } from '../universe/ExperienceUI';
+import {WorkspaceDialog} from '../pixel-command/WorkspaceDialog';
+import { Costs } from '../universe/ExperienceUI';
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { Panel } from '../components/ui/Panel';
-import { duration, fmt, hullRole, label, meetsRequirements } from '../app/format';
+import { duration, fmt, hullRole, isUnlocked, label, meetsRequirements } from '../app/format';
 import { ShipPreview } from '../components/ships/ShipPreview';
+import { ShipThumb } from '../components/ships/ShipThumb';
 import { buildConfiguration } from '../components/ships/buildConfiguration';
 import type { ShellContext } from '../components/shell/AppShell';
+import type { Hull } from '../types/game';
+
+/** What the ship is for, from the mission rules of the server and the numbers of the hull. */
+const purpose = (hull: Hull) => hull.role === 'exploration' ? 'Explora sistemas desconhecidos e pode fundar colônias.' : hull.role === 'science' ? 'Explora sistemas desconhecidos e faz expedições científicas.' : hull.role === 'logistics' ? 'Leva recursos entre planetas e pode fundar colônias.' : hull.carrier_capacity ? 'Nave de combate com alas embarcadas.' : 'Nave de combate.';
 
 export function ShipyardView() {
   const { catalog, state, execute, busy, snapshotReady = true } = useOutletContext<ShellContext>();
-  const [hullId, setHull] = useState(''), [propulsionId, setPropulsion] = useState(''), [fuelId, setFuel] = useState('');
-  const hull = catalog.ships.find(item => item.id === hullId) ?? catalog.ships.find(item => meetsRequirements(catalog, state, item)) ?? catalog.ships[0];
+  const [hullId, setHull] = useState(''), [propulsionId, setPropulsion] = useState(''), [fuelId, setFuel] = useState(''), [comparing, setComparing] = useState(false);
+  const now = state.observed_at ?? Date.now() / 1000;
+  const hulls = [...catalog.ships].sort((a, b) => Number(meetsRequirements(catalog, state, b)) - Number(meetsRequirements(catalog, state, a)) || a.duration - b.duration);
+  const hull = hulls.find(item => item.id === hullId) ?? hulls[0];
   const config = buildConfiguration(catalog, state, hull, propulsionId, fuelId);
-  const assemblyRate = 1 + catalog.technologies.reduce((n,t)=>n+(t.effects?.ship_speed??0)*(state.empire_levels?.[t.id]??0),0);
-  const visibleHulls = [...catalog.ships].sort((a,b)=>Number(meetsRequirements(catalog,state,b))-Number(meetsRequirements(catalog,state,a)));
-  const allowed = hull && meetsRequirements(catalog, state, hull);
-  return <><header className="page-header"><div><div className="eyebrow">ESTALEIRO ORBITAL · {state.system.planet.name}</div><WorkspaceHeader as="div" title="Estaleiro" icon="ship"/><p>Slots totais {state.capacities.shipyard_slots} · disponíveis {state.capacities.shipyard_slots_available}</p><small>Poder militar, carga, ciência e alas têm efeitos reais no jogo. Construa uma Horizon para começar a explorar.</small></div></header>
-    <div className="naval-command"><section className="naval-catalog" aria-label="Catálogo naval"><ContentPages label="Modelos navais" resetKey={hull?.id}>{visibleHulls.map(item => <button key={item.id} data-role={item.role} aria-pressed={item.id === hull?.id} onClick={() => { setHull(item.id); setPropulsion(''); setFuel(''); }}><strong>{item.name}</strong><small>{hullRole(item)}</small><small className={meetsRequirements(catalog, state, item) ? 'tone-ready' : 'tone-blocked'}>{meetsRequirements(catalog, state, item) ? 'DISPONÍVEL' : 'BLOQUEADA'}</small><span className="strategy-hull-cost">{duration(item.duration/assemblyRate)} · {item.crew} tripulantes<small>{state.ships.filter(s=>s.hull_id===item.id).length} no inventário</small></span></button>)}<Link to="/stellar">Engenharia estelar · projetos e Stargrave →</Link></ContentPages></section>
-    <div className="strategy-ship-stage"><ShipPreview hull={hull} /><details className="strategy-ship-comparison"><summary>Comparar classes · atributos-base</summary><ContentPages label="Comparação de modelos">{visibleHulls.map(item=><p key={item.id}><b>{item.name}</b> · {item.crew} tripulantes · carga {item.cargo_capacity} · armas/casco/escudo {item.weapon_damage}/{item.hull_points}/{item.shield_points} · {duration(item.duration/assemblyRate)}</p>)}</ContentPages></details></div>
-    <Panel title={hull?.name ?? 'Nenhum modelo disponível'} eyebrow="CONFIGURAÇÃO NAVAL" className="naval-inspector">{hull && <ContentPages label="Montagem e especificações" resetKey={`${state.active_planet?.id}:${hull.id}`}>
-      <p>{hullRole(hull)}</p><p>{hull.description}</p>
-      <p className="ux-ship-summary">Tripulação: {fmt(hull.crew)} · Montagem: {duration(hull.duration/assemblyRate)}</p><h3>Especificações técnicas e função</h3><div className="metric-line"><span>Massa</span><b>{fmt(hull.mass)}</b></div><div className="metric-line"><span>Tripulação</span><b>{fmt(hull.crew)}</b></div><div className="metric-line"><span>Construção</span><b>{duration(hull.duration/assemblyRate)}</b></div>
-      <div className="metric-line"><span>Armas / casco / escudo base</span><b>{`${hull.weapon_damage} / ${hull.hull_points} / ${hull.shield_points}`}</b></div><div className="metric-line"><span>Capacidade de carga</span><b>{fmt(hull.cargo_capacity)}</b></div><div className="metric-line"><span>Bônus científico</span><b>{fmt(hull.science_bonus)}</b></div><div className="metric-line"><span>Alas embarcadas (+5 poder cada)</span><b>{fmt(hull.carrier_capacity)}</b></div>
-            <label>Propulsão<select value={config.propulsion?.id ?? ''} onChange={e => { setPropulsion(e.target.value); setFuel(''); }}>{config.propulsions.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-      <label>Combustível<select value={config.fuel?.id ?? ''} onChange={e => setFuel(e.target.value)}>{config.fuels.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-      {!config.propulsion && <p>Nenhuma propulsão compatível desbloqueada.</p>}{!config.fuel && <p>Nenhum combustível compatível desbloqueado.</p>}
-      {config.fuel && (state.stocks[config.fuel.id] ?? 0) < 1 && <p>Necessário pelo menos 1 de combustível no estoque local.</p>}
-      {config.missingCost.length > 0 && <p>Recursos insuficientes: {config.missingCost.map(id => label(catalog, id)).join(', ')}.</p>}
-      {state.population.available < hull.crew && <p>Tripulação disponível insuficiente.</p>}
-      {state.capacities.shipyard_slots_available < 1 && <p>Nenhum slot disponível neste planeta.</p>}
-      <ul aria-label="Requisitos">{hull.requires.map(id => <li key={id}>{label(catalog, id)} · {state.research.completed.includes(id) || (state.districts[id] ?? 0) > 0 ? 'Atendido' : 'Pendente'}</li>)}</ul>
-      {!allowed && <p role="status">Modelo bloqueado por requisitos ou desbloqueios de pesquisa.</p>}
-<section className="build-review"><strong>{hull.name}</strong><p>{config.propulsion?.name??"Sem propulsão"} · {config.fuel?.name??"Sem combustível"}</p><p>Montagem {duration(hull.duration/assemblyRate)} · {hull.crew} tripulantes</p><Costs catalog={catalog} state={state} values={hull.cost}/><CostBlock catalog={catalog} state={state} values={hull.cost}/>
-      <p>{allowed?"Requisitos tecnológicos atendidos.":"Modelo bloqueado. Consulte os requisitos nas páginas anteriores."}</p>      <button className="action primary" disabled={busy || !snapshotReady || !config.valid} onClick={() => { if (config.valid && config.propulsion && config.fuel) void execute('build-ship', { planet_id: state.active_planet?.id, hull_id: hull.id, propulsion_id: config.propulsion.id, fuel_id: config.fuel.id }).catch(() => undefined); }}>Construir nave</button></section>
-    </ContentPages>}</Panel></div><p>Após a montagem, a nave estará disponível para selecionar em uma missão. <Link className="button" to="/galaxy">Escolher destino no mapa</Link> · <Link to="/fleets?plan=1">Planejar missão</Link></p></>;
+  const assemblyRate = 1 + catalog.technologies.reduce((n, t) => n + (t.effects?.ship_speed ?? 0) * (state.empire_levels?.[t.id] ?? 0), 0);
+  const owned = (id: string) => state.ships.filter(ship => ship.hull_id === id && ship.ready_at <= now).length;
+  const assembling = state.ships.filter(ship => ship.ready_at > now && (!ship.origin_planet_id || ship.origin_planet_id === state.active_planet?.id)).sort((a, b) => a.ready_at - b.ready_at);
+  const { shipyard_slots: slots, shipyard_slots_available: freeSlots } = state.capacities, noYard = slots < 1;
+  const met = (id: string) => state.research.completed.includes(id) || (state.districts[id] ?? 0) > 0;
+  const statusOf = (item: Hull) => {
+    if (!meetsRequirements(catalog, state, item)) return { state: 'locked', text: 'Bloqueada' };
+    const option = buildConfiguration(catalog, state, item, '', '');
+    return option.valid ? { state: 'ready', text: 'Disponível' } : { state: 'waiting', text: freeSlots < 1 ? 'Sem vaga livre' : option.missingCost.length ? 'Faltam recursos' : state.population.available < item.crew ? 'Falta tripulação' : 'Falta combustível' };
+  };
+  const reference = (id: string) => <Link key={id} to={catalog.technologies.some(t => t.id === id) ? `/research?tech=${encodeURIComponent(id)}` : `/development?building=${encodeURIComponent(id)}`}>{label(catalog, id)}</Link>;
+  const list = (ids: string[]) => ids.map((id, i) => <span key={id}>{i > 0 && ', '}{reference(id)}</span>);
+  const missingRequirements = hull ? [...hull.requires.filter(id => !met(id)), ...(isUnlocked(catalog, state, hull) ? [] : catalog.technologies.filter(t => t.unlocks.includes(hull.id)).map(t => t.id))] : [];
+  const reasons = !hull ? [] : noYard ? [<>Este planeta não tem Estaleiro orbital. <Link to="/development?building=orbital_shipyard">Construir em Instalações →</Link></>]
+    : missingRequirements.length ? [<>Falta para este modelo: {list([...new Set(missingRequirements)])}.</>]
+    : [
+      freeSlots < 1 && <>Nenhuma vaga de montagem livre.</>,
+      config.missingCost.length > 0 && <>Recursos insuficientes. <Link to="/development">Ampliar produção →</Link></>,
+      state.population.available < hull.crew && <>Faltam tripulantes: {fmt(state.population.available)} de {fmt(hull.crew)}. <Link to="/development?section=population">População →</Link></>,
+      !config.propulsion && <>Nenhuma propulsão compatível pesquisada.</>,
+      config.propulsion && !config.fuel && <>Nenhum combustível compatível pesquisado.</>,
+      config.fuel && (state.stocks[config.fuel.id] ?? 0) < 1 && <>Falta 1 de {config.fuel.name} no planeta.</>,
+    ].filter(Boolean);
+  const stats = (item: Hull) => [['Armas', item.weapon_damage], ['Casco', item.hull_points], ['Escudo', item.shield_points], ['Carga', item.cargo_capacity], ['Bônus científico', item.science_bonus], ['Massa', item.mass]] as const;
+
+  return <div className="command-board naval-board"><header className="board-header"><span className="eyebrow">ESTALEIRO ORBITAL · {state.system.planet.name}</span><WorkspaceHeader as="div" title="Estaleiro" icon="ship"/></header>
+    <div className="naval-command">
+      <div className="ship-stage"><ShipPreview hull={hull} detail={hull && hullRole(hull)} action={<button type="button" onClick={() => setComparing(true)}>Comparar classes</button>}/></div>
+      <section className="naval-catalog" aria-label="Catálogo naval">
+        <div className="naval-queue"><p><b>{fmt(freeSlots)} de {fmt(slots)}</b> vagas de montagem livres</p>{assembling.length ? <ul aria-label="Naves em montagem">{assembling.slice(0, 2).map(ship => <li key={ship.id}><b>{label(catalog, ship.hull_id)}</b> pronta em {duration(ship.ready_at - now)}</li>)}{assembling.length > 2 && <li>e mais {assembling.length - 2}</li>}</ul> : <p>{state.ships.length ? 'Nenhuma nave em montagem.' : 'Comece pela Horizon: ela explora sistemas desconhecidos.'}</p>}</div>
+        <div className="ship-strip" role="group" aria-label="Modelos navais">{hulls.map(item => { const status = statusOf(item), count = owned(item.id); return <button type="button" key={item.id} className="ship-card naval-ship-row" data-role={item.role} data-state={status.state} aria-pressed={item.id === hull?.id} aria-label={`${item.name}, ${hullRole(item)}, ${status.text}, ${count} no inventário`} title={`${item.name} · ${status.text}`} onClick={() => { setHull(item.id); setPropulsion(''); setFuel(''); }}><ShipThumb hull={item}/><strong>{item.name}</strong><small>{status.text}</small><em data-empty={!count || undefined}>{count}</em></button>; })}</div>
+        <nav className="naval-links" aria-label="Depois da montagem"><Link to="/galaxy">Escolher destino no mapa</Link><Link to="/fleets?plan=1">Planejar missão</Link><Link to="/stellar">Engenharia estelar</Link></nav>
+      </section>
+      <section className="ux-inspector naval-inspector" aria-label="Montagem da nave">{hull ? <>
+        <div className="px-building-heading"><span className="installation-art"><ShipThumb hull={hull}/></span><div><h2>{hull.name}</h2><span className="eyebrow">{hullRole(hull)}</span></div></div>
+        <ContentPages label="Dados da nave" resetKey={`${state.active_planet?.id}:${hull.id}`}>
+          <dl className="installation-stats" aria-label="Montagem"><div><dt>Montagem</dt><dd>{duration(hull.duration / assemblyRate)}</dd></div><div><dt>Tripulação</dt><dd>{fmt(hull.crew)}</dd></div><div><dt>Prontas</dt><dd>{owned(hull.id)}</dd></div></dl>
+          <div className="ship-config"><label>Propulsão<select value={config.propulsion?.id ?? ''} disabled={!config.propulsions.length} onChange={e => { setPropulsion(e.target.value); setFuel(''); }}>{!config.propulsions.length && <option value="">Nenhuma pesquisada</option>}{config.propulsions.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+            <label>Combustível<select value={config.fuel?.id ?? ''} disabled={!config.fuels.length} onChange={e => setFuel(e.target.value)}>{!config.fuels.length && <option value="">Nenhum pesquisado</option>}{config.fuels.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label></div>
+          <p>{purpose(hull)}</p>
+          <dl className="installation-stats" aria-label="Combate e carga">{stats(hull).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{fmt(value)}</dd></div>)}</dl>
+          {!!hull.carrier_capacity && <p>{fmt(hull.carrier_capacity)} alas embarcadas: +5 de poder cada.</p>}
+          <section data-page-title="Requisitos"><h3>Requisitos</h3><ul className="ship-requirements" aria-label="Requisitos">{hull.requires.map(id => <li key={id} data-met={met(id)}>{reference(id)} <span>{met(id) ? 'Atendido' : 'Pendente'}</span></li>)}</ul></section>
+        </ContentPages>
+        <div className="build-review"><Costs catalog={catalog} state={state} values={hull.cost}/>
+          {reasons.length ? <ul className="ux-warning" role="status" aria-label="Por que não pode construir">{reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul> : <p className="installation-ready">Requisitos atendidos.</p>}
+          <button className="action primary" disabled={busy || !snapshotReady || !config.valid} onClick={() => { if (config.valid && config.propulsion && config.fuel) void execute('build-ship', { planet_id: state.active_planet?.id, hull_id: hull.id, propulsion_id: config.propulsion.id, fuel_id: config.fuel.id }).catch(() => undefined); }}>Construir nave</button></div>
+      </> : <p>Nenhum modelo disponível.</p>}</section>
+    </div>
+    {comparing && <WorkspaceDialog title="Comparar classes" onClose={() => setComparing(false)}><table className="ship-comparison"><thead><tr><th scope="col">Nave</th><th scope="col"><abbr title="Tripulação">Trip.</abbr></th><th scope="col">Carga</th><th scope="col">Armas</th><th scope="col">Casco</th><th scope="col"><abbr title="Escudo">Esc.</abbr></th><th scope="col">Tempo</th></tr></thead><tbody>{hulls.map(item => <tr key={item.id} aria-current={item.id === hull?.id || undefined}><th scope="row">{item.name}</th><td>{fmt(item.crew)}</td><td>{fmt(item.cargo_capacity)}</td><td>{fmt(item.weapon_damage)}</td><td>{fmt(item.hull_points)}</td><td>{fmt(item.shield_points)}</td><td>{duration(item.duration / assemblyRate)}</td></tr>)}</tbody></table></WorkspaceDialog>}
+  </div>;
 }
