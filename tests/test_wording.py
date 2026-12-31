@@ -39,10 +39,12 @@ class Wording(unittest.TestCase):
         with self.assertRaisesRegex(DataValidationError, 'necessária: Extração Estelar, Materiais Extremos$'):
             _science(e, 'stellar_extraction', 'extreme_materials')
 
-    def test_a_defense_that_needs_more_industry_shows_a_decimal_comma(self):
+    def test_a_defense_that_needs_more_industry_never_shows_enough_of_it(self):
         e = new_engine(self.catalog)
-        with patch.object(e, 'capacities', return_value={**e.capacities(), 'industrial_capacity': 1.25, 'energy_coverage': 1, 'workforce_coverage': 1}):
-            self.assertIn('Capacidade industrial efetiva: 1,3/3.', defense_quote(e, 'missile_interceptor')['requirements'])
+        for industry, text in ((1.25, '1,2'), (2.98375, '2,9'), (2.9999999999, '2,9'), (2, '2'), (.07, 'menos de 0,1'), (0, '0')):
+            with self.subTest(industry), patch.object(e, 'capacities', return_value={
+                    **e.capacities(), 'industrial_capacity': industry, 'energy_coverage': 1, 'workforce_coverage': 1}):
+                self.assertIn(f'Capacidade industrial efetiva: {text}/3.', defense_quote(e, 'missile_interceptor')['requirements'])
 
     def test_a_refusal_for_a_requirement_shows_no_id(self):
         e = new_engine(self.catalog)

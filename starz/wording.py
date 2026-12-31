@@ -1,5 +1,5 @@
 """Plain Portuguese for what a player reads in the diary and in a refusal."""
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from math import ceil
 
 RELATIONS = {'war': 'em guerra', 'allied': 'aliança', 'neutral': 'neutro'}
@@ -21,11 +21,16 @@ def name(catalog, key):
     return next((items[key].name for items in catalog.items.values() if key in items), key)
 
 
-def amount(value):
-    if 0 < value < .05:
+def amount(value, rounding=ROUND_HALF_UP):
+    rounded = Decimal(str(value)).quantize(Decimal('.1'), rounding)
+    if value > 0 and not rounded:
         return 'menos de 0,1'
-    rounded = Decimal(str(value)).quantize(Decimal('.1'), ROUND_HALF_UP)
     return f'{rounded:,}'.removesuffix('.0').translate(str.maketrans(',.', '.,'))
+
+
+def short_amount(value):
+    """What one has of a requirement that is not met: rounded down, so that it never looks like enough."""
+    return amount(value, ROUND_DOWN)
 
 
 def cargo(catalog, goods):
