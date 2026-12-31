@@ -8,7 +8,7 @@ from math import ceil
 from time import time
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
-from sqlalchemy import select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -167,6 +167,8 @@ class PersistentStore:
         for empire in session.scalars(query if only is None else query.where(m.Empire.id.in_(only))):
             while True:
                 e = Engine(self.catalog, load(session, empire, catalog=self.catalog))
+                # A finished laboratory changes the end of the research that was saved before it.
+                e._research_eta()
                 cursor = e.state.last_updated
                 defense_payloads=session.scalars(select(m.PlanetDefenseState.payload).join(m.Planet).where(m.Planet.empire_id==empire.id)).all()
                 boundaries = [j['complete_at'] for payload in defense_payloads for j in payload.get('queue',[])]
@@ -192,7 +194,18 @@ class PersistentStore:
             result[str(empire.id)] = Engine(self.catalog, load(session, empire, catalog=self.catalog))
         return result
 
+    def parties(self, session, order):
+        """Empires whose state the resolution of this order reads or writes."""
+        p = order.payload
+        planets = [UUID(id) for id in (p.get('target'), p.get('target_planet_id'), *(d[0] for d in p.get('deliveries', []))) if id]
+        unit = p.get('combat', {}).get('target_stellar_id')
+        owners = set(session.scalars(select(m.Planet.empire_id).where(m.Planet.id.in_(planets)))) if planets else set()
+        if unit:
+            owners |= set(session.scalars(select(m.StellarUnit.empire_id).where(m.StellarUnit.id == UUID(unit))))
+        return (owners | {order.empire_id}) - {None}
+
     def settle(self, session, universe, stamp):
+        """Resolve what is due in the whole universe. An empire that no order touches stays at its last update."""
         # Resolve in timestamp order, so offline raids cannot steal future production.
         while True:
             order = session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.universe_id == universe.id, m.UniverseOrder.resolved == False, m.UniverseOrder.due_at <= utc(stamp)).order_by(m.UniverseOrder.due_at, m.UniverseOrder.id).limit(1))
@@ -204,30 +217,40 @@ class PersistentStore:
                     lifecycle.extinguish(self, session, expired, at)
                     continue
             if order is None: break
-            engines = self.engines(session, universe.id, epoch(order.due_at))
+            engines = self.engines(session, universe.id, epoch(order.due_at), only=self.parties(session, order))
             self.resolve(session, order, engines)
             order.resolved = True
             session.flush()
-        self.engines(session, universe.id, stamp)
 
     def tick(self):
         with Session(self.database) as session, session.begin():
             self.lock(session)
-            universe = self.universe(session)
-            self.settle(session, universe, self.clock())
+            universe, now = self.universe(session), self.clock()
+            self.settle(session, universe, now)
+            # One empire each time, the one that waits longest: the cost does not grow, and nobody stays far behind.
+            oldest = session.scalar(select(m.Empire.id).join(m.EmpireProgress).where(m.Empire.universe_id == universe.id).order_by(m.Empire.last_updated, m.Empire.id).limit(1))
+            if oldest:
+                self.engines(session, universe.id, now, only={oldest})
 
     def living(self, session, universe, empire_id):
         empire = session.get(m.Empire, empire_id)
         require(empire is not None and empire.universe_id == universe.id and empire.extinct_at is None, 'Império não autorizado.')
         return empire
 
+    def current(self, session, empire_id, planet_id, now=None):
+        """Lock the universe, resolve what is due and bring this empire, and no other, up to now."""
+        self.lock(session)
+        universe, now = self.universe(session), self.clock() if now is None else now
+        self.settle(session, universe, now)
+        empire = self.living(session, universe, empire_id)
+        e = self.engines(session, universe.id, now, only={empire.id})[str(empire.id)]
+        if planet_id is None or str(planet_id) == e.state.planet_id:
+            return empire, e
+        return empire, Engine(self.catalog, load(session, empire, planet_id=planet_id, catalog=self.catalog))
+
     def run(self, empire_id, call, now=None, *, planet_id=None):
         with Session(self.database) as session, session.begin():
-            self.lock(session)
-            universe = self.universe(session)
-            self.settle(session, universe, self.clock() if now is None else now)
-            empire = self.living(session, universe, empire_id)
-            e = Engine(self.catalog, load(session, empire, planet_id=planet_id, catalog=self.catalog))
+            empire, e = self.current(session, empire_id, planet_id, now)
             result = call(e)
             validate_state(self.catalog, e.state)
             persist(session, empire, session.get(m.Planet, UUID(e.state.planet_id)), e.state)
@@ -235,11 +258,7 @@ class PersistentStore:
 
     def transaction(self, empire_id, operation, planet_id=None):
         with Session(self.database) as session, session.begin():
-            self.lock(session)
-            universe = self.universe(session)
-            self.settle(session, universe, self.clock())
-            empire = self.living(session, universe, empire_id)
-            e = Engine(self.catalog, load(session, empire, planet_id=planet_id, catalog=self.catalog))
+            empire, e = self.current(session, empire_id, planet_id)
             result = operation(session, empire, e)
             validate_state(self.catalog, e.state)
             persist(session, empire, session.get(m.Planet, UUID(e.state.planet_id)), e.state)
@@ -257,8 +276,8 @@ class PersistentStore:
     def diplomacy(self, session, empire, e, target, intent):
         other = session.get(m.Empire, UUID(target))
         require(other and other.universe_id == empire.universe_id and other.id != empire.id and other.extinct_at is None, 'Alvo diplomático inválido.')
-        rows = session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy')).all()
         key = sorted([str(empire.id),target])
+        rows = session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy', m.UniverseOrder.payload['parties'].contains(key))).all()
         relation = next((r for r in rows if r.payload['parties'] == key), None)
         payload = deepcopy(relation.payload) if relation else {'parties':key, 'status':'neutral','proposal':None}
         if intent == 'war':
@@ -280,7 +299,7 @@ class PersistentStore:
 
     def relation(self, session, a, b):
         key=sorted([str(a),str(b)])
-        for r in session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.kind=='diplomacy')):
+        for r in session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.kind=='diplomacy',m.UniverseOrder.payload['parties'].contains(key))):
             if r.payload['parties']==key: return r.payload
         return {'status':'neutral','proposal':None}
 
@@ -633,13 +652,15 @@ class PersistentStore:
         return {'status':p['status']}
 
     def overview(self, session, empire, e):
-        players=[]
+        players=[];worlds={};relations={}
+        for id,owner,index,x,y in session.execute(select(m.Planet.id,m.Planet.empire_id,m.Planet.planet_index,m.StarSystem.x,m.StarSystem.y).join(m.StarSystem).where(m.StarSystem.universe_id==empire.universe_id,m.Planet.empire_id.is_not(None))):
+            worlds.setdefault(owner,[]).append((id,x,y,index))
+        for r in session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.kind=='diplomacy',m.UniverseOrder.payload['parties'].contains([str(empire.id)]))):
+            relations.setdefault(tuple(r.payload['parties']),r.payload)
         for other in session.scalars(select(m.Empire).join(m.EmpireProgress).where(m.Empire.universe_id==empire.universe_id)):
-            planets=[]
-            for planet,star in session.execute(select(m.Planet,m.StarSystem).join(m.StarSystem).where(m.Planet.empire_id==other.id)):
-                planets.append({'id':str(planet.id),'x':star.x,'y':star.y,'index':planet.planet_index,'home':planet.id==other.home_planet_id})
-            players.append({'id':str(other.id),'name':other.name,'self':other.id==empire.id,'planets':planets,'protected_until':epoch(lifecycle.protected_until(self.catalog,other)) if lifecycle.protected(self.catalog,other,e.state.last_updated) else None,'relation':self.relation(session,empire.id,other.id)})
-        orders=session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id==empire.universe_id)).all()
+            planets=[{'id':str(id),'x':x,'y':y,'index':index,'home':id==other.home_planet_id} for id,x,y,index in worlds.get(other.id,[])]
+            players.append({'id':str(other.id),'name':other.name,'self':other.id==empire.id,'planets':planets,'protected_until':epoch(lifecycle.protected_until(self.catalog,other)) if lifecycle.protected(self.catalog,other,e.state.last_updated) else None,'relation':relations.get(tuple(sorted([str(empire.id),str(other.id)])),{'status':'neutral','proposal':None})})
+        orders=session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id==empire.universe_id,m.UniverseOrder.resolved==False,or_(m.UniverseOrder.kind=='market',and_(m.UniverseOrder.kind=='mission',m.UniverseOrder.empire_id==empire.id)))).all()
         return {'empire_id':str(empire.id),'name':empire.name,'players':players,'defenses':self.defense_details(session,empire,e),'battles':e.state.universe.get('battles',[]),'intelligence':intel_view(e.state,e.state.last_updated),'research':[research_quote(self.catalog,e.state,t) for t in self.catalog.items['technologies']], 'buildings':[building_quote(self.catalog,e.state,t) for t in self.catalog.items['districts'] if e.state.districts.get(t,0)<50], 'reports':e.state.universe.get('reports',[]),'fleet_limit':2+int(effect(self.catalog,e.state,'fleet_slots')),'colony_limit':1+int(effect(self.catalog,e.state,'colonies')),'market':[{'id':str(o.id),'owner':str(o.empire_id),**o.payload} for o in orders if o.kind=='market' and o.payload['status']=='open'], 'missions':[{'id':str(o.id),'due_at':epoch(o.due_at),**o.payload} for o in orders if o.kind=='mission' and o.empire_id==empire.id and not o.resolved]}
 
 

@@ -7,8 +7,8 @@ universo. Apenas depois de obter o lock lê stocks, planeta, jobs, pesquisa, nav
 Converte para GameState, resolve o que venceu até `now`, executa a ação e grava os
 resultados antes do commit. Uma exceção em
 qualquer ponto causa rollback, inclusive quando houve débito no objeto de domínio.
-GET state e preview também avançam lazy dentro de transação. Um heartbeat de 2 segundos
-resolve o mesmo avanço sem navegador aberto.
+GET state e preview também avançam lazy dentro de transação, só o império que pede.
+O [heartbeat](persistent-universe.md) cobre os que ninguém lê.
 
 READ COMMITTED é suficiente porque as operações dos impérios respeitam esse lock.
 Não há proteção apenas em memória ou SERIALIZABLE. As consultas

@@ -245,6 +245,7 @@ def command(store, session, empire, e, data):
     if action == 'bombard':
         require(row.planet_id == target.id and row.system_id == target.system_id, 'Bombardeio exige órbita real do alvo.')
         owner = session.get(m.Empire, target.empire_id)
+        store.engines(session, empire.universe_id, now, only={owner.id})
         local = Engine(e.catalog, load(session, owner, planet_id=target.id, catalog=e.catalog))
         require(_superiority(session, row, local, owner), 'Sem superioridade orbital.')
         duration, cost = BOMBARD_PREPARATION[experiment], STELLAR_RULES['bombard_energy']
