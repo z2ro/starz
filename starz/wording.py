@@ -21,6 +21,12 @@ BOMBARDMENT_CANCELLED = {
     'war_over': 'a guerra acabou',
     'capability_lost': 'a Stargrave perdeu a capacidade de bombardear',
     'orbital_superiority_lost': 'a Stargrave não tinha mais superioridade orbital',
+    'cancelled': 'o atacante cancelou a ordem',
+}
+# The same for the owner of the Stargrave, when the bombardment ends before its time.
+BOMBARDMENT_ENDED = {
+    'war_over': 'sem bombardeio, porque a guerra acabou',
+    'cancelled': 'sem bombardeio, porque você cancelou a ordem',
 }
 
 
