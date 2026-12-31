@@ -23,7 +23,7 @@ Descrever estoques, produção e logística atuais e separar a proposta Economy 
 | `ore_extractor` | Produz 12 `raw_ore`. |
 | `volatile_well` | Produz 10 `volatiles`. |
 | `processor` | Consome 6 `raw_ore` e 2 `volatiles`; produz 6 `refined_alloy` e 3 `components`. |
-| `fuel_refinery` | Consome 3 `volatiles`; produz 10 `ion_fuel` e 4 `fusion_fuel`. |
+| `fuel_refinery` | Consome 3 `volatiles`; produz 1 `ion_fuel` e 0,4 `fusion_fuel`. |
 | `manufacturing` | Consome 2 `refined_alloy`; produz 6 `components`. |
 
 `IMPLEMENTED`: `solar_field` gera capacidade energética; `civil_district` amplia capacidade populacional e slots de construção. Pesquisa e estaleiro têm instalações próprias. Níveis geram custos e produção progressivos.

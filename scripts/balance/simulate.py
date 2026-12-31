@@ -5,13 +5,30 @@ Usage: python scripts/balance/simulate.py [days]
 ``run(scale=..., tiers=..., start=...)`` tries other numbers without touching the catalogue.
 """
 import sys
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from starz import defenses, progression, simulation  # noqa: E402
 from starz.data import Catalog, DataValidationError  # noqa: E402
+from starz.economy import recruit_cost  # noqa: E402
 from starz.progression import TIER_CAPACITY, building_quote, level, research_quote  # noqa: E402
 from starz.simulation import Engine  # noqa: E402
+
+
+@contextmanager
+def remembered_effects():
+    """The sums over all technologies take most of a run and change only when a level does. For one catalogue at a time."""
+    known, plain = {}, progression.effect
+    def effect(catalog, state, key):
+        at = (key, *state.universe.get('levels', {}).items())
+        if at not in known: known[at] = plain(catalog, state, key)
+        return known[at]
+    with patch.object(progression, 'effect', effect), patch.object(simulation, 'effect', effect), patch.object(defenses, 'effect', effect):
+        yield
+
 
 STARGRAVE = ('stellar_extraction', 'megastructure_engineering', 'stellar_containment', 'extreme_materials',
              'mobile_stellar_confinement', 'gravitational_propulsion', 'stellar_armaments', 'precision_manufacturing')
@@ -47,6 +64,7 @@ class Player:
         self.e, self.c, self.s = engine, engine.catalog, engine.state
         self.techs, self.infra, self.capacity = needed_levels(self.c, goals)
         self.spent = {}
+        self.recruited, self.recruit_spent = 0, {}
 
     def pending(self, key):
         return self.s.districts.get(key, 0) + sum(j['id'] == key for j in self.s.construction)
@@ -65,8 +83,11 @@ class Player:
             housing = (100 + sum(self.c.get('districts', k).population_capacity * n for k, n in self.s.districts.items()))
             room = housing - self.s.population_total
             amount = min(room, max(20, district.workforce))
-            if amount >= district.workforce - caps['available_population'] and self.afford({'volatiles': amount * 2, 'components': amount * .2}):
-                self.e._pay({'volatiles': amount * 2, 'components': amount * .2}); self.s.population_total += int(amount)
+            price = recruit_cost(int(amount), progression.effect(self.c, self.s, 'recruitment'))
+            if amount >= district.workforce - caps['available_population'] and self.afford(price):
+                self.e._pay(price); self.s.population_total += int(amount)
+                self.recruited += int(amount)
+                for r, n in price.items(): self.recruit_spent[r] = self.recruit_spent.get(r, 0) + n
             elif room < district.workforce and key != 'civil_district':
                 return self.build('civil_district', now, depth + 1)
             else:
@@ -158,6 +179,7 @@ def scaled(catalog, scale=1.0, tiers=None, start=1.0):
 WHAT_IF_BASE = {'raw': 140000.0, 'processed': 87500.0, 'fuel': 70000.0}
 
 
+@remembered_effects()
 def run(days=90.0, step=300, verbose=True, scale=1.0, tiers=None, start=1.0):
     catalog, start = scaled(Catalog.load(ROOT / 'game_data', ROOT / 'persistent_data'), scale, tiers, start)
     goals = [f'{d}_tier_{t}' for t in range(2, 6) for d in DOMAINS] + list(STARGRAVE)

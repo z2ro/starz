@@ -76,7 +76,7 @@ class Engine:
         """Opening state of an empire whose homeworld is planet 0 of the system at ``x``, ``y``."""
         return cls(catalog, GameState(
             seed, x, y, home_system_x=x, home_system_y=y, last_updated=now,
-            stocks={'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 4000, 'fusion_fuel': 1000},
+            stocks={'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 400, 'fusion_fuel': 100},
             districts={'civil_district': 2, 'solar_field': 5, 'ore_extractor': 1, 'research_lab': 1, 'processor': 1, 'volatile_well': 1, 'fuel_refinery': 1, 'orbital_shipyard': 1},
             system_knowledge={f'{x}:{y}': now},
             universe={'levels': {'orbital_engineering': 1}, 'reports': [], 'mode': 'persistent'},

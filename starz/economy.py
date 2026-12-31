@@ -1,6 +1,14 @@
 """Piecewise constant production; resource exhaustion is an event, not a tick."""
 from .data import Catalog
 
+# Price of welcoming one inhabitant.
+RECRUIT_COST = {'volatiles': 40, 'components': 4}
+
+
+def recruit_cost(people: int, bonus: float) -> dict[str, float]:
+    """``bonus`` is the ``recruitment`` technology effect; it only cheapens the volatiles."""
+    return {'volatiles': people * RECRUIT_COST['volatiles'] / (1 + bonus), 'components': people * RECRUIT_COST['components']}
+
 
 def produce(catalog: Catalog, stocks: dict[str, float], districts: dict[str, int], elapsed: float, coverage: float, limits: dict[str, float] | None = None) -> None:
     """``limits`` are storage ceilings: production never lifts a stock above its ceiling, a stock already above it is kept."""
