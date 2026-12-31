@@ -79,7 +79,7 @@ O que mudou:
 - Tetos de estoque × 35; estoque inicial × 10.
 - Velocidade do universo: `STARZ_SPEED` ([pace.py](../../starz/pace.py)). 1 é o ritmo projetado. Escala produção, pesquisa, construção, estaleiro, defesas, viagem e montagem estelar. Não escala janelas de custódia estelar nem preparação de bombardeio. Ordens já emitidas mantêm o prazo recebido.
 
-`OPEN` depois deste passe: custo de recrutamento e de combustível de viagem não foram escalados (Voláteis e combustíveis seguem sobrando); dano, casco e custo relativo de naves e defesas não foram analisados; colônias e saque não entram na medição.
+`OPEN` depois deste passe: colônias não entram na medição. Recrutamento e combustível foram tratados em 4.8; combate e saque, em 4.5 e 4.7.
 
 ## 4.5. Passe de combate de 16/11/2026 (`IMPLEMENTED`, sujeito a ajuste)
 
@@ -106,7 +106,7 @@ Ajustes aplicados no catálogo persistente:
 
 Resultado: Dominion empata com Leviathan por custo; capitais de linha eliminam Atlas; Atlas fica levemente à frente de Vanguard; leves seguem vencendo capitais de linha. Defesas ficam com 9,5–12 de dano por 1.000 contra 6–8 das naves.
 
-`OPEN`: a Stargrave custa cerca de 40 Dominion, mas em batalha tem 5.000 de estrutura, 2.000 de escudo e 300 de dano por salva — menos que dois Dominion de dano. Os parâmetros (`STELLAR_RULES`) não foram alterados: aguardam decisão do responsável. Tecnologias de combate, doutrinas, escoltas, mísseis estratégicos e saque não foram medidos.
+`OPEN`: a força da Stargrave, medida em 4.9. Tecnologias, doutrinas, escoltas, mísseis e saque foram medidos em 4.7.
 
 ## 4.6. Sistemas com várias estrelas (`IMPLEMENTED`, sujeito a ajuste)
 
@@ -120,6 +120,122 @@ Efeito nos planetas, em 10.201 sistemas por semente (coordenadas de −50 a 50).
 | STARZ-SAMPLE-2 | uma a três | 52,3% | 25,6% | 22,2% | 382 | 0,22 / 1,00 |
 
 Comando: `PYTHONPATH=tests .venv/bin/python -m tests.test_star_systems`. Sem afastar as órbitas, VIABLE cairia para 48,3% e 47,4%, e para 35% e 20% nos sistemas com duas e três estrelas. Por isso a órbita é multiplicada pela luminosidade total dividida pela da estrela principal.
+
+## 4.7. Medição de combate (`IMPLEMENTED` só a medição; nenhum número de combate mudou)
+
+Comando: `python scripts/balance/warfare.py` (todas as tabelas; aceita o nome de uma seção). O defensor gasta sempre 357.000 de Liga + Componentes (10 Dominion). Células: valor perdido pelo defensor / pelo atacante; `V`, o atacante elimina tudo em seis rodadas; `D`, é eliminado. O limite de 100 naves por missão não é aplicado; o script marca com `*` as frotas que passam dele. Frota mista: 30% Dominion, 20% Leviathan, 10% Atlas, 20% Aegis, 20% Vanguard.
+
+| Atacante (frota mista) | Defensor | 1× | 1,5× | 2× |
+|---|---|---|---|---|
+| sem tecnologia | frota mista | 57 / 57 | 90 / 37 | V 100 / 18 |
+| Armas, Blindagem e Escudos 2 (ciência: 10.774) | mista, sem | 62 / 47 | V 100 / 26 | V 100 / 14 |
+| as três no 5 (75.242) | mista, sem | V 100 / 27 | V 100 / 18 | V 100 / 9 |
+| as três no 10 (1.143.442) | mista, sem | V 100 / 18 | V 100 / 12 | V 100 / 5 |
+| as três no 5 | mista, as três no 5 | 57 / 57 | 90 / 38 | V 100 / 18 |
+| só Armas 5 | mista, sem | V 100 / 44 | V 100 / 21 | V 100 / 11 |
+| só Blindagem 5 | mista, sem | 62 / 44 | 90 / 29 | V 100 / 13 |
+| só Escudos 5 | mista, sem | 57 / 55 | 90 / 33 | V 100 / 18 |
+| Interceptação | frota mista | 44 / 65 | 71 / 44 | V 100 / 21 |
+| Ruptura | frota mista | 53 / 62 | 81 / 39 | V 100 / 21 |
+| antiescudo | frota mista | 47 / 60 | 76 / 44 | V 100 / 19 |
+| padrão | 60% escudo planetário | 0 / 74 | 24 / 61 | 77 / 40 |
+| antiescudo | 60% escudo planetário | 4 / 74 | 33 / 60 | 80 / 35 |
+| padrão | defesa mista | D 18 / 100 | 42 / 77 | 87 / 42 |
+| 70% Dominion + 30% Aegis, sem escolta | Leviathan | 61 / 60 | V 100 / 28 | V 100 / 15 |
+| a mesma, com Coordenação de frota | Leviathan | 72 / 50 | V 100 / 17 | V 100 / 4 |
+
+- **Tecnologias:** níveis iguais se anulam; uma vantagem de 5 níveis custa um quinto da frota e vale mais que 1,5× de naves. Armas rende muito mais que Escudos.
+- **Doutrinas e perfil:** Interceptação não superou a Equilibrada em nenhuma célula medida; antiescudo só superou o padrão contra 60% de escudo planetário carregado.
+- **Escoltas:** Aegis protege capitais; com Sentinel e Atlas a tecnologia não mudou nenhuma célula.
+- **Frotas mistas:** com o mesmo orçamento, a mista não eliminou nenhuma frota de um casco só nem defesa. Uma frota até o tier III (Aegis, Sentinel, Vanguard) perde menos valor do que tira de Leviathan (50 / 40) e de Dominion (50 / 38).
+
+| Mísseis estratégicos contra defesa mista | 1 salva de 50 | 2 | 5 | 10 |
+|---|---|---|---|---|
+| sem interceptação: valor destruído (× custo dos mísseis) | 9% (2,2×) | 33% (4,2×) | 87% (4,4×) | 100% (2,6×) |
+| 10% do orçamento em interceptação | 3% (0,9×) | 19% (2,5×) | 73% (3,7×) | 100% (2,5×) |
+| 25% em interceptação | 0% (0,4×) | 0% (0,4×) | 46% (2,5×) | 100% (2,5×) |
+
+- **Mísseis:** com até 10% do orçamento em interceptação, da segunda à décima salva destroem 2,5 a 4,4 vezes o que custam; 25% seguram as duas primeiras. Sem defesa em pé, uma salva de 14.000 derruba 25 dos 94 níveis de instalações de um planeta avançado (275.333).
+
+| Saque a 5 sistemas, 2× o orçamento da defesa | Liga + Componentes | Perda do atacante | Fusão |
+|---|---|---|---|
+| planeta vazio, 20 Wayfarer | 3.600 | 0 | 4.124 |
+| defesa de 1 Dominion, 80 Wayfarer | 13.860 | 5.670 | 8.684 |
+| defesa de 2,5 Dominion, 80 Wayfarer | 12.520 | 41.720 | 12.062 |
+
+- **Saque:** a carga (180 por Wayfarer) ficou fora do × 35 e limita o ganho; com 2,5 Dominion de defesa o atacante já perde mais do que traz.
+
+`PROPOSED`, com o efeito medido em memória (`warfare.py proposals`), do mais ao menos importante:
+
+| Proposta | Hoje | Com a proposta |
+|---|---|---|
+| Instalação cai com 2.000 de dano, não 200: uma salva | 25 níveis | 2 níveis |
+| Míssil estratégico a 1.400, não 280: 5 salvas sem interceptação | 4,4× o custo | 0,9× |
+| Interceptador derruba 6 por salva, não 2: 1 salva, 10% em interceptação | 18 de 50 | 50 de 50 |
+| Carga da Wayfarer 6.300, não 180: 20 naves, defesa de 1 Dominion | saque 3.060 | saque 37.100 |
+| Escudos a 25% por nível, não 7%: só Escudos 5, 1× | 57 / 55 | 60 / 47 |
+| Antiescudo 1,6, não 1,25: 60% escudo planetário, 1,5× | 33 / 60 | 45 / 51 |
+| Interceptação com +25% de dano em leves: mista contra mista | 44 / 65 | 47 / 65 (não basta) |
+
+## 4.8. Recrutamento e combustível (`IMPLEMENTED`, sujeito a ajuste)
+
+Comando: `python scripts/balance/logistics.py` (antes e depois; com dois fatores, tenta outros números). Mesmo planeta de 4.4.
+
+- Acolher um habitante: 2 Voláteis + 0,2 Componente → 40 + 4 (× 20).
+- Refinaria, por minuto no nível 1: 10 iônico + 4 fusão → 1 + 0,4 (÷ 10). Estoque inicial: 4.000 + 1.000 → 400 + 100.
+- O consumo de uma viagem não mudou: a volta é cotada de novo na hora, e uma frota que partiu com a reserva antiga ficaria presa se a viagem encarecesse.
+
+| Marco (dias) | Antes | Depois | Variação |
+|---|---|---|---|
+| Tier II | 1,08 | 1,08 | 0,0% |
+| Tier III | 5,20 | 5,21 | +0,2% |
+| Tier IV | 16,33 | 16,69 | +2,2% |
+| Tier V | 29,75 | 29,94 | +0,6% |
+| Ciência da Stargrave | 34,86 | 35,05 | +0,5% |
+
+O jogador guloso não varia de forma contínua: × 15, 18 e 22 dão até +8,5% no Tier V, × 25 dá +1,3%, e × 30 e 35 dão +10,2%.
+
+| Antes → depois | Dia 2 | Dia 10 | Dia 30 |
+|---|---|---|---|
+| Frota e distância | 2 Horizon, 2 sistemas | 10 Vanguard + 5 Sentinel, 3 | 42 naves de linha, 5 |
+| Viagem, em horas da refinaria nível 1 | 0,1 → 1,3 | 4,5 → 45,4 | 46,8 → 467,8 |
+| Refinaria para uma viagem por dia | 1 → 1 | 1 → 2 | 2 → 10 |
+| Essa refinaria, em horas de Liga + Componentes | 0 → 0 | 0 → 0,1 | 0,1 → 6,0 |
+| Tripulação, em horas de Voláteis | 0,0 → 0,3 | 0,1 → 1,2 | 0,3 → 6,7 |
+| Fusão no estoque / teto | 19% → 2% | 58% → 9% | 42% → 4% |
+| Voláteis no estoque / teto | 10% → 10% | 13% → 100% | 100% → 82% |
+
+| Ida e volta, em horas da refinaria nível 1 | 1 sistema | 3 | 5 | 10 |
+|---|---|---|---|---|
+| Horizon | 0,0 → 0,3 | 0,1 → 1,0 | 0,2 → 1,7 | 0,3 → 3,3 |
+| Wayfarer | 0,1 → 0,8 | 0,2 → 2,4 | 0,4 → 4,0 | 0,8 → 8,0 |
+| Leviathan | 0,5 → 4,9 | 1,5 → 14,7 | 2,5 → 24,5 | 4,9 → 48,9 |
+| Dominion | 0,8 → 8,2 | 2,5 → 24,8 | 4,1 → 41,2 | 8,2 → 82,3 |
+
+`OPEN`: sem frotas, os Voláteis continuam sobrando. A carga das naves e o pacote colonial não foram escalados.
+
+## 4.9. Stargrave: medição e opções (`OPEN`, decisão do responsável)
+
+Comando: `python scripts/balance/stargrave.py`. `STELLAR_RULES` não mudou; os conjuntos existem só no script. Batalhas de seis rodadas em sequência, uma por hora; nada conserta a Stargrave entre elas. Orçamentos em Dominion.
+
+| Conjunto | Casco / escudo / subsistema | Dano | Bombardeio |
+|---|---|---|---|
+| atual | 5.000 / 2.000 / 1.000 | 300 | 1.000 |
+| A paridade | 80.000 / 20.000 / 16.000 | 2.500 | 1.000 |
+| B fortaleza | 160.000 / 40.000 / 12.000 | 2.500 | 2.000 |
+| C cerco | 16.000 / 6.000 / 2.000 | 700 | 4.000 |
+
+| Menor orçamento que a para (e o que perde) | atual | A | B | C |
+|---|---|---|---|---|
+| só Dominion, até 20 batalhas | 3 (1) | 30 (28) | 44 (33) | 7 (5) |
+| frota mista, até 20 batalhas | 2 (1,2) | 14 (8,5) | 19 (11,9) | 6 (3,4) |
+| mista com contramedidas, até 3 batalhas | 2 (0,3) | 19 (0,7) | 19 (0,9) | 4 (1,1) |
+| mista com contramedidas, até 20 batalhas | 2 (0,3) | 8 (3,0) | 9 (2,8) | 4 (1,1) |
+| Ataca 10 Dominion de defesas: destruída na rodada | 3 | 41 | 83 | 8 |
+| Níveis de instalação por bombardeio, de 94 | 5 | 5 | 10 | 20 |
+| Energia por batalha, de 9.000 úteis | 720 | 720 | 3.600 | 720 |
+
+A Stargrave dá um tiro por rodada, na nave de menor casco: destrói no máximo seis naves por batalha, seja qual for o dano. Por isso frotas com naves baratas perdem pouco em todos os conjuntos.
 
 ## 5. Dependências
 
