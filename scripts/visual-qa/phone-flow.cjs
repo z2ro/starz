@@ -1,0 +1,156 @@
+// Every screen in the browser of a phone: walks tabs, cards, pages and dialogs by taps and tells what a player cannot reach.
+const {inspectReach,relationsFlow}=require('./relations-flow.cjs');
+const phoneSizes=[[390,844],[390,650],[360,640],[844,390]];
+const pans='.map-pan,.galaxy-space,.orbital-host,.economy-flow,.spatial-map-stage,.orbital-viewport,.planet-diorama-canvas';
+// `list` holds what a player chooses from; `from` shows it and `detail` is the tab about the choice. `need` are the actions that must be in reach.
+const phoneScreens=[
+ {view:'login',route:'universe',need:['Entrar','Criar uma conta independente','Criar conta e império','Já tenho conta']},
+ {view:'shell',route:'development',need:[/^Registros/,'Ajuda','Planeta atual','Sair da conta',...['Visão geral','Instalações','Produção','Defesas','Pesquisa','Estaleiro','Frotas','Galáxia','Colônias','Diplomacia','Mercado']]},
+ {view:'overview',route:'universe',need:['Instalações','Pesquisa','Estaleiro','Exploração']},
+ {view:'planet',route:'planet',need:['Planeta','Dados e instalações','Operações']},
+ {view:'installations',route:'development',list:'.installation-strip button',from:['Instalações','Lista'],detail:'Ampliação',need:[/^Construir|^Ampliar/,/^Demolir/,/^Acolher/]},
+ {view:'production',route:'economy',list:'.economy-node',from:['Cadeia'],detail:'Detalhe',need:[/^Gerenciar planeta/,'Ampliar em Instalações']},
+ {view:'defense',route:'defenses',list:'.installation-strip button',from:['Construir','Catálogo'],detail:'Detalhe e construção',need:[/^Construir|^Fabricar|^Produzir/]},
+ {view:'research',route:'research',list:'.research-node',from:['Árvore'],detail:'Pesquisa e plano',groups:'.universe-tabs button',most:4,need:[/^Pesquisar|^Iniciar/]},
+ {view:'shipyard',route:'shipyard',list:'.naval-catalog .ship-card',from:['Modelos'],detail:'Montagem',need:['Construir nave',/^Comparar/]},
+ {view:'fleets',route:'fleets',list:'.fleet-list .ship-card',from:['Operações'],need:['Recolher frota','Nova missão|Planejar missão']},
+ {view:'missions',route:'fleets?plan=1',need:[/^Escolher destino/,/^Revisar missão/,'Calcular missão',/^Confirmar envio/]},
+ {view:'first-mission',route:'fleets?plan=1',need:['Construir minha primeira nave','Calcular missão',/^Confirmar envio/]},
+ {view:'galaxy',route:'galaxy',need:['Abrir sistema',/^Planejar missão/,'Requisitos|Ver requisitos de colonização']},
+ {view:'colonies',route:'overview',need:[]},
+ {view:'diplomacy',route:'relations',need:[]},{view:'market',route:'relations?tab=market',need:[]},{view:'reports',route:'relations?tab=reports',need:[]},
+ {view:'stellar',route:'stellar',need:[/^Revisar custódia/]},
+];
+/** States that the shared data has not: names of 24 letters that differ at the end, a proposal under protection, high costs, a battle, the news of a return. */
+function phoneData(source,view){
+ const f=structuredClone(source),{universe:u,state}=f,now=state.observed_at;
+ const [,a,b,c]=u.players;a.name='comandante_galactico_01';b.name='comandante_galactico_02';c.name='comandante_galactico_03';
+ a.relation={status:'war',proposal:a.id,proposal_status:'neutral'};a.protected_until=now+560000;b.protected_until=now+560000;b.relation={status:'neutral',proposal:b.id};c.relation={status:'war',proposal:null};
+ u.battles=[0,1].map(i=>({kind:'fleet',planet_id:state.active_planet.id,planet_name:'STAGED BATTLE',coordinates:[1,0,0],at:now-600-i,outcome:i?'defender':'attacker',attacker:c.id,defender:u.empire_id,attacker_name:c.name,defender_name:u.name,defenses_before:[],defenses_after:[],loot:{raw_ore:12345,refined_alloy:23456},ammunition_after:{},attacking_fleet_before:[{id:'s1',type:'dominion_hull',hp:9000,class:'dreadnought'}],attacking_fleet_after:[{id:'s1',type:'dominion_hull',hp:4200.5,class:'dreadnought'}],defending_fleet_before:[],defending_fleet_after:[]}));
+ for(const quote of u.buildings)if(quote.id==='manufacturing'||quote.id==='ore_extractor'&&view!=='shell')for(const key of Object.keys(quote.cost))quote.cost[key]=48217.4;
+ if(view==='shell'){state.construction=[];state.capacities.construction_slots_available=1;}
+ if(view==='first-mission'){state.ships=[];state.fleets=[];}
+ state.notices=[...state.notices??[],'STAGED NOTICE: a produção de Combustível de fusão parou porque o armazém está cheio.'];
+ return f;
+}
+/** The last visit as the browser keeps it, without the staged notice: every screen then carries the button with the news. */
+function phoneVisit({universe,state}){
+ return ['starz.last-visit.v1.'+universe.empire_id,JSON.stringify({at:state.observed_at-3600,planet:state.active_planet.id,stocks:{},levels:state.empire_levels,districts:state.districts,fleets:{},ships:{},notices:state.notices.slice(0,-1),unlocks:state.unlocked_content})];
+}
+
+async function phoneFlow(page,{view,onPage,refuse}){
+ const screen=phoneScreens.find(s=>s.view===view),found=[],small=[],seen=new Set(),known=new Set();let screens=0;
+ // The clock of the page stands still and moves by hand: the 3D scenes draw only the frames that a step needs.
+ const pause=async(ms=40)=>{await page.clock.runFor(ms);await page.waitForTimeout(16);await page.clock.runFor(40);};
+ const look=async (where,part)=>{
+  const inspect=()=>page.evaluate(inspectReach,{whole:true,pans,part});screens++;let r=await inspect();
+  // The pages are measured again after a change; only what stays is a problem.
+  for(let n=0;n<4&&[...r.problems,...r.small].some(p=>!known.has(p));n++){await page.waitForTimeout(n*80);await pause(200);r=await inspect();}
+  for(const p of [...r.problems,...r.small])known.add(p);
+  found.push(...r.problems.map(p=>`${where} · ${p}`));small.push(...r.small.map(p=>`${where} · ${p}`));for(const c of r.controls)if(c.ok)seen.add(c.name);
+  if(onPage)await onPage(where);
+ };
+ const press=async(at,where)=>{
+  if(!await at.count()||await at.first().isDisabled())return false;
+  for(let n=0;n<2;n++)try{await at.first().tap({timeout:2500});await pause();return true;}catch{await pause(200);}
+  {const name=await at.first().evaluate(el=>(el.getAttribute('aria-label')??el.textContent).trim().slice(0,60)).catch(()=>'gone');found.push(`${where} · cannot be tapped: ${name}`);return false;}
+ };
+ const scope=async()=>await page.locator('dialog[open]').count()?page.locator('dialog[open]').last():page.locator('#app');
+ const button=(area,name)=>area.getByRole('button',{name,exact:typeof name==='string'}).filter({visible:true});
+ const tab=name=>page.locator('.px-page').getByRole('tab',{name,exact:true}).filter({visible:true});
+ const close=async where=>{const before=await page.locator('dialog[open]').count();await press(button(await scope(),'Fechar'),where);if(await page.locator('dialog[open]').count()===before)await page.keyboard.press('Escape');await pause();};
+ /** Every page of every deck in view; a part too large for its page is opened in the full screen. */
+ const pages=async(where,depth=0)=>{
+  await look(where);const area=await scope(),opened=new Set();
+  const large=async at=>{for(const open of await button(area,/em tela cheia/).all()){const id=`${at}/${await open.textContent()}`;if(depth>1||opened.has(id)||!await open.isVisible())continue;opened.add(id);if(await press(open,at)){await pages(`${at} · tela cheia`,depth+1);await close(at);}}};
+  await large(where);
+  for(const nav of await area.locator('.content-pages > nav').filter({visible:true}).all()){
+   if(!await nav.isVisible())continue;
+   const next=nav.locator('[data-qa-next]'),back=nav.locator('[data-qa-previous]');
+   for(let n=0;n<30&&await back.isVisible()&&await press(back,where);n++);
+   for(let n=2;n<=30&&await next.isVisible()&&await press(next,where);n++){await look(`${where} p${n}`);await large(`${where} p${n}`);}
+   for(let n=0;n<30&&await back.isVisible()&&await press(back,where);n++);
+  }
+ };
+ /** Every tab, also the ones that a tab brings. */
+ const tabs=async(where,done=[])=>{
+  const lists=(await scope()).getByRole('tablist').filter({visible:true});let list;
+  for(const l of await lists.all()){const name=await l.getAttribute('aria-label');if(!done.includes(name)){list=[l,name];break;}}
+  if(!list)return pages(where);
+  const names=await list[0].getByRole('tab').allTextContents();
+  for(const name of names){const here=page.locator(`[role=tablist][aria-label="${list[1]}"]`).filter({visible:true}).getByRole('tab',{name,exact:true});if(await press(here,where))await tabs(where?`${where} > ${name}`:name,[...done,list[1]]);}
+  await press(page.locator(`[role=tablist][aria-label="${list[1]}"]`).filter({visible:true}).getByRole('tab').first(),where);
+ };
+ const show=async()=>{for(const name of screen.from??[])if(!await page.locator(screen.list).first().isVisible().catch(()=>false)||name===screen.from[0]){if(await tab(name).count())await press(tab(name),name);else await press(button(page.locator('.px-page'),name),name);}};
+ const items=async()=>{
+  const groups=screen.groups?await page.locator(screen.groups).count():1;
+  for(let g=0;g<groups;g++){
+   await show();if(screen.groups)await press(page.locator(screen.groups).nth(g),'grupo');
+   for(let sheet=1;sheet<=10;sheet++){
+    const all=page.locator(screen.list).filter({visible:true}),count=Math.min(await all.count(),screen.most??99);
+    if(!count)found.push(`nothing to choose from in ${screen.list}`);
+    for(let i=0;i<count;i++){
+     await show();const item=all.nth(i),name=(await item.innerText()).split('\n').filter(t=>t.trim().length>2)[0]??await item.getAttribute('aria-label')??i;
+     if(!await press(item,'lista'))continue;
+     if(screen.detail&&await tab(screen.detail).count())await press(tab(screen.detail),name);
+     await pages(`${name}`);
+    }
+    await show();const next=page.locator('.ship-pagination button:visible').last();if(!await next.count()||await next.isDisabled()||!await press(next,'lista'))break;
+   }
+  }
+ };
+ const special={
+  async login(){
+   await look('entrar');await press(button(page,/independente/),'entrar');await look('criar conta');await press(button(page,/Já tenho/),'criar conta');
+   await page.getByLabel('Comandante').fill('comandante_galactico_01');await page.getByLabel(/^Senha/).fill('uma senha longa');refuse(true);await press(button(page,'Entrar'),'entrar');await page.waitForTimeout(50);await pause();refuse(false);await look('entrar recusado');
+  },
+  async shell(){
+   for(const [name,where]of[[/^Registros/,'registros'],['Ajuda','ajuda'],[/^Produção e detalhes/,'recursos'],[/^Operações ·/,'operações'],['Todos os setores','menu']]){
+    if(await press(button(page.locator('.game-shell'),name),where)){await tabs(where);await close(where);}else found.push(`${where} · not in reach`);
+   }
+   await look('barra');
+   await tabs('');if(await tab('Ampliação').count())await press(tab('Ampliação'),'aviso');
+   const review=button(page.locator('.px-page'),/em tela cheia/);if(await review.count())await press(review,'aviso');
+   refuse(true);await press((await scope()).locator('.build-review > button').first(),'aviso');await page.waitForTimeout(50);await pause(800);refuse(false);
+   while(await page.locator('dialog[open]').count())await close('aviso');
+   const toast=page.locator('.toast');
+   if(!await toast.count())found.push('aviso · no message after a refused order');
+   else{const box=await toast.boundingBox(),text=await toast.locator('span').boundingBox();if(box.height>text.height+48)found.push(`aviso · ${Math.round(box.height)} px high for ${Math.round(text.height)} px of text`);await look('aviso','.toast');await press(toast.getByRole('button'),'aviso');if(await toast.count())found.push('aviso · it cannot be closed');}
+  },
+  async missions(){
+   const step=n=>page.getByRole('tab',{name:new RegExp(`^${n} ·`)});
+   await press(step(3),'3 sem naves');await pages('3 sem naves');await press(step(2),'2');await pages('2 sem naves');await press(step(1),'1');await tabs('1',['Etapas da missão']);
+   await press(tab('Por classe'),'1');const amount=page.getByLabel('Quantidade Horizon'),more=page.locator('.px-mission-ships [data-qa-next]:visible');for(let n=0;n<20&&!await amount.isVisible()&&await more.count()&&await press(more,'1');n++);if(await amount.isVisible())await amount.fill('1');else found.push('1 · not in reach: Quantidade Horizon');
+   await press(button(page,/^Escolher destino/),'1');const mission=page.getByLabel('Missão',{exact:true});
+   for(const value of await mission.locator('option').evaluateAll(all=>all.map(o=>o.value))){if(!await mission.isVisible()){found.push('2 · not in reach: Missão');break;}await mission.selectOption(value);await pause();await pages(`2 ${value}`);}
+   await press(button(page,/^Revisar missão/),'2');await pages('3 com naves');
+  },
+  async galaxy(){
+   await tabs('');await press(tab('Mapa'),'mapa');const strange=page.locator('.spatial-system.unknown');if(await strange.count()){await strange.first().dispatchEvent('click');await pause();if(await tab('Sistema e missão').count())await press(tab('Sistema e missão'),'desconhecido');await pages('desconhecido');}
+   await press(tab('Mapa'),'mapa');await page.locator('.spatial-system.home').dispatchEvent('click');await pause();await press(tab('Mapa'),'mapa');
+   if(!await press(button(page,'Abrir sistema'),'mapa'))return;
+   for(let n=0;n<10&&!await page.locator('.orbital-labels button').count();n++){await page.waitForTimeout(50);await pause(200);}if(!await page.locator('.orbital-labels button').count())found.push('sistema · no planets');await look('sistema');
+   // The names move with the scene; the list of planets stands still.
+   for(let i=0;i<await page.locator('.orbital-labels button').count();i++){
+    await press(tab('Mapa'),'sistema');const list=page.getByLabel('Selecionar planeta na órbita');if(!await list.isVisible()){found.push('sistema · not in reach: the list of planets');break;}
+    await list.selectOption({index:i+1});await pause();
+    if(await tab('Sistema e missão').count())await press(tab('Sistema e missão'),'planeta');await pages(`planeta ${i+1}`);
+    const needs=button(page,/requisitos de colonização/);if(await needs.count()&&await press(needs,'planeta')){await pages('requisitos');await close('requisitos');}
+   }
+  },
+ };
+ await page.clock.pauseAt(await page.evaluate(()=>Date.now())+5000);await pause();
+ if(special[view])await special[view]();
+ else if(['diplomacy','market','reports'].includes(view)){await look('');const r=await relationsFlow(page,{view,touch:true,onPage:look,settle:pause});screens=r.screens;found.push(...r.problems);small.push(...r.small);
+  if(view==='diplomacy'){const names=new Set();const cards=page.locator('.px-diplomacy .ship-card'),[back,next]=['first','last'].map(end=>page.locator('.px-diplomacy .ship-pagination button')[end]());
+   for(let n=0;n<10&&await press(back,'império');n++);
+   for(let n=0;n<10;n++){for(const card of await cards.all()){const whole=await card.locator('strong').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1?el.textContent:'');if(whole)names.add(whole);}if(await next.isDisabled()||!await press(next,'império'))break;}
+   for(const name of ['comandante_galactico_01','comandante_galactico_02'])if(!names.has(name))found.push(`império · the name cannot be read: ${name}`);}}
+ else{await tabs('');if(screen.list)await items();if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await press(button(page,/Mostrar seleção/),'seleção');await tabs('seleção');}}
+ const names=[...seen];
+ for(const wanted of screen.need)if(!(wanted instanceof RegExp?names.some(n=>wanted.test(n)):wanted.split('|').some(w=>names.some(n=>n===w||n.startsWith(w+' ·')))))found.push(`not in reach: ${wanted}`);
+ // The same finding on several pages counts once, with the first place that shows it.
+ const once=all=>[...new Map(all.map(p=>[p.split(' · ').slice(1).join(' · ')||p,p]).reverse()).values()].reverse(),problems=once(found),tiny=once(small);
+ return {kind:'phone-reach',view,screens,problems,small:tiny,passed:!problems.length&&!tiny.length};
+}
+module.exports={phoneFlow,phoneScreens,phoneSizes,phoneData,phoneVisit};
