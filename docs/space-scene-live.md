@@ -32,7 +32,8 @@ that same planet refreshes. Any API error hides the scene and offers retry.
 | Population signal | Enable/intensify existing night-light generator only when adapter permits it |
 | Known local compatible ships | Show one identified Horizon Prototype representative of N eligible entities |
 | Remote/transit/unknown hull/readiness | Hide model; preserve entities and reasons in diagnostic list |
-| Moon / station UNKNOWN | Never instantiate their factories or geometry |
+| Built orbital shipyard (`infrastructure.evidence`) | Show the voxel station of `universe/VoxelBuilding.ts` over the upper right limb; hidden at level 0 |
+| Moon UNKNOWN | Never instantiate its factory or geometry |
 | Lighting / scale | Apply adapter presentation hints, marked DEFAULT, not physical measurements |
 
 Ship presence is **system scope only**. The representative is static, with an
@@ -49,6 +50,16 @@ the existing adapter rules. In the captured local game, one fleet was remote and
 the remaining free ship had no provable readiness time: the live scene correctly
 showed no ship, despite two entries in the imperial inventory.
 
+The shipyard station has a fixed DEFAULT position too. Its own parts move (wheel,
+wings, tender, welding light) and stop when the scene is paused, which is also how it
+starts with `prefers-reduced-motion`. A short-range lamp lights only the station. The
+descriptor's `infrastructure.station` still means the lab outpost and stays UNKNOWN.
+
+This scene also draws Overview and the PROCEDURAL mode of Planet, through
+`PlanetProceduralView`. There `heroFrustum` fits the planet between the HTML overlays;
+an inset as tall as the hero counts as zero, which covers a hidden overlay and also a header taller
+than a very short hero.
+
 ## Rendering, updates and lifecycle
 
 One WebGLRenderer, one scene and the existing `ShipPixelPipeline` (low-resolution
@@ -63,6 +74,7 @@ planet geometry, textures and continents, even when population, fleets, notices,
 polling or render statistics change. Atmospheric changes update uniforms in place.
 Night-light geometry is created lazily on first permission, then reused while
 visibility/intensity change. Prototype geometry is also created lazily and reused.
+So is the station: demolition takes it out of the scene and unmount frees it.
 Switching keys disposes the old planet/maps/lights; only one geography is retained.
 Pending/error states hide that allocation, allowing same-key recovery without work.
 
@@ -102,7 +114,7 @@ Software rendering is not a desktop GPU benchmark; final visual approval is huma
 ## Remaining contracts
 
 Trustworthy server snapshot time for unattached ship readiness; persistent current
-planet/orbital positions; concrete station and moon entities; additional approved
+planet/orbital positions; concrete moon entities; additional approved
 hull-to-model mappings; physical stellar lighting/atmospheric pressure/scale units.
 Urban locations remain a heuristic driven by local population, not persistent cities.
 Unknown fields stay unknown; no gameplay capability is inferred to fill visual space.
