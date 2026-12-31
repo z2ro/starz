@@ -20,7 +20,7 @@ from ..universe import generate_system, colonization_viability
 from ..progression import effect, level, research_quote, building_quote
 from .. import pace
 from ..defenses import defense_quote
-from .combat import resolve_battle, resolve_missiles, local_defenders
+from .combat import resolve_battle, resolve_missiles, local_defenders, berth
 from .intelligence import gather_intelligence, intel_view, known_threat
 from .combat_rules import interdiction_delay
 from . import lifecycle, stellar_delivery
@@ -40,6 +40,17 @@ def require(condition, message):
 def locate(engine, ship):
     fleet = next((f for f in engine.state.fleets if ship['id'] in f['ship_ids']), None)
     return (fleet['x'], fleet['y']) if fleet else (ship['system_x'], ship['system_y'])
+
+
+def departure_planet(engine, ship, fleets):
+    """The planet that a fleet leaves and returns to, whatever planet is selected.
+
+    From open space it is the planet where the ships were built, if that is in the same system, else None.
+    """
+    s, here = engine.state, locate(engine, ship)
+    local = [p['id'] for p in s.planets if (p['x'], p['y']) == here]
+    standing = next((id for id in local if ship in local_defenders(engine, id)), None)
+    return standing or next((f['origin_planet_id'] for f in fleets if f.get('origin_planet_id') in local), None)
 
 
 def busy(engine, ship):
@@ -386,6 +397,7 @@ class PersistentStore:
             e._pay(cargo)
         if stellar_shipment:
             cargo=stellar_shipment[3];e._pay(cargo)
+        leaves=source['id'] if source else departure_planet(e,ships[0],old)
         reserve= core_plan['reserve'] if core_plan else fuel if source else sum(f.get('fuel_reserve',0) for f in old)-fuel
         for f in old: f['ship_ids']=[id for id in f['ship_ids'] if id not in ids]
         s.fleets=[f for f in s.fleets if f['ship_ids']]
@@ -393,7 +405,7 @@ class PersistentStore:
         f={'id':fid,'name':f'{mission} · {len(ids)} naves','ship_ids':ids,'x':origin[0],'y':origin[1],'destination_x':tx,'destination_y':ty,'status':'TRANSIT','mission':'SURVEY' if mission=='SURVEY' else 'COLONIZE' if mission=='COLONIZE' else 'MOVE','target_planet_index':data.get('planet_index') if mission=='COLONIZE' else None,'colonization_population':e.colonization_rules.population if mission=='COLONIZE' else None,'colonization_origin_planet_id':s.planet_id if mission=='COLONIZE' else None,'origin_planet_id':source['id'] if source else next((f.get('origin_planet_id') for f in old if f.get('origin_planet_id')),None),'fuel_reserve':reserve,'departure_at':now,'arrival_at':now+duration,'propulsion':ships[0]['propulsion_id'],'mode':'NORMAL','fuel_cost':fuel}
         s.fleets.append(f)
         s.universe.setdefault('fleet_planets',{})[fid]=None
-        order=m.UniverseOrder(id=uuid4(),universe_id=empire.universe_id,empire_id=empire.id,kind='mission',payload={'fleet_id':fid,'mission':mission,'target':str(target.id) if target else None,'cargo':cargo,'origin':list(origin),'origin_planet':source['id'] if source else next((f.get('origin_planet_id') for f in old if f.get('origin_planet_id')),None),'duration':duration,'fuel':fuel,'combat':combat,'chain_id':fid,'interdiction_applied':False,**({'project_id':str(stellar_shipment[0].id),'module_ids':[str(u.id) for u in stellar_shipment[2]]} if stellar_shipment else {})},due_at=utc(now+duration),resolved=False)
+        order=m.UniverseOrder(id=uuid4(),universe_id=empire.universe_id,empire_id=empire.id,kind='mission',payload={'fleet_id':fid,'mission':mission,'target':str(target.id) if target else None,'cargo':cargo,'origin':list(origin),'origin_planet':leaves,'duration':duration,'fuel':fuel,'combat':combat,'chain_id':fid,'interdiction_applied':False,**({'project_id':str(stellar_shipment[0].id),'module_ids':[str(u.id) for u in stellar_shipment[2]]} if stellar_shipment else {})},due_at=utc(now+duration),resolved=False)
         if core_plan:order.payload={**order.payload,'operation_id':core_plan['operation_id']}
         if colony_modules:order.payload={**order.payload,'module_ids':[str(module.id) for module in colony_modules]}
         session.add(order)
@@ -468,7 +480,10 @@ class PersistentStore:
             opponent=session.get(m.Empire,opponent_id)
             target_engine=Engine(self.catalog,load(session,opponent,planet_id=target.id if opponent_id==target.empire_id else None,catalog=self.catalog))
         if mission in {'MOVE','REINFORCE'}:e.state.universe.setdefault('fleet_planets',{})[fleet['id']]=str(target.id) if target and target.empire_id==order.empire_id else None
-        if mission=='RETURN':e.state.universe.setdefault('fleet_planets',{})[fleet['id']]=p.get('origin_planet')
+        if mission=='RETURN':
+            # An order from before this rule may name a planet of another system.
+            home=berth(e.state,p.get('origin_planet'),*p['origin'])
+            e.state.universe.setdefault('fleet_planets',{})[fleet['id']]=home
         if mission=='TRANSPORT' and target:
             if p.get('module_ids'):
                 stellar_delivery.deliver_colony(session,order,e,target)
@@ -516,12 +531,13 @@ class PersistentStore:
             self.report(e,'Expedição coletou amostras; entrega no retorno.')
         elif mission=='RETURN':
             if p.get('module_ids'):stellar_delivery.return_modules(session,order,p.get('origin_planet'))
-            destination=next((world for world in e.state.planets if world['id']==p['origin_planet']),None) if p.get('origin_planet') else next((world for world in e.state.planets if [world['x'],world['y']]==p['origin']),None)
+            destination=next((world for world in e.state.planets if world['id']==home),None) if home else next((world for world in e.state.planets if [world['x'],world['y']]==p['origin']),None)
             if destination:
                 stocks=e.state.stocks_by_planet[destination['id']]
                 for r,n in p.get('cargo',{}).items():stocks[r]=stocks.get(r,0)+n
                 if destination['id']==e.state.planet_id:e.state.stocks=stocks
-            self.report(e,'Frota retornou ao sistema de origem.')
+            lost='' if destination or not p.get('cargo') else f' Carga perdida, sem planeta seu neste sistema: {p["cargo"]}.'
+            self.report(e,'Frota retornou ao sistema de origem.'+lost)
         if target_engine:
             self.save(session,opponent_id,target_engine);session.flush()
             # Same-owner delivery must not be overwritten by the origin snapshot.

@@ -4,6 +4,17 @@ from ..progression import effect, level
 from .combat_rules import combat_config, ew_contest, experiment_rules, STELLAR_RULES
 
 
+def berth(state,planet_id,x,y):
+    """Where a fleet at (x, y) stands that is recorded on this planet.
+
+    Older versions could record a fleet that had returned to another system on the planet where its ships were
+    built. Such a fleet stands on the player's first planet in the system where it is, or on none.
+    """
+    planet=next((p for p in state.planets if p['id']==planet_id),None)
+    if planet is None or (planet['x'],planet['y'])==(x,y):return planet_id
+    return next((p['id'] for p in state.planets if (p['x'],p['y'])==(x,y)),None)
+
+
 def local_defenders(engine,planet_id):
     s=engine.state;result=[];locations=s.universe.get('fleet_planets',{})
     for ship in s.ships:
@@ -14,7 +25,7 @@ def local_defenders(engine,planet_id):
             # What is left of a colonizing fleet stands on the planet that it founded.
             present=any(p['id']==planet_id and (p['x'],p['y'],p['planet_index'])==(fleet['x'],fleet['y'],fleet['target_planet_index']) for p in s.planets)
         elif fleet and fleet['id'] in locations:
-            present=locations[fleet['id']]==planet_id
+            present=berth(s,locations[fleet['id']],fleet.get('x'),fleet.get('y'))==planet_id
         else:
             # Legacy fleets at their known origin inherit that planet, never every world in a system.
             position=(fleet['x'],fleet['y']) if fleet else (ship.get('system_x'),ship.get('system_y'))

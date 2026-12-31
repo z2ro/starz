@@ -66,6 +66,10 @@ motor/combustível. A nave mais lenta define a duração; o custo de combustíve
 as naves. Navegação divide tempo por `(1 + bônus de velocidade)` e consumo por
 `(1 + eficiência + bônus de transporte quando aplicável)`. O preview mostra ETA,
 combustível e carga. As reservas de retorno são físicas e persistidas.
+A frota volta ao planeta de onde partiu, não ao planeta selecionado, e entrega nele a
+carga que trouxe. Se partiu do espaço aberto, volta para lá e não defende planeta algum,
+salvo no sistema do planeta onde as naves foram feitas: ali volta a ele. Sem planeta seu
+no sistema, a carga trazida se perde e o relatório informa.
 
 - **MOVE:** permanece no sistema de destino. Pode voltar usando a reserva; não pode
   dividir frota remota sem abastecimento.
