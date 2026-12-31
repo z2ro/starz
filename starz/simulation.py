@@ -171,7 +171,10 @@ class Engine:
                 if fleet.get('mission', 'MOVE') == 'SURVEY':
                     self._survey(fleet['x'], fleet['y'], fleet['arrival_at'])
                 elif fleet.get('mission') == 'COLONIZE':
-                    self._found_colony(fleet)
+                    try:
+                        self._found_colony(fleet)
+                    except DataValidationError:
+                        pass  # The empire goes on. The order of the fleet tries again and is set aside with the reason.
 
     def _complete_construction(self, now: float) -> None:
         complete_defenses(self.catalog,self.state,now)

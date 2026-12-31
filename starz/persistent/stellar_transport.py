@@ -10,6 +10,7 @@ from ..db.store import epoch, utc
 from ..data import DataValidationError
 from ..progression import effect, level
 from ..travel import preview_travel
+from .set_aside import KEY
 from .stellar import MODULE_CARGO, identifier, require
 
 # Experimental cargo/mass, independent of the native ships towing the core.
@@ -215,7 +216,7 @@ def _queue(session, empire, e, op, prior, fleet, quote, mission, **extra):
     e.state.universe.setdefault('fleet_planets', {})[fleet['id']] = None
     payload = {**deepcopy(prior.payload), 'mission': mission, 'target': None, 'cargo': {},
                'duration': quote['duration'], 'fuel': quote['fuel'], 'operation_id': str(op.id), **extra}
-    payload.pop('applied', None)
+    payload.pop('applied', None); payload.pop(KEY, None)
     order = m.UniverseOrder(id=identity, universe_id=empire.universe_id, empire_id=empire.id,
         kind='mission', payload=payload, due_at=utc(fleet['arrival_at']), resolved=False)
     session.add(order)

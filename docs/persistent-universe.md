@@ -199,6 +199,35 @@ Se o servidor ficar desligado, o próximo tick/requisição reconcilia
 os timestamps. Chegadas, pesquisa e construções são processadas em ordem temporal;
 não se gera um tick por segundo offline. Reiniciar não reinicia o universo.
 
+### Ordem que não pode ser resolvida
+
+Uma ordem vencida que levanta um erro é posta de lado: seus efeitos são desfeitos por inteiro, as
+outras ordens seguem e o servidor não tenta essa ordem de novo sozinho, nem depois de reiniciar. O
+log recebe uma entrada com o id da ordem e o erro. Uma falha do banco, como conexão perdida, não põe
+ordem de lado: a transação inteira volta e o próximo heartbeat repete tudo.
+
+```bash
+docker compose -f compose.persistent.yaml exec universe-app python -m starz.orders
+docker compose -f compose.persistent.yaml exec universe-app python -m starz.orders repeat <id> [<id>...]
+```
+
+O primeiro comando lista as ordens, com império, vencimento e erro. O segundo as devolve ao próximo
+heartbeat, com vencimento agora; se a causa continua, a ordem é posta de lado de novo.
+
+Enquanto a ordem espera, fica preso o que ela usa:
+
+- **Frota:** fica parada no destino e não aceita outra missão; a carga e os módulos continuam na
+  ordem. O jogador pode chamá-la de volta, salvo em retorno, colonização ou transporte de núcleo.
+- **Stargrave:** em viagem continua em trânsito; em bombardeio continua ocupada.
+- **Núcleo, módulo em fabricação e fase:** continuam na etapa em que estavam.
+- **Contrato e mísseis:** nada é entregue nem devolvido.
+
+O jogador não recebe aviso. Um ataque posto de lado não disputa a órbita do alvo, e mísseis postos de
+lado não aparecem como salva em trânsito. Se o império é extinto, suas ordens terminam com ele.
+
+Um império que não pode ser avançado, por exemplo com um dado que o catálogo não conhece, gera um erro
+no log e o heartbeat o deixa de fora até o servidor reiniciar. As ordens que o tocam são postas de lado.
+
 Os geradores, modelos, shaders e paleta aprovados permanecem os mesmos. Planet View
 mantém IMAGE/PROCEDURAL e fallback. O console também tem imagem de fallback.
 Presença de naves depende das entidades reais; lua/estação UNKNOWN não aparecem.
