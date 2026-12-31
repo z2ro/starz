@@ -1,7 +1,7 @@
 // Evaluated inside the real browser. No application state is modified.
 function inspectLayout(profile) {
   const findings=[];
-  const visible=el=>{const dialogs=document.querySelectorAll('dialog[open]'),dialog=dialogs[dialogs.length-1];if(dialog&&!dialog.contains(el)&&el!==dialog)return false;for(let p=el;p;p=p.parentElement){if(p.tagName==='DETAILS'&&!p.open&&!p.querySelector(':scope > summary')?.contains(el))return false;const s=getComputedStyle(p);if(s.display==='none'||s.visibility==='hidden'||p.hidden)return false;}return el.getClientRects().length>0;};
+  const visible=el=>{const dialogs=document.querySelectorAll('dialog[open]'),dialog=dialogs[dialogs.length-1];if(dialog&&!dialog.contains(el)&&el!==dialog)return false;for(let p=el;p;p=p.parentElement){if(p.tagName==='DETAILS'&&!p.open&&!p.querySelector(':scope > summary')?.contains(el))return false;const s=getComputedStyle(p);if(s.display==='none'||s.visibility==='hidden'||s.clipPath==='inset(50%)'||p.hidden)return false;}return el.getClientRects().length>0;};
   const name=el=>el.id?`#${el.id}`:el.tagName.toLowerCase()+[...el.classList].map(c=>'.'+c).join('');
   const add=(code,el,detail)=>findings.push({code,element:el?name(el):'document',detail,text:el?.textContent?.trim().slice(0,90)});
   const rect=el=>{const r=el.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom};};
