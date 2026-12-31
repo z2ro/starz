@@ -11,7 +11,7 @@ Relacionar as classes existentes a seus efeitos reais e às funções propostas 
 | Hull ID | Design / função atual | Evidência funcional atual | Habilidade do GDD ainda `PROPOSED` |
 |---|---|---|---|
 | `scout_hull` | Horizon / exploração | Role elegível para missões de exploração. | Reconhecer vulnerabilidades e rotas. |
-| `wayfarer_hull` | Wayfarer / logística | Capacidade de carga 180, antes de bônus. | Reabastecimento e logística especializada. |
+| `wayfarer_hull` | Wayfarer / logística | Capacidade de carga 6.300, antes de bônus. | Reabastecimento e logística especializada. |
 | `vanguard_hull` | Vanguard / escolta | Modificadores favorecem alvos leves. | Proteger aliados fracos por regra de escolta. |
 | `sentinel_hull` | Sentinel / defesa | Modificadores favorecem alvos leves. | Interceptar mísseis com a nave. |
 | `odyssey_hull` | Odyssey / ciência | `science_bonus: 2` em expedições, carga 30. | Anomalias e análise de subsistemas. |

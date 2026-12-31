@@ -84,8 +84,9 @@ no sistema, a carga trazida é creditada ao planeta onde as naves foram feitas.
   jogador. Inteligência + sensores confrontam contrainteligência; o relatório de
   estoques/distritos fica privado. O alvo recebe aviso. Retorno automático.
 - **EXPEDITION:** requer Ciência de expedições 1 e exploradora/científica com carga
-  (Odyssey). Coleta mineral/voláteis limitada à capacidade, com bônus científico,
+  (Odyssey). Coleta mineral/voláteis limitada à capacidade da frota, com bônus científico,
   e só credita recursos ao retornar. Não usa loot aleatório nem artefatos.
+  A Odyssey leva 30; uma Wayfarer na frota leva o resto da coleta.
 - **ATTACK:** exige guerra declarada e alvo humano real. Paz/aliança aceita durante
   trânsito impede combate. Defendem naves prontas associadas ao planeta e suas defesas locais. Não existem formações ou posições táticas inventadas.
 
@@ -104,15 +105,16 @@ no planeta de origem. Logística 1 é exigida para aceitar.
 
 ## Proteção, extinção e planeta natal
 
-Decisão do responsável de 30/12/2026. Os dois prazos estão em
-`game_data/lifecycle/empire_lifecycle.yaml`, em dias reais do relógio do servidor;
-`STARZ_SPEED` não os encurta.
+Decisões do responsável de 30 e 31/12/2026. Os dois prazos estão em
+`game_data/lifecycle/empire_lifecycle.yaml`. A proteção segue `STARZ_SPEED`: 7 dias a 1×,
+cerca de 17 minutos a 600×. A extinção são dias reais.
 
 - **Proteção de iniciante:** 7 dias desde a criação do império. Ninguém declara guerra
   contra um império protegido, nem lança contra ele ataque, míssil, ação de Stargrave
   ou conquista de custódia; a chegada da ordem verifica de novo. Espionagem e
-  reconhecimento continuam permitidos. Declarar guerra encerra a própria proteção de
-  vez, para todos; propor aliança ou paz não a encerra.
+  reconhecimento continuam permitidos. Uma declaração de guerra encerra de vez a proteção
+  dos dois lados; propor aliança ou paz não a encerra. Se o servidor volta com uma
+  velocidade menor, a proteção volta para o império novo que não esteve em guerra.
 - **Extinção:** 365 dias sem acesso. Acesso é login, criação de conta ou requisição com
   sessão válida. O registro é gravado no máximo uma vez por hora e arredondado para
   cima, então a extinção pode atrasar até uma hora e não se adianta. Ela acontece na
@@ -182,7 +184,7 @@ navegador aberto. Indústria e pesquisa avançam no império que faz a requisiç
 alvo de um bombardeio pedido e nos que uma ordem vencida ou uma extinção toca, até o
 instante dela. Para os outros, o heartbeat avança um império por vez, o mais atrasado.
 Uma troca de `STARZ_SPEED` ou de catálogo vale também para o tempo que um império ainda
-não avançou.
+não avançou, e para a energia que uma Stargrave ainda não recebeu, até a capacidade.
 Se o servidor ficar desligado, o próximo tick/requisição reconcilia
 os timestamps. Chegadas, pesquisa e construções são processadas em ordem temporal;
 não se gera um tick por segundo offline. Reiniciar não reinicia o universo.
@@ -242,7 +244,7 @@ Research 2.0 mantém os 32 IDs e acrescenta projetos de tier, capacidade por dom
 | Propulsão nuclear (`nuclear_propulsion`) | speed: +0.08 |
 | Navegação interestelar (`navigation`) | speed: +0.04 |
 | Sistemas de armas (`weapons`) | weapons: +0.08 |
-| Escudos energéticos (`shields`) | shields: +0.07 |
+| Escudos energéticos (`shields`) | shields: +0.25 |
 | Blindagem estrutural (`armor`) | armor: +0.08 |
 | Logística de carga (`logistics`) | cargo: +0.1 |
 | Economia de combustível (`fuel_efficiency`) | fuel: +0.06 |
