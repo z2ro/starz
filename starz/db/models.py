@@ -10,6 +10,10 @@ class Base(DeclarativeBase):
     type_annotation_map = {datetime: DateTime(timezone=True)}
 
 
+# A project that no longer holds its star: given up, or the star is back in its system.
+ENDED_PROJECT = ('cancelled', 'reinstalled')
+
+
 class Universe(Base):
     __tablename__ = 'universe'
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -266,10 +270,10 @@ class StellarProject(Base):
         UniqueConstraint('id', 'universe_id'),
         ForeignKeyConstraint(['source_id', 'universe_id'], ['stellar_source.id', 'stellar_source.universe_id']),
         ForeignKeyConstraint(['empire_id', 'universe_id'], ['empire.id', 'empire.universe_id']),
-        CheckConstraint("status IN ('reserved', 'building', 'commissioned', 'cancelled')", name='stellar_project_status'),
+        CheckConstraint("status IN ('reserved', 'building', 'commissioned', 'cancelled', 'reinstalled')", name='stellar_project_status'),
         CheckConstraint('completed_phases BETWEEN 0 AND 5', name='stellar_project_phases'),
-        CheckConstraint("(status = 'commissioned') = (completed_phases = 5)", name='stellar_project_commissioned'),
-        Index('stellar_project_active_source', 'source_id', unique=True, postgresql_where=text("status <> 'cancelled'")),
+        CheckConstraint("(status IN ('commissioned', 'reinstalled')) = (completed_phases = 5)", name='stellar_project_commissioned'),
+        Index('stellar_project_active_source', 'source_id', unique=True, postgresql_where=text(f'status NOT IN {ENDED_PROJECT}')),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True)
     universe_id: Mapped[UUID] = mapped_column(ForeignKey('universe.id'))
@@ -321,7 +325,8 @@ class StellarModule(Base):
 class StellarUnit(Base):
     __tablename__ = 'stellar_unit'
     __table_args__ = (
-        UniqueConstraint('source_id'),
+        # A star that was given back may have a later Stargrave.
+        Index('stellar_unit_active_source', 'source_id', unique=True, postgresql_where=text("state <> 'reinstalled'")),
         UniqueConstraint('project_id'),
         UniqueConstraint('id', 'source_id', 'universe_id'),
         ForeignKeyConstraint(['custodian_empire_id', 'universe_id'], ['empire.id', 'empire.universe_id']),

@@ -94,7 +94,9 @@ A reconstrução só chega a `operational` após cumprir comissionamento; um cus
 
 Começar com núcleo sob custódia, rota identificada para **sistema de origem**, veículo/instalação de transporte estelar real, reserva de carga/energia/combustível e ETA persistente. Em caso de falha no meio do caminho, núcleo deve manter identidade/posição coerente e uma operação recuperável, sem teleporte ou duplicação.
 
-Na chegada: validar origem, exclusividade, cargo e estado final; efetivar reinstalação **em uma transação**, revertendo a condição de estrela ausente no estado persistente. Não reconstruir `StarSystem` nem `Planet` e não restaurar construções/estoques/colônias. Colonização depois da reinstalação depende de contrato próprio de habitabilidade — **não** de inferência visual.
+Na chegada: validar origem, exclusividade, cargo e estado final; efetivar reinstalação **em uma transação**, revertendo a condição de estrela ausente no estado persistente. Não reconstruir `StarSystem` nem `Planet` e não restaurar construções/estoques/colônias. Depois da reinstalação a estrela conta como qualquer outra.
+
+`IMPLEMENTED` (31/12/2026): na chegada o projeto passa a `reinstalled` e deixa de reservar a estrela. O sistema aceita colônia e um projeto novo, de qualquer império, com a mesma `StellarSource`. O projeto e a unidade antigos continuam no histórico do dono. Um núcleo em viagem, em destroço, sob custódia ou como relíquia ainda ocupa a estrela.
 
 ### 5.3. Descomissionamento
 
@@ -173,7 +175,7 @@ Complementam [T01–T16](combat-technical-contracts.md) e [B01–B18](combat-bal
 | **D09-G** | Critérios técnicos T17–T32 para custódia e destino da estrela, ainda não executados |
 | **D09-H** | Plano de rollout incremental e seguro, sem autorização de execução automática |
 
-**`OPEN`:** critérios de controle regional, prioridades diplomáticas de reivindicação, interrupções/recurso de claims, propriedade de relíquia, custos, porcentagens, timer, elegibilidade de reconstrução para inimigo, reparo, poder de bombardeio, balanço de energia e política de colonização após repatriação. Números do experimento D08-F continuam **provisórios**.
+**`OPEN`:** critérios de controle regional, prioridades diplomáticas de reivindicação, interrupções/recurso de claims, propriedade de relíquia, custos, porcentagens, timer, elegibilidade de reconstrução para inimigo, reparo, poder de bombardeio e balanço de energia. Números do experimento D08-F continuam **provisórios**.
 
 ## 10.1. Estado após aprovação e dependências da D10
 

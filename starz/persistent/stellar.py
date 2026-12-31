@@ -146,7 +146,7 @@ def reserve(session, empire, engine, x, y, idempotency_key):
         session.flush()
     require(source.removed_at is None, 'Estrela já removida.')
     require(session.scalar(select(m.StellarProject.id).where(m.StellarProject.source_id == source.id,
-                                                           m.StellarProject.status != 'cancelled')) is None,
+                                                           m.StellarProject.status.not_in(m.ENDED_PROJECT))) is None,
             'Estrela já reservada.')
     project = m.StellarProject(id=uuid5(order_id, 'project'), universe_id=empire.universe_id,
                               source_id=source.id, empire_id=empire.id, status='reserved',

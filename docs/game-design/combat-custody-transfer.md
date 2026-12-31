@@ -150,7 +150,7 @@ Complementam **T01–T48 já aprovados como critérios documentais**.
 | **D11-G** | Cenários T49–T64 como critérios técnicos futuros, não executados |
 | **D11-H** | Gates de aprovação, localização, schema, segurança, UX e QA antes de implementar |
 
-**`APPROVED`:** D11-A–H e T49–T64 como contratos/QA futuros. **`OPEN`:** definição executável de espaço profundo, neutralidade/alianças, prazos quantitativos, custódia de terceiros, resgate do proprietário histórico, propriedade da relíquia e colonização após repatriação. Nomes de enums, tabelas e campos não são definitivos.
+**`APPROVED`:** D11-A–H e T49–T64 como contratos/QA futuros. **`OPEN`:** definição executável de espaço profundo, neutralidade/alianças, prazos quantitativos, custódia de terceiros, resgate do proprietário histórico e propriedade da relíquia. A colonização após repatriação foi decidida: [D09 5.2](combat-stellar-custody.md). Nomes de enums, tabelas e campos não são definitivos.
 
 ### Atualização de escopo — desenvolvimento sem saves legados
 

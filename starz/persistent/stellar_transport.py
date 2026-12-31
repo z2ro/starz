@@ -399,6 +399,8 @@ def complete(store, session, order, engines):
                     'Origem imutável da estrela inconsistente.')
             _record(session, op, 'reinstall', 'stellar_reinstalled', {'source_id': str(source.id)}, now)
             source.removed_at = None
+            project = session.get(m.StellarProject, core.project_id)
+            project.status, project.updated_at = 'reinstalled', utc(now)
             core.state, core.system_id, core.planet_id = 'reinstalled', source.origin_system_id, None
             p = deepcopy(core.payload); p.pop('core_fleet_id', None)
             core.payload = p
