@@ -155,6 +155,8 @@ def _undo_trades(session, empire, planets, orders):
         if len(deliveries) == 2 and not all(lost):
             keeper, gone = lost.index(False), lost.index(True)
             planet = session.get(m.Planet, UUID(deliveries[keeper][0]))
+            if planet is None or planet.empire_id is None:
+                continue  # An order that was set aside may name a planet of nobody.
             # What was on the way to the extinct empire is the payment of the keeper, without the courier fee.
             goods = {resource: amount / COURIER_SHARE for resource, amount in deliveries[gone][1].items()}
             session.add(m.UniverseOrder(universe_id=order.universe_id, empire_id=planet.empire_id, kind='trade_delivery',

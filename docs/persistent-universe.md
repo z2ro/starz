@@ -221,6 +221,8 @@ Enquanto a ordem espera, fica preso o que ela usa:
 - **Stargrave:** em viagem continua em trânsito; em bombardeio continua ocupada.
 - **Núcleo, módulo em fabricação e fase:** continuam na etapa em que estavam.
 - **Contrato e mísseis:** nada é entregue nem devolvido.
+- **Sistema:** o destino de uma colonização ou de uma viagem de Stargrave posta de lado não aceita
+  reserva da estrela.
 
 O jogador não recebe aviso. Um ataque posto de lado não disputa a órbita do alvo, e mísseis postos de
 lado não aparecem como salva em trânsito. Se o império é extinto, suas ordens terminam com ele.

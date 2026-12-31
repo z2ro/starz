@@ -192,7 +192,7 @@ class ReturnedStar(Universe):
             self.assertEqual(self.star(b)['lifecycle'], 'absent')
             with self.assertRaisesRegex(DataValidationError, 'Estrela já removida'):
                 self.reserve(b, self.place)
-            self.migrate(command.downgrade, 'd10000000001')
+            self.migrate(command.downgrade, 'd12000000001-1')
             self.migrate(command.upgrade, 'head')
             self.assertEqual(self.one(m.StellarProject).status, 'commissioned')
         refused('sealed_wreck')
@@ -204,7 +204,7 @@ class ReturnedStar(Universe):
     def test_the_migration_frees_an_older_return_and_goes_back_with_the_star_in_use(self):
         self.give_back()
         after = self.dump()
-        self.migrate(command.downgrade, 'd10000000001')
+        self.migrate(command.downgrade, 'd12000000001-1')
         self.assertEqual(self.one(m.StellarProject).status, 'commissioned')
         self.migrate(command.upgrade, 'head')
         self.assertEqual(self.dump(), after)
@@ -217,7 +217,7 @@ class ReturnedStar(Universe):
             session.add(m.StellarUnit(id=uuid4(), universe_id=row.universe_id, source_id=row.source_id, project_id=row.id, empire_id=self.b,
                                       system_id=old.system_id, state='operational', stocks={}, payload=old.payload, created_at=utc(1)))
         used = self.dump()
-        self.migrate(command.downgrade, 'd10000000001')
+        self.migrate(command.downgrade, 'd12000000001-1')
         self.assertEqual({name: rows for name, rows in self.dump().items() if name != 'stellar_project'},
                          {name: rows for name, rows in used.items() if name != 'stellar_project'})
         self.migrate(command.upgrade, 'head')
@@ -293,6 +293,15 @@ class BrokenOrders(Universe):
 
     def test_two_broken_orders_of_one_empire(self):
         self.play([1, 4], self.a, self.a)
+
+    def test_the_end_of_an_empire_ends_its_broken_order_and_stops_nobody(self):
+        broken, = self.play([3], self.b)
+        good = self.delivery(self.c, self.now[0] + 5)
+        self.now[0] += 10
+        self.extinguish(self.b)
+        self.assertTrue(self.order(UUID(broken)).resolved)
+        self.assertTrue(self.order(good).resolved)
+        self.assertIn('Ordens postas de lado: 0', self.main()[1])
 
     def test_the_administrator_sees_the_order_and_repeats_it(self):
         broken, = self.play([3], self.b)
