@@ -227,7 +227,8 @@ class PersistentStore:
             self.lock(session)
             universe, now = self.universe(session), self.clock()
             self.settle(session, universe, now)
-            # One empire each time, the one that waits longest: the cost does not grow, and nobody stays far behind.
+            # One empire each time, the one that waits longest: the cost does not grow, and with N empires one waits about
+            # N heartbeats at most.
             oldest = session.scalar(select(m.Empire.id).join(m.EmpireProgress).where(m.Empire.universe_id == universe.id).order_by(m.Empire.last_updated, m.Empire.id).limit(1))
             if oldest:
                 self.engines(session, universe.id, now, only={oldest})
