@@ -23,10 +23,6 @@ class FleetIntegrationTests(unittest.TestCase):
     def test_all_ten_build_with_real_cost_duration_and_travel(self):
         self.assertEqual(len(self.catalog.items['ships']), 10)
         fixture = json.loads((Path(__file__).parent / 'fixtures/fleet-api-catalog.json').read_text())
-        # The fixture belongs to the frontend tests too, and still has the cargo that the Wayfarer had before 31/12/2026.
-        wayfarer = next(s for s in fixture['ships'] if s['id'] == 'wayfarer_hull')
-        self.assertEqual(wayfarer['cargo_capacity'], 180)
-        wayfarer['cargo_capacity'] = 6300
         self.assertEqual(fixture['ships'], [h.model_dump() for h in self.catalog.items['ships'].values()])
         self.assertNotIn('stargrave_hull', self.catalog.items['ships'])
         for hull in self.catalog.items['ships'].values():
