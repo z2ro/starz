@@ -1,0 +1,177 @@
+"""The parts of the playtest bot that decide its record: what it needs, what it waits for, what does not add up."""
+import os
+import random
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / 'scripts/playtest'), str(ROOT / 'scripts/balance')]
+from bot import Account, needed, slowest, unexplained  # noqa: E402
+from simulate import STARGRAVE, needed_levels, new_engine  # noqa: E402
+from starz.data import Catalog  # noqa: E402
+from starz.progression import research_quote  # noqa: E402
+
+
+class PlaytestTest(unittest.TestCase):
+    def test_needs_the_same_science_as_the_simulator(self):
+        catalog = Catalog.load(ROOT / 'game_data', ROOT / 'persistent_data')
+        shown = {kind: [item.model_dump() for item in catalog.items[kind].values()] for kind in ('technologies', 'districts')}
+        levels, infra, _ = needed(shown, [STARGRAVE])
+        expected_levels, expected_infra, _ = needed_levels(catalog, STARGRAVE)
+        self.assertEqual((levels, infra), (expected_levels, expected_infra))
+
+    def test_rank_is_the_first_group_that_asks(self):
+        catalog = Catalog.load(ROOT / 'game_data', ROOT / 'persistent_data')
+        shown = {kind: [item.model_dump() for item in catalog.items[kind].values()] for kind in ('technologies', 'districts')}
+        _, _, rank = needed(shown, [['civil_tier_2'], [('construction_engineering', 3), 'storage']])
+        self.assertEqual((rank['construction_engineering'], rank['storage']), (0, 1))
+
+    def test_prices_research_like_the_server(self):
+        catalog, chance, open_ones = Catalog.load(ROOT / 'game_data', ROOT / 'persistent_data'), random.Random(1), 0
+        for _ in range(30):
+            engine = new_engine(catalog)
+            engine.state.universe['levels'] = {k: chance.randint(1, 1 if t.kind == 'breakthrough' else 5)
+                                               for k, t in catalog.items['technologies'].items() if chance.random() < .7}
+            engine.state.districts = {k: chance.randint(0, 8) for k in catalog.items['districts']}
+            shown = {'empire_levels': engine.state.universe['levels'], 'science': engine.science()}
+            bot = SimpleNamespace(techs={k: t.model_dump() for k, t in catalog.items['technologies'].items()},
+                                  level=lambda k: shown['empire_levels'].get(k, 0),
+                                  home=SimpleNamespace(state=shown, levels=engine.state.districts))
+            for key, tech in bot.techs.items():
+                if tech['kind'] == 'breakthrough' and bot.level(key):
+                    continue  # The bot never asks for a finished project.
+                ours, theirs = Account.quote(bot, key), research_quote(catalog, engine.state, key)
+                self.assertEqual(ours, {'cost': theirs['cost'], 'work': theirs['work'], 'open': not theirs['requirements']}, key)
+                open_ones += ours['open']
+        self.assertGreater(open_ones, 100)
+
+    def test_waits_for_the_resource_that_takes_longest(self):
+        stocks, rates = {'a': 5, 'b': 0}, {'a': 1, 'b': 10}
+        self.assertIsNone(slowest({'a': 5}, stocks, rates))
+        self.assertEqual(slowest({'a': 9, 'b': 20}, stocks, rates), 'a')
+        self.assertEqual(slowest({'a': 99, 'c': 1}, stocks, rates), 'c')
+
+    def test_finds_only_what_nothing_explains(self):
+        reading = lambda at, ore: {'at': at, 'stocks': {'ore': ore}, 'made': {'ore': 2}, 'used': {'ore': 1}}
+        # Production, a payment and a delivery that was announced.
+        self.assertEqual(unexplained(reading(0, 100), reading(10, 120), {}, {})[0], {})
+        self.assertEqual(unexplained(reading(0, 100), reading(10, 20), {'ore': 90}, {})[0], {})
+        self.assertEqual(unexplained(reading(0, 100), reading(10, 170), {}, {'ore': 60}), ({}, {'ore': 10}))
+        # Appears and vanishes.
+        self.assertEqual(unexplained(reading(0, 100), reading(10, 170), {}, {})[0], {'ore': 50})
+        self.assertEqual(unexplained(reading(0, 100), reading(10, 40), {}, {})[0], {'ore': -50})
+
+
+# Keeps each container, network and image as a file with its labels, and answers what run.sh asks about them.
+FAKE_DOCKER = r"""#!/bin/sh
+cd "$FAKE_STATE"
+command=$1; shift
+case $command in network|image) kind=$command; command=$1; shift;; build) kind=image;; *) kind=container;; esac
+labels='' name='' filter='' last=''
+for word; do
+    case $last in --label) labels=$word;; --name|-t) name=$word;; --filter) filter=$word;; esac
+    last=$word
+done
+case $command in
+    run|create|build) echo "$labels" >"$kind.${name:-$last}";;
+    ps|ls) case $filter in
+        label=*) grep -lxF "${filter#label=}" "$kind".*;;
+        name=*) ls | sed "s/^$kind[.]//" | grep "${filter#name=}";;
+        esac | sed "s/^$kind[.]//";;
+    rm) for word; do case $word in -*) ;; *) rm "$kind.$word";; esac; done;;
+    exec) [ "$FAKE_SERVER" = healthy ];;
+    inspect) [ "$FAKE_SERVER" = dead ] && echo false || echo true;;
+    logs) echo "last words of $last";;
+    start) /bin/sleep "$FAKE_MATCH"; exit "$FAKE_EXIT";;
+esac
+"""
+OTHERS = {'container.starz-play1-match', 'container.starz-other-db', 'network.starz-play1-net', 'image.starz-play1-app'}
+
+
+class RunTest(unittest.TestCase):
+    """run.sh with a false docker beside the objects of other runs."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        for name in ('bin', 'state', 'out'):
+            (self.folder / name).mkdir()
+        (self.folder / 'bin/docker').write_text(FAKE_DOCKER)
+        (self.folder / 'bin/docker').chmod(0o755)
+        (self.folder / 'bin/sleep').write_text('#!/bin/sh\nexec /bin/sleep .1\n')  # The pauses of run.sh, shorter.
+        (self.folder / 'bin/sleep').chmod(0o755)
+        for name in OTHERS:
+            (self.folder / 'state' / name).write_text('starz-playtest=another\n')
+
+    def start(self, prefix='starz-play1', server='healthy', match=0, code=0):
+        env = {**os.environ, 'PATH': f'{self.folder / "bin"}:{os.environ["PATH"]}', 'PREFIX': prefix, 'OUT': str(self.folder / 'out'), 'WAIT': '1',
+               'FAKE_STATE': str(self.folder / 'state'), 'FAKE_SERVER': server, 'FAKE_MATCH': str(match), 'FAKE_EXIT': str(code)}
+        process = subprocess.Popen(['sh', str(ROOT / 'scripts/playtest/run.sh')], env=env, text=True, start_new_session=True,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.addCleanup(self.stop, process)
+        return process
+
+    @staticmethod
+    def stop(process):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.communicate()
+
+    def finish(self, process):
+        """Its output, when it ends in time; what it made is gone and what others made is there."""
+        output = process.communicate(timeout=8)[0]
+        self.assertEqual({p.name for p in (self.folder / 'state').iterdir()}, OTHERS, output)
+        return output
+
+    def test_removes_only_what_the_run_made(self):
+        for prefix in ('starz-play1', 'starz'):
+            with self.subTest(prefix=prefix):
+                process = self.start(prefix)
+                output = self.finish(process)
+                self.assertEqual(process.returncode, 0, output)
+
+    def test_two_runs_with_one_prefix_do_not_touch_each_other(self):
+        first, second = self.start(match=1), self.start(match=1)
+        outputs = [first.communicate(timeout=8)[0], self.finish(second)]
+        self.assertEqual((first.returncode, second.returncode), (0, 0), outputs)
+        self.assertEqual(len(list((self.folder / 'out').glob('*-match-server.log'))), 2)
+
+    def test_stops_when_a_container_died(self):
+        process = self.start(server='dead')
+        output = self.finish(process)
+        self.assertEqual(process.returncode, 1, output)
+        self.assertIn('parou', output)
+        self.assertIn('last words of starz-play1-', output)
+
+    def test_stops_when_a_container_does_not_answer(self):
+        process = self.start(server='silent')
+        output = self.finish(process)
+        self.assertEqual(process.returncode, 1, output)
+        self.assertIn('não respondeu em 1 s', output)
+        self.assertIn('last words of starz-play1-', output)
+
+    def test_keeps_the_exit_code_of_the_bot_and_the_log_of_the_server(self):
+        process = self.start(code=3)
+        output = self.finish(process)
+        self.assertEqual(process.returncode, 3, output)
+        self.assertEqual(len(list((self.folder / 'out').glob('*-match-server.log'))), 1)
+
+    def test_a_signal_to_the_script_alone_ends_it(self):
+        process = self.start(match=30)
+        time.sleep(1.5)
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(process.wait(4), 143)
+        self.assertEqual({p.name for p in (self.folder / 'state').iterdir()}, OTHERS)
+
+
+if __name__ == '__main__':
+    unittest.main()

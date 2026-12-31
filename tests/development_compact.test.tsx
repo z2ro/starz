@@ -32,7 +32,7 @@ it('selects an installation and preserves the build action and shortage blocking
  expect(within(screen.getByRole('region',{name:'Detalhe da instalação'})).getByText(/Recursos insuficientes:/)).toBeTruthy();
  expect(execute).not.toHaveBeenCalled();
 });
-it('shows the four concept artworks for the selected installation and keeps other icons',()=>{
+it('shows the pictures of five installations in the list and in the detail',()=>{
  const state=planetSnapshot();state.population.available=100;state.stocks={raw_ore:100};
  const source=rawCatalog as Catalog;
  const districts=source.districts.map(d=>({...d,requires:[],workforce:0,energy_consumption:0}));
@@ -43,7 +43,7 @@ it('shows the four concept artworks for the selected installation and keeps othe
  expect(list.querySelector('.extractor-animation')).toBeNull();
  expect(screen.getByRole('region',{name:'Detalhe da instalação'}).querySelector('.extractor-animation .extractor-drill')).toBeTruthy();
  expect(screen.getByRole('region',{name:'Detalhe da instalação'}).querySelector('.extractor-animation .extractor-lights')).toBeTruthy();
- for(const [id,file] of Object.entries({ore_extractor:'ferrite_extractor.webp',civil_district:'civil_district.webp',research_lab:'planetary_research_center.webp',orbital_shipyard:'orbital_shipyard.webp'})){
+ for(const [id,file] of Object.entries({ore_extractor:'ferrite_extractor.webp',civil_district:'civil_district.webp',research_lab:'planetary_research_center.webp',orbital_shipyard:'orbital_shipyard.webp',solar_field:'solar_field.webp'})){
   const item=districts.find(d=>d.id===id)!;
   const button=within(list).getByRole('button',{name:new RegExp(item.name)});
   expect(button.querySelector('.installation-art')?.getAttribute('data-building')).toBe(id);
@@ -52,7 +52,6 @@ it('shows the four concept artworks for the selected installation and keeps othe
   expect(screen.getByRole('region',{name:'Detalhe da instalação'}).querySelector('.installation-art')?.getAttribute('data-building')).toBe(id);
   expect(!!screen.getByRole('region',{name:'Detalhe da instalação'}).querySelector('.extractor-animation')).toBe(id==='ore_extractor');
  }
- expect(within(list).getByRole('button',{name:/Campo solar/}).querySelector('.installation-art')).toBeNull();
 });
 it('keeps selection and construction available when browsing another grid page',()=>{
  const state=planetSnapshot();state.population.available=100;state.stocks={raw_ore:100};
