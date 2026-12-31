@@ -16,6 +16,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from copy import deepcopy
+from math import ceil
 from threading import Barrier
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -32,6 +33,7 @@ from starz.api import galaxy_snapshot
 from starz.data import Catalog, DataValidationError
 from starz.db import models as m
 from starz.db.store import epoch, utc
+from starz.defenses import build_defense, set_platform_mode
 from starz.persistent import stellar, stellar_custody as custody
 from starz.persistent.combat import ESCORTS, resolve_battle
 from starz.persistent.combat_rules import STELLAR_RULES, SUBSYSTEMS
@@ -46,6 +48,7 @@ DAY = 86400
 PASSWORD = 'twelve-good-characters'
 STELLAR = (m.StellarSource, m.StellarProject, m.StellarModule, m.StellarUnit, m.StellarOperation, m.StellarLedger)
 WAR_FLEET = ('leviathan_hull', 'nuclear_drive', 'fusion_fuel')
+NEW_FIELDS = ('combat', 'chain_id', 'interdiction_applied', 'departure_planet')
 # The server of the tests. It ends when its standard input closes, so also when the process of the tests is killed.
 SERVER = '''import os, sys, threading, uvicorn
 threading.Thread(target=lambda: (sys.stdin.read(), os._exit(1)), daemon=True).start()
@@ -174,6 +177,33 @@ class Cores(unittest.TestCase):
                 return self.store.dispatch(s, empire, e, request)
         return self.store.transaction(actor, dispatch)
 
+    def journey(self, empire, *dropped, after_battle=None):
+        """What becomes of the one pending order of this empire without these fields, until no order is left.
+
+        The transaction is given up, so each journey starts from the same rows.
+        """
+        pending = select(m.UniverseOrder).where(m.UniverseOrder.empire_id == empire, m.UniverseOrder.resolved == False)
+        with Session(self.db) as session:
+            self.store.lock(session)
+            order, steps = session.scalars(pending).one(), []
+            order.payload = {key: value for key, value in order.payload.items() if key not in dropped}
+            while order is not None and len(steps) < 6:
+                mission, due = order.payload['mission'], epoch(order.due_at)
+                for _ in range(2):  # The second time finds nothing to do.
+                    self.store.settle(session, self.store.universe(session), due)
+                battles = deepcopy(session.get(m.EmpireProgress, empire).payload.get('battles', []))
+                steps.append((mission, due, len(battles)))
+                if battles and after_battle:
+                    after_battle(session)
+                    after_battle = None
+                order = session.scalars(pending).one_or_none()
+            _, e = self.store.current(session, empire, None, due)
+            delays = [notice for notice in e.state.universe['reports'] if notice['message'].startswith('Interdição na chegada')]
+            result = {'steps': steps, 'battles': battles, 'delays': len(delays), 'fleets': deepcopy(e.state.fleets),
+                      'stocks': dict(e.state.stocks), 'ships': deepcopy(e.state.ships)}
+            session.rollback()
+            return result
+
     def intent(self, actor, other, intent):
         return self.store.transaction(actor, lambda s, empire, e: self.store.diplomacy(s, empire, e, str(other), intent))
 
@@ -244,24 +274,43 @@ class CoresAndOrders(Cores):
         fleet = self.send(a, 'ATTACK', target, attackers)
         self.now[0] = fleet['arrival_at']
 
-        def outcome(*dropped):
-            """What this order would do; the transaction is given up, so both forms start from the same rows."""
-            with Session(self.db) as session:
-                self.store.lock(session)
-                order = session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.empire_id == a, m.UniverseOrder.resolved == False))
-                order.payload = {key: value for key, value in order.payload.items() if key not in dropped}
-                session.flush()
-                self.store.settle(session, self.store.universe(session), self.now[0])
-                back = session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.empire_id == a, m.UniverseOrder.resolved == False))
-                battles = session.get(m.EmpireProgress, a).payload['battles']
-                result = battles, back.payload['mission'], back.due_at, back.payload['cargo']
-                session.rollback()
-                return result
-        old = outcome('combat', 'chain_id', 'interdiction_applied', 'departure_planet')
-        self.assertEqual(old, outcome())
-        self.assertEqual((len(old[0]), old[1]), (1, 'RETURN'))
-        self.assertEqual(old[0][0]['combat_config']['doctrine'], 'balanced')
-        self.go(epoch(old[2]))
+        whole, old = self.journey(a), self.journey(a, *NEW_FIELDS)
+        self.assertEqual(old, whole)
+        arrival, way = fleet['arrival_at'], fleet['arrival_at'] - fleet['departure_at']
+        self.assertEqual(old['steps'], [('ATTACK', arrival, 1), ('RETURN', arrival + way, 1)])
+        self.assertEqual(old['battles'][0]['combat_config']['doctrine'], 'balanced')
+        self.go(arrival + way)
+
+    def test_T01_an_attack_without_the_new_fields_is_interdicted_once_and_only_on_arrival(self):
+        a, _ = self.player()
+        b, target = self.player()
+        self.go(self.store.run(b, lambda e: build_defense(e, 'orbital_platform'))['complete_at'])
+        platform = self.store.run(b, lambda e: e.state.defenses['units'][0]['id'])
+        attackers = self.ships(a, 4, 'vanguard_hull')  # Too few to destroy the platform.
+        self.intent(a, b, 'war')
+        fleet = self.send(a, 'ATTACK', target, attackers)
+        departure, arrival = fleet['departure_at'], fleet['arrival_at']
+        way = arrival - departure
+        delay = ceil(way / 4)
+        direct = [('ATTACK', arrival, 1), ('RETURN', arrival + way, 1)]
+        late = [('ATTACK', arrival, 0), ('ATTACK', arrival + delay, 1), ('RETURN', arrival + delay + way, 1)]
+
+        def switch(session, mode, now):
+            _, e = self.store.current(session, b, None, now)
+            set_platform_mode(e, platform, mode)
+            self.store.save(session, b, e)
+        # The platform stands but does not interdict; then it is switched on when the battle is over.
+        plain = self.journey(a, *NEW_FIELDS)
+        self.assertEqual((plain['steps'], plain['delays']), (direct, 0))
+        self.assertEqual(self.journey(a, *NEW_FIELDS, after_battle=lambda session: switch(session, 'interdiction', arrival)), plain)
+        with Session(self.db) as session, session.begin():
+            switch(session, 'interdiction', departure)
+        whole, old = self.journey(a), self.journey(a, *NEW_FIELDS)
+        self.assertEqual((old['steps'], old['delays']), (late, 1))
+        self.assertEqual(old, whole)
+        for journey in (plain, old):
+            self.assertEqual([unit['id'] for unit in journey['battles'][0]['defenses_after']], [platform])
+        self.go(late[-1][1])
 
     def test_T12_a_connection_that_dies_in_the_commit_of_a_delivery_delivers_once(self):
         a, _ = self.player()
