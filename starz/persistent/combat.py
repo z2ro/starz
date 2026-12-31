@@ -192,9 +192,11 @@ def resolve_battle(attacker,ships,defender,planet_id, *, config=None, stellar_at
     won=bool(a) and not d;loot={}
     if won and allow_loot:
         capacity=sum(attacker.catalog.get('ships',s['hull_id']).cargo_capacity for s in attacker.state.ships if s['id'] in {u['id'] for u in a})*(1+effect(attacker.catalog,attacker.state,'cargo'))
-        for r,n in sorted(defender.state.stocks.items()):
-            take=min(n*.25,capacity);defender.state.stocks[r]-=take;capacity-=take
-            if take:loot[r]=take
+        stocks=defender.state.stocks;offered=sum(n*.25 for n in stocks.values())
+        share=.25*min(1,capacity/offered) if offered else 0
+        for r,n in sorted(stocks.items()):
+            stocks[r]=n-n*share  # What is taken is exactly what is missing here, whatever the rounding.
+            if stocks[r]<n:loot[r]=n-stocks[r]
     report={'combat_config':{**config,'doctrine':doctrine,'weapon_profile':weapon_profile},'kind':'fleet','planet_id':planet_id,'at':attacker.state.last_updated,'attacking_fleet_before':[u for u in attacking_before if u['kind']=='ship'],'defending_fleet_before':[u for u in before if u['kind']=='ship'],'attacking_fleet_after':[u for u in a if u['kind']=='ship'],'defending_fleet_after':[u for u in d if u['kind']=='ship'],'outcome':'attacker' if won else 'defender' if not a and d else 'draw','rounds':rounds,'attacker_losses':sorted(lost_a),'defender_losses':sorted(lost_d),'defenses_before':[{k:u[k] for k in ('id','type','hp')} for u in before if u['kind']=='defense'],'defenses_after':deepcopy(defender.state.defenses['units']) if planet_defenses else [],'ammunition_before':ammo_before,'ammunition_consumed':{k:v-ammo.get(k,0) for k,v in ammo_before.items()},'ammunition_after':ammo,'technology':{'attacker':technology_snapshot(attacker,combat_effect_keys(attacker,attacking_before)),'defender':technology_snapshot(defender,combat_effect_keys(defender,before))},'economic_losses':{'attacker':loss_cost(attacker,attacking_before,a),'defender':loss_cost(defender,before,d)},'loot':loot}
 
     if stellar_attackers or stellar_defenders:

@@ -1,9 +1,9 @@
 """Plays one match against a server that is already up and writes its record. run.sh starts both.
 
 Usage: python match.py HOST [--until stargrave|tier3] [--minutes 75] [--out DIR]
-``stargrave`` ends with the peace after the Stargrave attacked and was attacked. ``tier3`` ends when the accounts have tier III and the first
-colony has a processor. Exit code 3: the battle reports do not have the Stargrave as attacker and as defender, or the limit of minutes passed
-before the end of ``tier3``.
+``stargrave`` ends with the peace after the fight of the Stargrave, or after the wait for that fight ran out. ``tier3`` ends when the accounts
+have tier III and the first colony has a processor. Exit code 3: the battle reports do not have the Stargrave as attacker and as defender, or the
+limit of minutes passed before the end of ``tier3``.
 """
 import argparse
 import json

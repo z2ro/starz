@@ -47,6 +47,14 @@ def unit_view(row, now):
             'state': row.state, 'payload': deepcopy(row.payload), 'stocks': dict(row.stocks)}
 
 
+def cancellable(session, row):
+    """The bombardment under preparation that the owner may still cancel, for the screen."""
+    if row.payload.get('active_action') != 'bombard' or not row.payload.get('active_order_id'):
+        return None
+    order = session.get(m.UniverseOrder, identifier(row.payload['active_order_id']))
+    return {'order_id': str(order.id), 'target_planet_id': order.payload['target_planet_id'], 'until': epoch(order.due_at)}
+
+
 def energy_shortage(energy, cost):
     """What a Stargrave lacks to begin an operation. The rate and the time are in real seconds."""
     need, capacity = cost + STELLAR_RULES['containment_floor'], STELLAR_RULES['energy_capacity']
@@ -200,6 +208,8 @@ def _superiority(session, row, local, owner):
 
 def command(store, session, empire, e, data):
     action = data['action']
+    if action == 'cancel':
+        return cancel(store, session, empire, e, data)
     require(action in ('move', 'attack', 'bombard'), 'Operação estelar desconhecida.')
     unit_id, target_id = identifier(data['unit_id']), identifier(data['target_planet_id'])
     experiment = data.get('experiment', 'intermediate')
@@ -252,7 +262,7 @@ def command(store, session, empire, e, data):
         store.engines(session, empire.universe_id, now, only={owner.id})
         local = Engine(e.catalog, load(session, owner, planet_id=target.id, catalog=e.catalog))
         require(_superiority(session, row, local, owner), 'Sem superioridade orbital.')
-        duration, cost = BOMBARD_PREPARATION[experiment], STELLAR_RULES['bombard_energy']
+        duration, cost = pace.seconds(BOMBARD_PREPARATION[experiment]), STELLAR_RULES['bombard_energy']
     else:
         require(row.payload['subsystems']['propulsion'] > 0, 'Propulsão incapacitada.')
         origin = session.get(m.StarSystem, row.system_id)
@@ -291,6 +301,70 @@ def bombard(store, session, empire, e, unit_id, targetplanet, key, experiment='i
     return command(store, session, empire, e, {'action': 'bombard', 'unit_id': unit_id,
         'target_planet_id': str(getattr(targetplanet, 'id', targetplanet)),
         'idempotency_key': key, 'experiment': experiment})
+
+
+def cancel(store, session, empire, e, data):
+    """The owner gives up a bombardment under preparation. What is due by now was settled before this order."""
+    unit_id, bombardment_id = identifier(data['unit_id']), identifier(data['order_id'])
+    order_id, request, prior = _request(session, empire, data['idempotency_key'], 'cancel',
+                                       {'unit_id': str(unit_id), 'order_id': str(bombardment_id)})
+    if prior:
+        return deepcopy(prior.payload['result'])
+    row = _unit(session, empire, unit_id)
+    order = session.get(m.UniverseOrder, bombardment_id)
+    require(order is not None and order.kind == 'stargrave_bombard' and order.payload['unit_id'] == str(row.id),
+            'Esta ordem não é um bombardeio desta unidade.')
+    require(not order.resolved and row.payload.get('active_order_id') == str(order.id),
+            'Este bombardeio não está mais em preparação: não há o que cancelar.')
+    now = e.state.last_updated
+    result = {'unit_id': str(row.id), 'action': 'cancel', 'order_id': str(order.id),
+              'target_planet_id': order.payload['target_planet_id'], 'cancelled_at': now}
+    if data.get('preview'):
+        return result
+    engines = {str(empire.id): e}
+    owner_id = _besieged(session, order)
+    if owner_id:
+        engines |= store.engines(session, empire.universe_id, now, only={owner_id})
+    _end_bombardment(store, order, row, owner_id, engines, 'cancelled')
+    if owner_id:
+        store.save(session, owner_id, engines[str(owner_id)])
+    _order(session, empire, order_id, request, result)
+    session.flush()
+    return result
+
+
+def _besieged(session, order):
+    """The empire that read of this preparation, or None when it is extinct: the order is then a move."""
+    target = session.get(m.Planet, identifier(order.payload['target_planet_id']))
+    return target.empire_id if order.payload['mission'] == 'bombard' else None
+
+
+def _end_bombardment(store, order, row, owner_id, engines, cause):
+    """End a preparation before its time and tell both sides. The caller saves the engines."""
+    row.payload = {**row.payload, 'active_order_id': None, 'active_action': None}
+    order.payload, order.resolved = {**order.payload, 'applied': True, 'completion': cause}, True
+    store.report(engines[str(order.empire_id)], f'Operação Stargrave: {wording.BOMBARDMENT_ENDED[cause]}.')
+    if owner_id:
+        store.report(engines[str(owner_id)],
+                     f'O bombardeio estelar detectado não aconteceu, porque {wording.BOMBARDMENT_CANCELLED[cause]}.')
+
+
+def end_war(store, session, empire, e, other):
+    """Peace ends the bombardments that these two prepare against each other. The caller brought both up to now and saves ``e``."""
+    engines = {}
+    for order in session.scalars(select(m.UniverseOrder).where(
+            m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'stargrave_bombard',
+            m.UniverseOrder.resolved == False, m.UniverseOrder.empire_id.in_((empire.id, other.id)))
+            .order_by(m.UniverseOrder.due_at, m.UniverseOrder.id)).all():
+        owner_id = _besieged(session, order)
+        row = session.get(m.StellarUnit, identifier(order.payload['unit_id']))
+        # One that the Stargrave can no longer carry out says so when it is due.
+        if {order.empire_id, owner_id} == {empire.id, other.id} and row.payload.get('active_order_id') == str(order.id):
+            engines = engines or {str(empire.id): e, str(other.id): Engine(store.catalog, load(session, other, catalog=store.catalog))}
+            _end_bombardment(store, order, row, owner_id, engines, 'war_over')
+    if engines:
+        store.save(session, other.id, engines[str(other.id)])
+        session.flush()
 
 
 def _tell_target(store, session, order, engines, cause):
