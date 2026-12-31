@@ -4,7 +4,7 @@ const {execFileSync}=require('node:child_process');
 const {launch}=require('./visual-qa/browser.cjs');
 const {caseKey,successfulCases,copyCase}=require('./visual-qa/case-cache.cjs');
 const {relationsFlow}=require('./visual-qa/relations-flow.cjs');
-const {phoneFlow,phoneScreens,phoneSizes,phoneData,phoneVisit}=require('./visual-qa/phone-flow.cjs');
+const {phoneFlow,phoneStates,phoneScreens,phoneSizes,phoneData,phoneVisit}=require('./visual-qa/phone-flow.cjs');
 const {masterFlow}=require('./visual-qa/master-flow.cjs');
 const {inspectLayout,exerciseNavigation,auditContentPages,inspectNavigationTargets}=require('./visual-qa/checks.cjs');
 const ROOT=path.resolve(__dirname,'..');
@@ -38,7 +38,10 @@ for(const [width,height]of [[1093,614],[390,650]])for(const profile of selectedP
 // Diplomacia, Mercado and Relatórios also on tablets, on phones on their side and on the smallest phone.
 const relations=['diplomacy','market','reports'];
 for(const [width,height]of [[768,1024],[820,1180],[1024,768],[844,390],[932,430],[360,640]])for(const profile of selectedPages)if(relations.includes(profile.id))cases.push({stateName:'populated',width,height,profile});
-for(const profile of phonePages)for(const [width,height]of phoneSizes)cases.push({stateName:'populated',width,height,profile});
+// On an upright tablet the order of an installation must lie above the edge.
+for(const profile of selectedPages)if(profile.id==='installations')cases.push({stateName:'populated',width:768,height:1024,profile});
+// The account comes before the game: it has no state.
+for(const stateName of Object.keys(phoneStates))for(const profile of phonePages)if(stateName==='populated'||profile.view!=='login')for(const [width,height]of phoneSizes)cases.push({stateName,width,height,profile});
 // STARZ_QA_SHARD=k/n runs the part k (from 0) of n, in an output folder of its own.
 const [shard,shards]=(process.env.STARZ_QA_SHARD??'0/1').split('/').map(Number);
 if(!(Number.isInteger(shard)&&Number.isInteger(shards)&&shard>=0&&shard<shards))throw Error('STARZ_QA_SHARD must be k/n, with k from 0 to n-1.');
@@ -50,7 +53,11 @@ async function main(){
  const fixtures=JSON.parse(execFileSync(process.env.STARZ_QA_PYTHON||path.join(ROOT,'.venv/bin/python'),[path.join(ROOT,'tests/visual-qa/fixtures.py')],{cwd:ROOT,encoding:'utf8',maxBuffer:5e6,stdio:['ignore','pipe','pipe'],env:{PATH:process.env.PATH,LANG:'C.UTF-8'}}));
  const output=path.resolve(process.env.STARZ_QA_OUTPUT||path.join(ROOT,'qa-artifacts/design'));
  if(![path.join(ROOT,'qa-artifacts'),path.join(ROOT,'.qa/runs')].some(base=>(output===base||output.startsWith(base+path.sep))))throw Error('Keep sanitized QA artifacts under repo qa-artifacts/ or .qa/runs/.');
- await fs.mkdir(output,{recursive:true});const reused=process.env.STARZ_QA_BUILD_DIR;
+ await fs.mkdir(output,{recursive:true});
+ // STARZ_QA_PARTS=n, from 2 to 3, runs all parts at the same time and joins their reports.
+ const parts=Number(process.env.STARZ_QA_PARTS||1);if(![1,2,3].includes(parts))throw Error('STARZ_QA_PARTS must be from 1 to 3.');
+ if(parts>1){process.exitCode=await require('./visual-qa/parts.cjs').runParts(__filename,parts,output);return;}
+ const reused=process.env.STARZ_QA_BUILD_DIR;
  const temp=reused?await fs.realpath(path.resolve(reused)):await fs.mkdtemp(path.join(os.tmpdir(),'starz-design-qa-'));
  if(reused&&(!temp.startsWith(path.join(ROOT,'.qa/runs')+path.sep)||!await fs.stat(path.join(temp,'index.html')).then(s=>s.isFile())))throw Error('Reusable QA build must be a local .qa/runs/ artifact.');
  let server,browser;
@@ -71,7 +78,7 @@ async function main(){
   const open=async({stateName,width,height,profile},touch,live)=>{
    const context=await browser.newContext({viewport:{width,height},hasTouch:touch,reducedMotion:profile.view||relations.includes(profile.id)?'reduce':'no-preference',deviceScaleFactor:width===1093?1.25:1,serviceWorkers:'block'});const page=await context.newPage(),errors=[];
    page.setDefaultTimeout(5000);page.on('pageerror',e=>errors.push(e.message));
-   const f=profile.view?phoneData(fixtures[stateName],profile.view):fixtures[stateName];
+   const f=profile.view?phoneData(fixtures[phoneStates[stateName]],profile.view,stateName):fixtures[stateName];
    if(profile.view)await context.addInitScript(([key,visit])=>localStorage.setItem(key,visit),phoneVisit(f));
    await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -96,8 +103,8 @@ async function main(){
    const {stateName,width,height,profile}=one,live={},screenshot=`${profile.id}-${stateName}-${width}x${height}.png`,started=Date.now();let context,page,errors=[],reach;
    try{
     ({context,page,errors}=await open(one,true,live));
-    reach=await phoneFlow(page,{view:profile.view,refuse:on=>{live.refuse=on;}});
-    if(!reach.passed)console.error(`${profile.id} ${width}x${height}: ${reach.problems.concat(reach.small).slice(0,6).join(' | ')}`);
+    reach=await phoneFlow(page,{view:profile.view,who:stateName,refuse:on=>{live.refuse=on;}});
+    if(!reach.passed)console.error(`${profile.id} ${stateName} ${width}x${height}: ${reach.problems.concat(reach.small).slice(0,6).join(' | ')}`);
     await page.screenshot({path:path.join(output,screenshot),timeout:20000});
    }catch(e){errors.push('Phone walk: '+e.message);}
    results.push({view:profile.id,state:stateName,viewport:{width,height},findings:[],navigation:reach?[reach]:[],errors,screenshot,ms:Date.now()-started});await context?.close();
