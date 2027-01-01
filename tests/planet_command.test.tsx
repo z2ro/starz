@@ -28,11 +28,11 @@ describe('Imperial Command Planet view', () => {
     render(<PlanetHeader state={state} />);
     expect(screen.getByText('Gaia')).toBeInTheDocument();
     expect(screen.getByText('Asterion · 2:-1 · Planeta 1')).toBeInTheDocument();
-    expect(screen.getByText('HOMEWORLD')).toBeInTheDocument();
-    expect(screen.getByLabelText('Homeworld — mundo principal do império')).toHaveClass('homeworld-badge');
-    expect(screen.getByLabelText('Homeworld — mundo principal do império')).not.toHaveClass('badge');
-    expect(document.querySelector('.homeworld-badge-wide')).toHaveTextContent('HOMEWORLD');
-    expect(document.querySelector('.homeworld-badge-compact')).toHaveTextContent('HOME');
+    expect(screen.getByText('Planeta natal')).toBeInTheDocument();
+    expect(screen.getByLabelText('Planeta natal: o mundo principal do império')).toHaveClass('homeworld-badge');
+    expect(screen.getByLabelText('Planeta natal: o mundo principal do império')).not.toHaveClass('badge');
+    expect(document.querySelector('.homeworld-badge-wide')).toHaveTextContent('Planeta natal');
+    expect(document.querySelector('.homeworld-badge-compact')).toHaveTextContent('Natal');
     expect(document.querySelector('.hero-kicker .ui-icon')).toHaveStyle({ '--icon': "url('/static/icons/stellar-atlas/icon-planet-active.svg')" });
   });
 

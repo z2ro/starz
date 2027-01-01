@@ -24,11 +24,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); window.history.replaceState({}, '', '/'); });
 
-it('starts with IMAGE, switches accessibly, persists preference and disposes when returning to IMAGE', async () => {
+it('starts with Imagem, switches accessibly, persists preference and disposes when returning to Imagem', async () => {
   const first = render(<PlanetHero {...props()} />);
-  expect(screen.getByRole('button', { name: 'IMAGE' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Imagem' })).toHaveAttribute('aria-pressed', 'true');
   expect(gpu.construct).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'PROCEDURAL' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Gerado' }));
   await waitFor(() => expect(document.querySelector('.planet-hero')).toHaveAttribute('data-visual-mode', 'procedural'));
   expect(localStorage.getItem(PLANET_VISUAL_PREFERENCE_KEY)).toBe('procedural');
   expect(screen.getByAltText('')).not.toBeVisible();
@@ -36,19 +36,19 @@ it('starts with IMAGE, switches accessibly, persists preference and disposes whe
   first.unmount(); expect(gpu.dispose).toHaveBeenCalledTimes(1);
   render(<PlanetHero {...props()} />);
   await waitFor(() => expect(gpu.construct).toHaveBeenCalledTimes(2));
-  expect(screen.getByRole('button', { name: 'PROCEDURAL' })).toHaveAttribute('aria-pressed', 'true');
-  fireEvent.click(screen.getByRole('button', { name: 'IMAGE' }));
+  expect(screen.getByRole('button', { name: 'Gerado' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Imagem' }));
   expect(screen.getByAltText('')).toBeVisible(); expect(gpu.dispose).toHaveBeenCalledTimes(2);
   expect(document.querySelector('canvas')).toBeNull(); expect(localStorage.getItem(PLANET_VISUAL_PREFERENCE_KEY)).toBe('image');
 });
 
-it('starts with PROCEDURAL on a planet with nothing built, whose image would show a station, unless the player chose the image', () => {
+it('starts with Gerado on a planet with nothing built, whose image would show a station, unless the player chose the image', () => {
   const empty = () => ({ ...props(), state: { ...planetSnapshot(), districts: {} } });
   const first = render(<PlanetHero {...empty()} />);
-  expect(screen.getByRole('button', { name: 'PROCEDURAL' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Gerado' })).toHaveAttribute('aria-pressed', 'true');
   first.unmount(); localStorage.setItem(PLANET_VISUAL_PREFERENCE_KEY, 'image');
   render(<PlanetHero {...empty()} />);
-  expect(screen.getByRole('button', { name: 'IMAGE' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Imagem' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 it('updates population/fleets and planet selection on the same renderer and clears suspended snapshots', async () => {
@@ -70,25 +70,25 @@ it('updates population/fleets and planet selection on the same renderer and clea
 
 it('falls back on unsupported WebGL, preserves requested preference and allows explicit retry', async () => {
   vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
-  const view = render(<PlanetHero {...props()} />); fireEvent.click(screen.getByRole('button', { name: 'PROCEDURAL' }));
-  expect(await screen.findByText('Procedural indisponível. Exibindo imagem.')).toBeInTheDocument();
+  const view = render(<PlanetHero {...props()} />); fireEvent.click(screen.getByRole('button', { name: 'Gerado' }));
+  expect(await screen.findByText('Planeta gerado indisponível. Exibindo imagem.')).toBeInTheDocument();
   expect(document.querySelector('.planet-hero')).toHaveAttribute('data-visual-mode', 'image'); expect(screen.getByAltText('')).toBeVisible();
   expect(gpu.construct).not.toHaveBeenCalled(); expect(localStorage.getItem(PLANET_VISUAL_PREFERENCE_KEY)).toBe('procedural');
   view.rerender(<PlanetHero {...props()} />); expect(gpu.construct).not.toHaveBeenCalled();
   vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(context());
-  fireEvent.click(screen.getByRole('button', { name: 'PROCEDURAL' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Gerado' }));
   await waitFor(() => expect(document.querySelector('.planet-hero')).toHaveAttribute('data-visual-mode', 'procedural'));
 });
 
 it('falls back and releases resources on startup, rendering failure and lost context', async () => {
   localStorage.setItem(PLANET_VISUAL_PREFERENCE_KEY, 'procedural'); gpu.start.mockImplementationOnce(() => { throw new Error('startup'); });
   const view = render(<PlanetHero {...props()} />);
-  await screen.findByText('Procedural indisponível. Exibindo imagem.'); expect(gpu.dispose).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: 'PROCEDURAL' }));
+  await screen.findByText('Planeta gerado indisponível. Exibindo imagem.'); expect(gpu.dispose).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Gerado' }));
   await waitFor(() => expect(gpu.construct).toHaveBeenCalledTimes(2));
   act(() => gpu.construct.mock.calls.at(-1)![2](new Error('frame failed')));
   expect(screen.getByAltText('')).toBeVisible(); expect(gpu.dispose).toHaveBeenCalledTimes(2);
-  fireEvent.click(screen.getByRole('button', { name: 'PROCEDURAL' })); await waitFor(() => expect(gpu.construct).toHaveBeenCalledTimes(3));
+  fireEvent.click(screen.getByRole('button', { name: 'Gerado' })); await waitFor(() => expect(gpu.construct).toHaveBeenCalledTimes(3));
   fireEvent(document.querySelector('canvas')!, new Event('webglcontextlost', { cancelable: true }));
   expect(screen.getByAltText('')).toBeVisible(); expect(gpu.dispose).toHaveBeenCalledTimes(3);
   view.unmount(); expect(gpu.disconnected).toHaveBeenCalled();
@@ -98,7 +98,7 @@ it('survives blocked storage and ignores invalid preference values', async () =>
   localStorage.setItem(PLANET_VISUAL_PREFERENCE_KEY, 'invalid'); expect(readPlanetVisualPreference()).toBe('image');
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
-  render(<PlanetHero {...props()} />); fireEvent.click(screen.getByRole('button', { name: 'PROCEDURAL' }));
+  render(<PlanetHero {...props()} />); fireEvent.click(screen.getByRole('button', { name: 'Gerado' }));
   await waitFor(() => expect(document.querySelector('.planet-hero')).toHaveAttribute('data-visual-mode', 'procedural'));
 });
 
@@ -107,7 +107,7 @@ it('cancels asynchronous startup in StrictMode and when switching away immediate
   expect(readPlanetVisualPreference()).toBe('procedural');
   const first = render(<StrictMode><PlanetHero {...props()} /></StrictMode>);
   await waitFor(() => expect(gpu.construct, document.querySelector('.planet-visual-notice')?.getAttribute('title') ?? '').toHaveBeenCalledTimes(1)); first.unmount(); expect(gpu.dispose).toHaveBeenCalledTimes(1);
-  render(<PlanetHero {...props()} />); fireEvent.click(screen.getByRole('button', { name: 'IMAGE' }));
+  render(<PlanetHero {...props()} />); fireEvent.click(screen.getByRole('button', { name: 'Imagem' }));
   await act(async () => {}); expect(gpu.construct).toHaveBeenCalledTimes(1);
 });
 

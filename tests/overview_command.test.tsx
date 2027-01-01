@@ -40,7 +40,7 @@ describe('Imperial Command Overview', () => {
 
   it('renders real worlds, marks homeworld and selects through the shell context', () => {
     const { setActivePlanetId } = renderOverview();
-    expect(screen.getAllByLabelText('Homeworld — mundo principal do império')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Planeta natal: o mundo principal do império')).toHaveLength(1);
     const homeworld = screen.getByRole('button', { name: 'Selecionar planeta Gaia' });
     expect(homeworld).toHaveAttribute('aria-pressed', 'true');
     expect(homeworld.querySelector('.planet-thumb')).toBeInTheDocument();
