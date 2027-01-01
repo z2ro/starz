@@ -64,7 +64,7 @@ export function productionStatus(catalog: ShellContext['catalog'], state: ShellC
  * A number without "até" holds for the coming minute. Where a stock may run out or a store may fill before that, the rate changes
  * on the way, and how is a rule that only the server works out: the number is then the most that it can be.
  */
-type Doubt = { /** Inputs that do not last a minute. */ lacks: string[]; /** Products whose full store would stop the work within a minute. */ fills: string[] };
+type Doubt = { /** Inputs that do not last a minute. */ lacks: string[]; /** Products whose store, not full yet, would stop the work within a minute. */ fills: string[] };
 type Work = Doubt & { /** How many times the amounts of one level it moves in one real minute. */ times: number };
 const unsure = ({ lacks, fills }: Doubt) => lacks.length + fills.length > 0;
 function workOf(catalog: ShellContext['catalog'], state: ShellContext['state'], district: District, path: string[] = []): Work {
@@ -83,7 +83,7 @@ function workOf(catalog: ShellContext['catalog'], state: ShellContext['state'], 
   const lacks = inputs.filter(id => { const { plants, made, others } = supply[id], use = times * district.processing[id] + others; return stock(id) <= 0 && plants || use - made > stock(id) + use * 1e-9; });
   const outputs = Object.keys(district.production), room = (id: string) => (state.storage?.[id] ?? Infinity) - stock(id);
   const stops = outputs.every(id => !near.some(item => id in item.processing) && room(id) <= near.reduce((sum, item) => sum + most(item) * (item.production[id] ?? 0), 0));
-  return { times, lacks, fills: stops ? outputs : [] };
+  return { times, lacks, fills: stops ? outputs.filter(id => !storeFull(stock(id), state.storage?.[id])) : [] };
 }
 
 /** What a stock gains and loses in one real minute. With `madeMost` or `usedMost` that number is the most that it can be, and there is no `net`. `full`: the store takes no more, so only what is used is made up for. */

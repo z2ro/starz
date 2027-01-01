@@ -155,6 +155,7 @@ describe('a number without "até" holds for a minute',()=>{
   expect(flow({mine:1,smelter:2},{raw_ore:0,refined_alloy:995},'raw_ore')).toMatchObject({usedMost:true,fills:['refined_alloy']});
   // A plant goes on while one of its products has room or is used here.
   expect(flow({twin:1},{refined_alloy:995},'raw_ore')).toEqual(sure(0,10,-10));expect(flow({smelter:1,works:1},{refined_alloy:995},'raw_ore')).toEqual(sure(0,10,-10));expect(flow({smelter:1,works:1},{refined_alloy:1000},'raw_ore')).toEqual(sure(0,10,-10));
+  expect(flow({twin:1},{refined_alloy:995,components:1000},'raw_ore')).toMatchObject({usedMost:true,fills:['refined_alloy']});
   // A plant without a product has no store to fill.
   expect(flow({burner:1},{},'raw_ore')).toEqual(sure(0,10,-10));
  });
