@@ -1,13 +1,12 @@
 import {WorkspaceHeader} from '../pixel-command/master/MasterUI';
 import {ContentPages} from '../pixel-command/ContentPages';
 import {apiRequest} from '../api/client';
-import {useQueries,useQuery,useQueryClient} from '@tanstack/react-query';
+import {useQueries,useQueryClient} from '@tanstack/react-query';
 import { Progress } from '../components/ui/Progress';
 import { Icon } from '../components/ui/Icon';
 import { OperationsView } from '../universe/OperationsView';
 import { Link, useSearchParams } from 'react-router-dom';
 import { missionNames } from '../universe/experience';
-import { useCustody } from '../universe/stellar';
 import { useState, type ReactNode } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { duration, fmt, label } from '../app/format';
@@ -18,7 +17,8 @@ import type { Fleet } from '../types/game';
 import type { Universe } from '../universe/types';
 import { useMedia } from './useMedia';
 import { CardPager, cardPages, useCardsPerPage } from './CardPages';
-import { berthsToAsk, repairRate, setAside, stranded, type Stranded } from './serverRules';
+import { berthsToAsk, CORE_HOLDS, LACKS_FUEL, ORDER_FAILED, repairRate, stranded, type Stranded } from './serverRules';
+import { useHeldFleets } from './useHeldFleets';
 import { saveMissionDraft } from '../universe/missionDraft';
 
 export function FleetWorkspace(){
@@ -35,20 +35,17 @@ function recallRefusal(fleet: Fleet): Stranded | undefined {
   const operation = fleet.operation ?? fleet.mission;
   if (operation === 'RETURN' || operation === 'CORE_RETURN') return { refusal: 'Já está voltando.' };
   if (operation === 'COLONIZE') return { refusal: 'Colonizando: não pode voltar.' };
-  return fleet.fuel_reserve !== undefined && fleet.fuel_reserve < fleet.fuel_cost ? { refusal: 'Falta combustível para voltar.' } : undefined;
+  return fleet.fuel_reserve !== undefined && fleet.fuel_reserve < fleet.fuel_cost ? { refusal: LACKS_FUEL } : undefined;
 }
 /** Only a fleet that arrived can be held with a core, have an order that was set aside, or lack the fuel from where it stands, so only then the server is asked. */
 function ArrivedOrders({ fleet, planetId, children }: { fleet: Fleet; planetId?: string; children: (refusal?: Stranded, held?: boolean) => ReactNode }) {
   const { state, catalog } = useOutletContext<ShellContext>(), berths = berthsToAsk(catalog, state, fleet);
-  const locked = (useCustody(planetId).data?.operations ?? []).filter(item => item.status === 'returning' && item.held_reason).map(item => item.fleet_id!), held = locked.includes(fleet.id);
-  // Asked again after each arrival: an answer from before it still has the order of a fleet that only arrived.
-  const arrival = Math.max(...state.fleets.filter(item => item.status === 'ARRIVED').map(item => item.arrival_at));
-  const open = useQuery({ queryKey: ['universe', 'orders', arrival], queryFn: () => apiRequest<Universe>('/api/universe'), refetchInterval: 10000 }).data?.missions, failed = setAside(open ?? [], state.observed_at ?? Date.now() / 1000);
+  const { locked, failed } = useHeldFleets(state, planetId);
   // The state does not say on which planet a fleet stands; the defenders of each planet do.
   const answers = useQueries({ queries: berths.map(world => ({ queryKey: ['universe', world.id], queryFn: () => apiRequest<Universe>(`/api/universe?planet_id=${world.id}`), refetchInterval: 10000 })) });
-  if (held) return children({ refusal: 'Retida no transporte do núcleo.' }, true);
-  if (!open) return children();
-  if (failed.includes(fleet.id)) return children({ help: ['A última ordem não pôde ser concluída. Tente chamar a frota de volta; se o servidor recusar, avise o administrador.'] }, true);
+  if (locked.includes(fleet.id)) return children({ refusal: CORE_HOLDS }, true);
+  if (!failed) return children();
+  if (failed.includes(fleet.id)) return children({ help: [ORDER_FAILED] }, true);
   const at = answers.findIndex(answer => answer.data?.defenses?.ships?.some(ship => fleet.ship_ids.includes(ship.id)));
   return children(stranded(catalog, state, fleet, at >= 0 ? berths[at].id : answers.every(answer => answer.data) ? null : undefined, n => fmt(n, 1), [...locked, ...failed]));
 }
