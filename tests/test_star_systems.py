@@ -24,7 +24,7 @@ from starz.persistent.service import PersistentStore
 from starz.universe import colonization_viability, generate_system, star_count
 import test_stellar_delivery as delivery_fixtures
 from tests import test_api, test_persistent_universe as sql_fixtures
-from tests.universe_state import new_engine, universe_catalog
+from tests.universe_state import SettledStore, new_engine, universe_catalog
 
 SEEDS = ('STARZ-PERSISTENT', 'STARZ-SAMPLE-2')
 # generate_system of a1a8aff, before the companions, for SEEDS[0] and x, y from -20 to 20.
@@ -180,7 +180,7 @@ class SeveralStars(unittest.TestCase):
             self.assertEqual(unit.state, 'operational')
 
     def test_no_route_tells_how_many_stars_an_unsurveyed_system_has(self):
-        store = PersistentStore(self.db, self.catalog, 'STARZ-ALPHA', clock=lambda: 1000)
+        store = SettledStore(self.db, self.catalog, 'STARZ-ALPHA', clock=lambda: 1000)
         routes.attempts.clear()
 
         async def answers():

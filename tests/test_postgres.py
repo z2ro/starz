@@ -16,11 +16,10 @@ from starz.data import DataValidationError
 from starz.api import galaxy_snapshot
 from starz.db import models as m
 from starz.db.store import load, utc
-from starz.persistent.service import PersistentStore
 from starz.universe import colonization_viability, generate_system
 from starz.settings import Settings
 from test_persistent_universe import raw_lines
-from tests.universe_state import new_engine, universe_catalog
+from tests.universe_state import SettledStore, new_engine, universe_catalog
 
 
 @unittest.skipUnless(Settings.from_env().test_database_url, 'TEST_DATABASE_URL required for PostgreSQL integration tests')
@@ -43,7 +42,7 @@ class PostgresTests(unittest.TestCase):
         self.empire_id = self.register('commander')
 
     def new_store(self, seed='STARZ-ALPHA'):
-        return PersistentStore(self.db, self.catalog, seed, clock=lambda: self.now)
+        return SettledStore(self.db, self.catalog, seed, clock=lambda: self.now)
 
     def register(self, name, store=None):
         with Session(self.db) as session, session.begin():

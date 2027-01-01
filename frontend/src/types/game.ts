@@ -2,7 +2,7 @@ export type Content = { id: string; name: string; description: string; category:
 export type District = Content & { duration: number; workforce: number; /** An order to build it does not ask for free workers; it uses them when it operates. */ builds_without_free_workers?: boolean; /** Its last level on a planet cannot be demolished. */ last_level_stays?: boolean; energy_generation: number; energy_consumption: number; production: Record<string, number>; processing: Record<string, number>; research_rate: number; population_capacity: number; industrial_capacity: number; construction_slots: number; shipyard_slots: number };
 export type ResearchDomain = 'civil' | 'military' | 'fundamental';
 export type ResearchJob = {active:string|null;remaining_work:number;complete_at:number|null;total_work?:number};
-export type Technology = Content & { future_unlocks?:string[]; domain?:ResearchDomain; tier?:number; kind?:'repeatable'|'breakthrough'; advances_tier?:number|null; milestones?:Record<string,Record<string,number>>; duration: number; unlocks: string[]; effects?: Record<string,number>; level_requires?: Record<string,number>; infrastructure?: Record<string,number> };
+export type Technology = Content & { future_unlocks?:string[]; domain?:ResearchDomain; tier?:number; kind?:'repeatable'|'breakthrough'; advances_tier?:number|null; milestones?:Record<string,Record<string,number>>; duration: number; unlocks: string[]; effects?: Record<string,number>; level_requires?: Record<string,number>; infrastructure?: Record<string,number>; level_cost_growth?: number };
 export type Hull = Content & {hull_points?:number;weapon_damage?:number;shield_points?:number;combat_class?:string; classification: string; role: string; mass: number; crew: number; duration: number; compatible_propulsion: string[]; combat_power?: number; cargo_capacity?: number; science_bonus?: number; carrier_capacity?: number };
 export type Propulsion = Content & { compatible_fuels: string[]; speed_factor: number; fuel_efficiency: number; thermal_load: number; signature: number };
 export type Fuel = Content & { energy_density: number; storage_factor: number };
@@ -14,7 +14,7 @@ export type Ship = { id: string; hull_id: string; propulsion_id: string; fuel_id
 /** A Stargrave of the player: the system where it stands, and while `state` is `transit` the system that it left, its destination and both times. */
 export type Stargrave = { id: string; state: string; x: number; y: number; destination_x?: number; destination_y?: number; departure_at?: number; arrival_at?: number };
 export type State = {
-  economic_districts: District[]; empire_levels?: Record<string,number>; research_work?: number | null; building_quotes?: Record<string,{cost:Record<string,number>;duration:number;level:number;next_level:number}>;
+  economic_districts: District[]; empire_levels?: Record<string,number>; research_work?: number | null; building_quotes?: Record<string,{cost:Record<string,number>;duration:number;level:number;next_level:number;/** False for the free first levels of the home planet that wait for no free energy and no free worker. */ asks_free_capacity?:boolean}>;
   observed_at?: number;
   system: { name: string; x: number; y: number; star: { stellar_class: string; mass: number; luminosity: number; age: number; activity: number }; companions?: Array<{ stellar_class: string; mass: number; luminosity: number; age: number; activity: number }>; planet: Planet };
   stocks: Record<string, number>;

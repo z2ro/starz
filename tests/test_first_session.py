@@ -8,11 +8,15 @@ from unittest.mock import patch
 
 from starz import api, pace
 from starz.data import Catalog, DataValidationError
-from starz.simulation import Engine
+from starz.persistent.service import PersistentStore
+from starz.simulation import FIRST_BUILDINGS, Engine
+from tests.universe_state import BASE, settle
 import test_empire_lifecycle as sql_fixtures
 
 CASES = Path(__file__).parent / 'fixtures' / 'production-forecast.json'
 START = 1000.0
+# An empire that was given its base, as those of the older versions, has no installation left to build in the guide.
+BUILT = list(FIRST_BUILDINGS)
 MONTH = 30 * 86400
 # What each case changes in a new empire, the speed of its universe, the resource and its price. `works` end after these seconds.
 PLANS = {
@@ -44,7 +48,7 @@ PLANS = {
 
 
 def engine(catalog, change):
-    e = Engine.new(catalog, 'FIRST-SESSION', 0, 0, START)
+    e = settle(Engine.new(catalog, 'FIRST-SESSION', 0, 0, START))
     e.state.districts.update(change.get('districts', {}))
     limits = e.storage_limits()
     for key, value in change.get('stocks', {}).items():
@@ -117,7 +121,7 @@ NEXT = {
 
 def next_level_case(catalog, key, level, more):
     """The answer that the screen reads, and what the engine gives with the next level and not without it. The speed is set by the caller."""
-    e = Engine.new(catalog, 'FIRST-SESSION', 0, 0, START)
+    e = settle(Engine.new(catalog, 'FIRST-SESSION', 0, 0, START))
     e.state.population_total = 2000
     e.state.districts.update({'solar_field': 9, key: level} if key != 'solar_field' else {key: level})
     e.state.universe['levels'].update(more.get('levels', {}))
@@ -172,20 +176,19 @@ class GuideState(sql_fixtures.Universe):
 
     def test_each_order_writes_its_step_and_no_other_order_does(self):
         empire, other = self.player('new'), self.player('neighbour')
-        self.assertEqual(self.done(empire), [])
+        self.assertEqual(self.done(empire), BUILT)
         self.store.run(empire, lambda e: e.state.stocks.update(refined_alloy=20000, components=20000))
-        for call, done in ((lambda e: e.build('ore_extractor', now=self.now[0]), []),
-                           (lambda e: e.build('processor', now=self.now[0]), ['processor']),
-                           (lambda e: e.research('energy_engineering', now=self.now[0]), ['processor', 'research']),
-                           (lambda e: e.build_ship(now=self.now[0]), ['ship', 'processor', 'research'])):
+        for call, done in ((lambda e: e.build('ore_extractor', now=self.now[0]), BUILT),
+                           (lambda e: e.research('energy_engineering', now=self.now[0]), [*BUILT, 'research']),
+                           (lambda e: e.build_ship(now=self.now[0]), [*BUILT, 'ship', 'research'])):
             self.store.run(empire, call)
             self.assertEqual(self.done(empire), done)
-        self.assertEqual(self.done(other), [])
+        self.assertEqual(self.done(other), BUILT)
 
     def test_another_ship_is_not_the_horizon(self):
         empire = self.player('trader', rich=True)
         self.store.run(empire, lambda e: e.build_ship('wayfarer_hull', now=self.now[0]))
-        self.assertEqual(self.done(empire), [])
+        self.assertEqual(self.done(empire), BUILT)
 
     def test_a_refused_order_writes_nothing(self):
         empire = self.player('poor')
@@ -193,7 +196,7 @@ class GuideState(sql_fixtures.Universe):
         for call in (lambda e: e.build('processor', now=self.now[0]), lambda e: e.build_ship(now=self.now[0]), lambda e: e.research('energy_engineering', now=self.now[0])):
             with self.assertRaises(DataValidationError):
                 self.store.run(empire, call)
-        self.assertEqual(self.done(empire), [])
+        self.assertEqual(self.done(empire), BUILT)
 
     def test_a_repeated_order_keeps_the_first_time(self):
         # These orders have no operation id: a request that comes twice is two orders. The second finds the step written.
@@ -212,10 +215,10 @@ class GuideState(sql_fixtures.Universe):
         ship, = self.ships(empire, 'scout_hull')
         sent = self.survey(empire, ship)
         state = self.snapshot(empire)
-        self.assertEqual((state['first_session'], state['fleets'][0]['operation'], state['fleets'][0]['status']), (['ship', 'mission'], 'SURVEY', 'TRANSIT'))
+        self.assertEqual((state['first_session'], state['fleets'][0]['operation'], state['fleets'][0]['status']), ([*BUILT, 'ship', 'mission'], 'SURVEY', 'TRANSIT'))
         self.until(sent['arrival_at'])
         state = self.snapshot(empire)
-        self.assertEqual((state['first_session'], state['fleets'][0]['operation'], state['fleets'][0]['status']), (['ship', 'mission'], 'RETURN', 'TRANSIT'))
+        self.assertEqual((state['first_session'], state['fleets'][0]['operation'], state['fleets'][0]['status']), ([*BUILT, 'ship', 'mission'], 'RETURN', 'TRANSIT'))
         # The guide says the time of the return during the way out: both ways take the same.
         self.assertAlmostEqual(state['fleets'][0]['arrival_at'] - sent['arrival_at'], sent['arrival_at'] - sent['departure_at'], delta=1)
         # It tells a fleet that explored from one that was called back by the place where it is.
@@ -223,11 +226,11 @@ class GuideState(sql_fixtures.Universe):
         self.until(state['fleets'][0]['arrival_at'])
         state = self.snapshot(empire)
         # At home the fleet does nothing: it is not being moved.
-        self.assertEqual((state['first_session'], state['fleets'][0]['operation'], state['fleets'][0]['status']), (['ship', 'mission', 'return'], 'STATIONED', 'ARRIVED'))
+        self.assertEqual((state['first_session'], state['fleets'][0]['operation'], state['fleets'][0]['status']), ([*BUILT, 'ship', 'mission', 'return'], 'STATIONED', 'ARRIVED'))
         again = self.survey(empire, ship)
         self.now[0] += 1
         self.recall(empire, again)
-        self.assertEqual(self.done(empire), ['ship', 'mission', 'return'])
+        self.assertEqual(self.done(empire), [*BUILT, 'ship', 'mission', 'return'])
 
     def test_a_survey_called_back_on_its_way_explored_nothing(self):
         empire = self.player('hesitant')
@@ -237,12 +240,12 @@ class GuideState(sql_fixtures.Universe):
         home = self.recall(empire, sent)
         fleet, = self.snapshot(empire)['fleets']
         self.assertEqual((fleet['x'], fleet['y']), (fleet['destination_x'], fleet['destination_y']))
-        self.assertEqual(self.done(empire), ['ship'])
+        self.assertEqual(self.done(empire), [*BUILT, 'ship'])
         self.until(home['arrival_at'])
-        self.assertEqual(self.done(empire), ['ship'])
+        self.assertEqual(self.done(empire), [*BUILT, 'ship'])
         sent = self.survey(empire, ship)
         self.until(sent['arrival_at'])
-        self.assertEqual(self.done(empire), ['ship', 'mission'])
+        self.assertEqual(self.done(empire), [*BUILT, 'ship', 'mission'])
 
     def test_two_surveys_at_once_tick_the_return_when_the_first_ship_is_home(self):
         empire = self.player('double')
@@ -255,9 +258,9 @@ class GuideState(sql_fixtures.Universe):
         self.assertLess(near['arrival_at'], far['arrival_at'])
         self.until(near['arrival_at'])
         state = self.snapshot(empire)
-        self.assertEqual(({fleet['status'] for fleet in state['fleets']}, state['first_session']), ({'TRANSIT'}, ['ship', 'mission']))
+        self.assertEqual(({fleet['status'] for fleet in state['fleets']}, state['first_session']), ({'TRANSIT'}, [*BUILT, 'ship', 'mission']))
         self.until(2 * near['arrival_at'] - near['departure_at'])
-        self.assertEqual(self.done(empire), ['ship', 'mission', 'return'])
+        self.assertEqual(self.done(empire), [*BUILT, 'ship', 'mission', 'return'])
 
     def test_a_recall_of_one_survey_leaves_the_other(self):
         empire = self.player('pair')
@@ -268,7 +271,7 @@ class GuideState(sql_fixtures.Universe):
         home = self.snapshot(empire)['system']
         other = self.send(empire, 'SURVEY', ships=[two], x=home['x'], y=home['y'] + 1)
         self.recall(empire, other)
-        self.assertEqual(self.done(empire), ['ship', 'mission'])
+        self.assertEqual(self.done(empire), [*BUILT, 'ship', 'mission'])
 
     def test_a_survey_whose_order_was_set_aside_still_explored(self):
         empire = self.player('unlucky')
@@ -277,10 +280,10 @@ class GuideState(sql_fixtures.Universe):
         self.now[0] = sent['arrival_at']
         with patch.object(self.store, 'resolve', side_effect=RuntimeError('broken')):
             self.store.tick()
-        self.assertEqual(self.done(empire), ['ship', 'mission'])
+        self.assertEqual(self.done(empire), [*BUILT, 'ship', 'mission'])
         home = self.recall(empire, sent)
         self.until(home['arrival_at'])
-        self.assertEqual(self.done(empire), ['ship', 'mission', 'return'])
+        self.assertEqual(self.done(empire), [*BUILT, 'ship', 'mission', 'return'])
 
     def test_a_demolition_and_a_lost_ship_take_no_step_out(self):
         empire = self.player('unhappy')
@@ -290,7 +293,7 @@ class GuideState(sql_fixtures.Universe):
         self.store.run(empire, lambda e: e.demolish('processor', now=self.now[0]))
         self.store.run(empire, lambda e: e.state.ships.clear())
         state = self.snapshot(empire)
-        self.assertEqual((state['districts']['processor'], state['ships'], state['first_session']), (1, [], ['ship', 'processor']))
+        self.assertEqual((state['districts']['processor'], state['ships'], state['first_session']), (1, [], [*BUILT, 'ship']))
 
     def test_an_empire_without_the_record_gets_none(self):
         empire = self.player('old')
@@ -316,17 +319,17 @@ class GuideState(sql_fixtures.Universe):
         self.now[0] = sent['arrival_at']
         self.store.tick()
         state = self.snapshot(empire)
-        self.assertEqual((state['fleets'][0]['operation'], state['first_session']), ('STATIONED', ['ship']))
+        self.assertEqual((state['fleets'][0]['operation'], state['first_session']), ('STATIONED', [*BUILT, 'ship']))
 
     def test_the_empire_after_an_extinction_starts_from_zero(self):
         empire = self.player('lost')
-        self.store.run(empire, lambda e: e.build('processor', now=self.now[0]))
-        self.assertEqual(self.done(empire), ['processor'])
+        self.store.run(empire, lambda e: e.build_ship(now=self.now[0]))
+        self.assertEqual(self.done(empire), [*BUILT, 'ship'])
         self.extinguish(empire)
         with sql_fixtures.Session(self.db) as session, session.begin():
-            again = self.store.create_player(session, 'lost').id
+            again = PersistentStore.create_player(self.store, session, 'lost').id
         state = self.snapshot(again)
-        self.assertEqual((state['first_session'], len(state['planets']), sum(state['empire_levels'].values()), state['ships']), ([], 1, 1, []))
+        self.assertEqual((state['first_session'], len(state['planets']), sum(state['empire_levels'].values()), state['ships'], state['districts']), ([], 1, 1, [], {}))
 
 
 def write_cases():

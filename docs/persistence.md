@@ -62,7 +62,7 @@ marca o homeworld de impérios existentes como mapeado e preenche missões antig
 Downgrade remove tabelas na ordem inversa das FKs. O primeiro acesso cria o universo
 `Persistent Universe` com a seed de `STARZ_UNIVERSE_SEED`; reinício não reseta seed.
 O cadastro cria, em uma transação, conta, sessão, império, homeworld de índice 0 em um
-sistema viável, `home_planet_id`, stocks, distritos e a primeira pesquisa concluída.
+sistema viável, `home_planet_id`, stocks e a primeira pesquisa concluída.
 As referências de conteúdo de um império são validadas quando ele é carregado.
 
 Compose espera `service_healthy` no banco, conforme a

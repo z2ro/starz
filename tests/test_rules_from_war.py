@@ -27,7 +27,7 @@ import test_empire_lifecycle as lifecycle_fixtures
 import test_many_empires as many_fixtures
 import test_persistent_universe as sql_fixtures
 from test_combat3 import engine, ship, unit
-from tests.universe_state import ROOT
+from tests.universe_state import ROOT, settle
 
 HOUR = 3600
 # The name of the place is taken out of the line before it is compared.
@@ -362,7 +362,7 @@ class LastWell(unittest.TestCase):
         cls.catalog = Catalog.load('game_data', 'persistent_data')
 
     def colony(self, wells):
-        e = Engine.new(self.catalog, 'seed', 0, 0, 0)
+        e = settle(Engine.new(self.catalog, 'seed', 0, 0, 0))
         e.state.districts['volatile_well'] = wells
         return e
 

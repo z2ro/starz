@@ -25,8 +25,8 @@ O banco usa **5545**, serviços `universe-app`/`universe-db`, projeto
 
 ## Abertura e desenvolvimento
 
-O homeworld começa com extração, processamento, combustível, pesquisa e estaleiro
-funcionais. Recursos são **locais**. Amplie energia e habitação antes de comprometer
+O homeworld começa sem nenhuma instalação; nele, o primeiro nível de oito instalações não
+custa recursos e leva 1/20 do tempo. Recursos são **locais**. Amplie energia e habitação antes de comprometer
 trabalhadores e tripulações. O console Universo apresenta custos reais por nível;
 Economia mostra fluxos nominais já modificados pela tecnologia. Energia/workforce
 continuam reduzindo produção e throughput de pesquisa quando insuficientes.
@@ -172,7 +172,7 @@ cerca de 17 minutos a 600×. A extinção são dias reais.
     data prevista, tudo o que entregou.
   - Núcleos, Stargraves e projetos seguem [D11-C](game-design/combat-custody-transfer.md). O núcleo de
     uma Stargrave que nunca se moveu vai para a órbita do antigo planeta natal.
-  - A conta continua. O próximo login funda um império novo, com a abertura normal e nova
+  - A conta continua. O próximo login funda um império novo, sem nada construído e com nova
     proteção, e uma mensagem explica o que aconteceu até ser lida.
 - **Planeta natal e colônias:** nenhuma ação de guerra muda o dono de um planeta.
 
@@ -351,7 +351,7 @@ avançado para o heartbeat. Por isso, com esta versão ainda no ar:
 Se uma estrela foi usada duas vezes, o downgrade deixa de fora a regra antiga de unicidade.
 
 Os geradores, modelos, shaders e paleta aprovados permanecem os mesmos. Planet View
-mantém IMAGE/PROCEDURAL e fallback. O console também tem imagem de fallback.
+mantém Imagem/Gerado e fallback. O console também tem imagem de fallback.
 Presença de naves depende das entidades reais; lua/estação UNKNOWN não aparecem.
 
 ## Validação

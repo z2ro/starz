@@ -63,6 +63,12 @@ class GameState:
 # Each level of a generator yields this much more than the previous one, so energy keeps up with
 # exponential costs the way production does.
 ENERGY_GROWTH = 1.15
+# The base that the guide of the first session builds, in its order. FirstSessionGuide shows it.
+FIRST_BUILDINGS = ('solar_field', 'orbital_shipyard', 'civil_district', 'ore_extractor', 'research_lab', 'processor')
+# What a new empire has, also after an extinction. An empire used to start with its installations built, worth about 8,900 alloy and
+# 1,780 components more than the first levels that are free now. 4,000 + 8,900 and 1,800 + 1,780, rounded, give that value back: with it
+# a player who comes every 6 hours reaches the tiers II and III as early as before (docs/game-design/accelerated-match.md).
+FIRST_STOCKS = {'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 13000, 'components': 3600, 'ion_fuel': 400, 'fusion_fuel': 100}
 
 
 class Engine:
@@ -73,13 +79,12 @@ class Engine:
 
     @classmethod
     def new(cls, catalog: Catalog, seed: str, x: int, y: int, now: float) -> "Engine":
-        """Opening state of an empire whose homeworld is planet 0 of the system at ``x``, ``y``."""
+        """Opening state of an empire whose homeworld is planet 0 of the system at ``x``, ``y``: people and stocks, and nothing built."""
         return cls(catalog, GameState(
             seed, x, y, home_system_x=x, home_system_y=y, last_updated=now,
-            stocks={'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 400, 'fusion_fuel': 100},
-            districts={'civil_district': 2, 'solar_field': 5, 'ore_extractor': 1, 'research_lab': 1, 'processor': 1, 'volatile_well': 1, 'fuel_refinery': 1, 'orbital_shipyard': 1},
+            stocks=dict(FIRST_STOCKS),
             system_knowledge={f'{x}:{y}': now},
-            universe={'levels': {'orbital_engineering': 1}, 'reports': [], 'mode': 'persistent', 'first_session': {}},
+            universe={'levels': {'orbital_engineering': 1}, 'reports': [], 'mode': 'persistent', 'first_session': {'landed': now}},
             research={'active': None, 'complete_at': None, 'completed': ['orbital_engineering'], 'completed_at': {'orbital_engineering': now}},
             notices=['Universo persistente: a produção, pesquisa e frotas continuam enquanto você está offline.'],
         ))
@@ -94,12 +99,16 @@ class Engine:
             record.setdefault(step, self.state.last_updated)
 
     def first_session(self) -> list[str] | None:
-        """Steps that are done. A survey counts while it is on its way and is written at its arrival: until then it may be called back."""
+        """Steps that are done. A survey counts while it is on its way and is written at its arrival: until then it may be called back.
+
+        An installation counts from its order. An empire whose record has no ``landed`` was given all of them at its start.
+        """
         record = self.state.universe.get('first_session')
         if record is None:
             return None
+        built = [key for key in FIRST_BUILDINGS if key in record or 'landed' not in record]
         surveying = any(fleet['status'] == 'TRANSIT' and fleet.get('mission') == 'SURVEY' for fleet in self.state.fleets)
-        return [step for step in ('ship', 'processor', 'research', 'mission', 'return') if step in record or step == 'mission' and surveying]
+        return built + [step for step in ('ship', 'research', 'mission', 'return') if step in record or step == 'mission' and surveying]
 
     def advance(self, now: float | None = None) -> None:
         ensure_defenses(self.catalog,self.state)
@@ -298,6 +307,8 @@ class Engine:
             item=self.catalog.get('defenses',unit['type'])
             consumption+=item.energy_consumption
             population_demand+=item.workforce
+        # The people of a planet without a civil district can still build: one.
+        construction_slots = max(1, construction_slots)
         generation *= 1 + effect(self.catalog, self.state, 'energy')
         population_demand /= 1 + effect(self.catalog, self.state, 'workforce')
         research_rate *= 1 + effect(self.catalog, self.state, 'research')
@@ -371,19 +382,19 @@ class Engine:
         if district_id=='orbital_battery':return build_defense(self,'point_defense')
         district: District = self.catalog.get("districts", district_id)  # type: ignore[assignment]
         require_available(self.catalog, self.state, district)
-        capacities = self.capacities()
-        if capacities["available_population"] < district.workforce and not district.builds_without_free_workers:
+        capacities, quote = self.capacities(), building_quote(self.catalog, self.state, district_id)
+        asks = quote.get('asks_free_capacity', True)
+        if asks and capacities["available_population"] < district.workforce and not district.builds_without_free_workers:
             raise DataValidationError("população disponível insuficiente")
-        if district.energy_consumption > 0 and capacities["energy_generation"] - capacities["energy_consumption"] < district.energy_consumption:
+        if asks and district.energy_consumption > 0 and capacities["energy_generation"] - capacities["energy_consumption"] < district.energy_consumption:
             raise DataValidationError("capacidade energética insuficiente")
         if capacities['construction_slots_available'] < 1:
             raise DataValidationError('slots de construção ocupados ou indisponíveis')
-        quote = building_quote(self.catalog, self.state, district_id)
         self._pay(quote['cost'])
         complete_at = self.state.last_updated + quote['duration']
         self.state.construction.append({"id": district_id, "complete_at": complete_at, "job_id": str(uuid4()), "started_at": self.state.last_updated})
-        if district_id == 'processor':
-            self.first('processor')
+        if district_id in FIRST_BUILDINGS:
+            self.first(district_id)
         return {"id": district_id, "complete_at": complete_at}
 
     def demolish(self, district_id: str, now: float | None = None) -> dict[str, Any]:

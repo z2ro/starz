@@ -14,6 +14,8 @@ DOMAINS = ('civil', 'military', 'fundamental')
 TIER_CAPACITY = (1, 3, 6, 10, 15)
 # Shown nowhere in the API; documented in docs/persistent-universe.md.
 RECRUIT = {'volatiles': 40, 'components': 4}
+# A new account has nothing. What grows fastest comes first (scripts/balance/simulate.py), then the ships and their fuel.
+BASE = ('solar_field', 'processor', 'ore_extractor', 'civil_district', 'research_lab', 'volatile_well', 'orbital_shipyard', 'fuel_refinery')
 MAIN_FUEL = {'chemical_drive': 'ion_fuel', 'nuclear_drive': 'fusion_fuel'}
 
 
@@ -195,6 +197,8 @@ class World:
         district = self.account.districts[key]
         if quote is None:
             return {r: math.inf for r in district['cost']}
+        if self.count(key) == quote['level']:
+            return dict(quote['cost'])  # Some first levels on the home planet cost nothing.
         return {r: math.ceil(v * quote['cost_growth'] ** self.count(key)) for r, v in district['cost'].items()}
 
     # Orders ------------------------------------------------------------------------------------------------------
@@ -227,8 +231,10 @@ class World:
         district, cost = self.economic[key], self.price(key)
         if any(n > self.state['storage'][r] for r, n in cost.items()) and key != 'storage_depot':
             return self.build('storage_depot', depth + 1)
+        quote = self.state['building_quotes'].get(key, {})
+        asks = quote.get('asks_free_capacity', True) or self.count(key) != quote['level']
         workers = self.account.districts[key]['workforce']
-        if self.free < workers and not self.account.districts[key]['builds_without_free_workers']:
+        if asks and self.free < workers and not self.account.districts[key]['builds_without_free_workers']:
             room = self.state['population']['capacity'] - self.state['population']['total']
             if room >= workers - self.free:
                 if not self.recruit(max(20, workers)):
@@ -238,7 +244,7 @@ class World:
             else:
                 return False
         power = self.account.districts[key]['energy_consumption']
-        if power > 0 and self.energy < power:
+        if asks and power > 0 and self.energy < power:
             return self.build('solar_field', depth + 1) if 'solar_field' not in self.queue else False
         if not self.affords(cost):
             return False
@@ -299,10 +305,17 @@ class World:
             self.energy += self.economic['processor']['energy_consumption']
             self.build('volatile_well')
 
+    def base(self):
+        """Builds the first level of each installation of the base. True while one is missing."""
+        missing = next((key for key in BASE if self.count(key) < 1), None)
+        if missing:
+            self.build(missing)
+        return missing is not None
+
     def grow(self):
         for _ in range(3):
             key = self.next_economy()
-            cost = self.price(key)['refined_alloy']
+            cost = self.price(key).get('refined_alloy', 0)
             if cost > self.budget:
                 income = self.share * self.made.get('refined_alloy', 0)
                 return self.account.wake((cost - self.budget) / income) if income else None
@@ -442,13 +455,16 @@ class Account:
                 options.append(f'{domain}_lab')
             elif science[domain]['capacity'] + pending < TIER_CAPACITY[min(tier, 5) - 1]:
                 options += ['research_lab', f'{domain}_lab']
-        return min(options, key=lambda k: home.price(k)['refined_alloy']) if options else None
+        return min(options, key=lambda k: home.price(k).get('refined_alloy', 0)) if options else None
 
     def available(self, key):
         return all(self.level(r) or self.home.levels.get(r) for r in self.districts[key]['requires'])
 
     def economy(self):
         home = self.home
+        if home.base():
+            return
+        self.mark('Base construída')
         home.unlock()
         capacity, population = home.state['population'], home.state['capacities']
         if capacity['capacity'] - population['workforce_demand'] - population['crew_committed'] < 25 and 'civil_district' not in home.queue:

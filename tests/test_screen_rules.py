@@ -15,7 +15,7 @@ from starz.data import DataValidationError
 from starz.economy import _paces
 from starz.persistent.service import way_home
 from starz.simulation import Engine
-from tests.universe_state import dispatch
+from tests.universe_state import dispatch, settle
 
 FILE = Path(__file__).parent / 'fixtures/screenRules.json'
 HOME = {'id': 'home', 'x': 0, 'y': 0, 'planet_index': 0}
@@ -23,7 +23,7 @@ LEVELS = ({}, {'orbital_engineering': 3, 'fuel_efficiency': 4, 'maintenance': 2}
 
 
 def engine(levels):
-    e = Engine.new(catalog, 'SCREEN-RULES', 0, 0, 1000)
+    e = settle(Engine.new(catalog, 'SCREEN-RULES', 0, 0, 1000))
     e.state.planet_id, e.state.planets, e.state.population_total = 'home', [HOME], 500
     e.state.universe = {'levels': {'orbital_engineering': 1, **levels}}
     e.state.districts = {'orbital_shipyard': 1, 'solar_field': 30, 'civil_district': 10}

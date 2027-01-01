@@ -8,7 +8,7 @@ import type { ShellContext } from '../components/shell/AppShell';
 import { PlanetProceduralView } from '../components/planet/PlanetProceduralView';
 import { planetArtworkFor } from '../visual/PlanetArtworkRegistry';
 import { useUniverse } from '../universe/useUniverse';
-import { readLocal, writeLocal } from '../universe/experience';
+import { readLocal, recommendation, writeLocal } from '../universe/experience';
 import { PixelIcon } from './PixelIcon';
 
 export function PixelCommand() {
@@ -18,19 +18,12 @@ export function PixelCommand() {
  useEffect(()=>{if(q.data)setSuggestions(readLocal(preference,true));},[preference,!!q.data]);
  const toggleSuggestions=(enabled:boolean)=>{setSuggestions(enabled);if(q.data)writeLocal(preference,enabled);};
  useEffect(()=>setSituation(false),[activePlanetId]);
- const p=state.system.planet,c=state.capacities;
- const now=state.observed_at??Date.now()/1000,away=new Set(state.fleets.filter(f=>f.status==='TRANSIT').flatMap(f=>f.ship_ids)),explorers=state.ships.filter(s=>['exploration','science'].includes(catalog.ships.find(h=>h.id===s.hull_id)?.role??''));
- const mission=c.energy_coverage<1||c.workforce_coverage<1
- ? {title:'Restabeleça a produção',text:'Verifique energia e trabalhadores antes de expandir.',path:'/development',cta:'Desenvolver planeta'}
- : !state.research.active?{title:'Laboratório disponível',text:'O próximo nível de pesquisa pode melhorar a produção, as viagens ou a expansão.',path:'/research',cta:'Escolher pesquisa'}
- : !explorers.length?{title:'Prepare a primeira exploradora',text:'Uma Horizon permite explorar os sistemas vizinhos.',path:'/shipyard',cta:'Abrir estaleiro'}
- : !explorers.some(s=>s.ready_at<=now&&!away.has(s.id))?{title:'Nenhuma exploradora livre agora',text:'Ela está em montagem ou em viagem. O botão Operações mostra quanto falta.',path:'/fleets',cta:'Ver frotas'}
- : {title:'Novos destinos à vista',text:'Compare os sistemas conhecidos e planeje sua próxima missão.',path:'/galaxy',cta:'Explorar mapa'};
+ const p=state.system.planet,mission=recommendation(catalog,state,state.observed_at??Date.now()/1000,q.data?.research);
  return <div className="strategy-command master-overview">
  <WorkspaceHeader title="Visão geral" icon="planet"/>
  <PixelPanel className="strategy-world master-planet-hero" label="Planeta atual">
  <div className="strategy-world-scene" data-visual-mode={!failed&&!imageMode?'procedural':'image'}><img src={planetArtworkFor(p).path} className="px-fallback" alt=""/>{!failed&&!imageMode&&<PlanetProceduralView state={state} catalog={catalog} snapshotReady={snapshotReady??true} orbitGuide onReady={()=>undefined} onFailure={()=>setFailed(true)}/>}</div>
- <header className="strategy-world-identity"><span className="px-kicker">{state.active_planet?.home?'MUNDO NATAL':'COLÔNIA'} · {state.system.x}:{state.system.y}</span><h2>{p.name}</h2><span>{state.system.name} · planeta {(state.active_planet?.planet_index??0)+1}</span></header>
+ <header className="strategy-world-identity"><span className="px-kicker">{state.active_planet?.home?'PLANETA NATAL':'COLÔNIA'} · {state.system.x}:{state.system.y}</span><h2>{p.name}</h2><span>{state.system.name} · planeta {(state.active_planet?.planet_index??0)+1}</span></header>
  <PlanetaryStatus state={state}/>
  <button className="short-situation" onClick={()=>setSituation(true)}>Abrir situação do planeta em tela cheia →</button>{situation&&<WorkspaceDialog title={p.name} onClose={()=>setSituation(false)}><PlanetaryStatus state={state}/></WorkspaceDialog>}
  <div className="strategy-world-modes"><PixelButton aria-pressed={!imageMode&&!failed} disabled={failed} onClick={()=>setImageMode(false)}>Procedural</PixelButton><PixelButton aria-pressed={imageMode||failed} onClick={()=>setImageMode(true)}>Imagem</PixelButton></div>

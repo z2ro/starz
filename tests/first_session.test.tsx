@@ -23,57 +23,65 @@ vi.mock('../frontend/src/universe/stellar',async original=>({...await original<o
 beforeEach(()=>{vi.useFakeTimers();server.universe={empire_id:'new-empire',name:'Nova',players:[{id:'new-empire',self:true,name:'Nova',planets:[],protected_until:NOW+604800}],missions:[],fleet_limit:2};server.answer.mockReset();});
 afterEach(()=>{cleanup();localStorage.clear();sessionStorage.clear();vi.restoreAllMocks();vi.useRealTimers();});
 
-/** What tests/test_first_session.py proves of a new empire. */
+const BASE=['solar_field','orbital_shipyard','civil_district','ore_extractor','research_lab','processor'],BUILT=Object.fromEntries(BASE.map(id=>[id,1]));
+/** What tests/test_start_from_nothing.py proves of a new empire. */
 function newEmpire(change:Partial<State>={}):State{
- const s=planetSnapshot();return {...s,observed_at:NOW,first_session:[],ships:[],fleets:[],construction:[],empire_levels:{orbital_engineering:1},planets:[{...s.planets![0],home:true}],districts:{processor:1,ore_extractor:1,orbital_shipyard:1},notices:['Universo persistente: a produção, pesquisa e frotas continuam enquanto você está offline.'],...change};
+ const s=planetSnapshot();return {...s,observed_at:NOW,first_session:[],ships:[],fleets:[],construction:[],empire_levels:{orbital_engineering:1},planets:[{...s.planets![0],home:true}],districts:{},capacities:{...s.capacities,energy_generation:0,energy_consumption:0,construction_slots:1,construction_slots_available:1},building_quotes:Object.fromEntries(BASE.map(id=>[id,{cost:{},duration:32,level:0,next_level:1}])),notices:['Universo persistente: a produção, pesquisa e frotas continuam enquanto você está offline.'],...change};
 }
 const horizon=(ready_at=NOW-1,id='horizon'):Ship=>({id,hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:3,mass:10,ready_at});
 const flight=(operation:string,change:Partial<Fleet>={}):Fleet=>({...planetSnapshot().fleets[0],id:'flight',ship_ids:['horizon'],operation,mission:operation==='SURVEY'?'SURVEY':'MOVE',status:'TRANSIT',x:0,y:0,destination_x:1,destination_y:0,departure_at:NOW-60,arrival_at:NOW+120,...change});
 /** The steps that the server writes, in its order. */
-const STEPS=['ship','processor','research','mission','return'],upTo=(step:string,change:Partial<State>={})=>newEmpire({first_session:STEPS.slice(0,STEPS.indexOf(step)+1),ships:[horizon()],...change});
+const STEPS=[...BASE,'ship','research','mission','return'],upTo=(step:string,change:Partial<State>={})=>newEmpire({first_session:STEPS.slice(0,STEPS.indexOf(step)+1),ships:[horizon()],districts:BUILT,capacities:planetSnapshot().capacities,building_quotes:undefined,...change});
 const way=(operation:string,change:Partial<Fleet>={})=>flight(operation,operation==='RETURN'?{x:1,y:0,destination_x:0,destination_y:0,...change}:change);
 const shell=(s:State,at='/universe')=><MemoryRouter initialEntries={[at]}><PixelShell state={s} catalog={catalog}>Tela</PixelShell></MemoryRouter>;
 const guide=()=>screen.queryByRole('dialog',{name:'Guia de primeiros passos'}),header=()=>document.querySelector('.px-header-actions')!.textContent;
-const open=()=>fireEvent.click(screen.getByRole('button',{name:/^Guia \d\/6$|^Guia concluído$|^Ajuda$/})),press=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
+const open=()=>fireEvent.click(screen.getByRole('button',{name:/^Guia \d\/7$|^Guia concluído$|^Ajuda$/})),press=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
 const title=()=>within(screen.getByRole('region',{name:'Guia de primeiros passos'})).getAllByRole('heading')[0].textContent,text=()=>document.querySelector('.ux-guide-body p')!.textContent;
 /** The pause in which the second click of a double click does nothing. */
 const settle=()=>act(()=>void vi.advanceTimersByTime(700));
 
 describe('the guide of the first session',()=>{
  it('opens by itself once for a new empire, and waits behind its button afterwards',()=>{
-  const view=render(shell(newEmpire()));expect(guide()).toBeTruthy();expect(title()).toBe('Veja o que você produz');
-  fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}));expect(guide()).toBeNull();expect(header()).toContain('Guia 0/6');
+  const view=render(shell(newEmpire()));expect(guide()).toBeTruthy();expect(title()).toBe('Ligue a energia');
+  fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}));expect(guide()).toBeNull();expect(header()).toContain('Guia 0/7');
   view.unmount();render(shell(newEmpire()));expect(guide()).toBeNull();open();expect(guide()).toBeTruthy();
  });
- it('ticks the first step when its link is followed, and has no button beside it but the one that skips',()=>{
-  const view=render(shell(newEmpire()));expect([...document.querySelectorAll('.ux-guide-actions>*')].map(el=>el.textContent)).toEqual(['Ver produção','Pular esta etapa']);
-  fireEvent.click(screen.getByRole('link',{name:'Ver produção'}));expect(guide()).toBeNull();expect(header()).toContain('Guia 1/6');
-  view.unmount();render(shell(newEmpire()));expect(header()).toContain('Guia 1/6');open();expect(title()).toBe('Construa a Horizon');
+ it('leaves the first step open when its link is followed, and has no button beside it but the one that skips',()=>{
+  const view=render(shell(newEmpire()));expect([...document.querySelectorAll('.ux-guide-actions>*')].map(el=>el.textContent)).toEqual(['Ver o Campo solar','Pular esta etapa']);
+  fireEvent.click(screen.getByRole('link',{name:'Ver o Campo solar'}));expect(guide()).toBeNull();expect(header()).toContain('Guia 0/7');
+  view.rerender(shell(newEmpire({first_session:['solar_field']})));expect(header()).toContain('Guia 1/7');open();expect(title()).toBe('Construa a Horizon');
  });
  it('takes a double click on the button that skips for one',()=>{
   render(shell(newEmpire()));press('Pular esta etapa');press('Pular esta etapa');expect(title()).toBe('Construa a Horizon');
-  fireEvent.click(screen.getByRole('link',{name:'Ir ao Estaleiro'}));expect(guide()).toBeTruthy();
-  settle();press('Pular esta etapa');expect(title()).toBe('Amplie o Processador');expect(header()).toContain('Guia 2/6');expect(screen.getByText('Construa a Horizon (pulada)')).toBeTruthy();
+  fireEvent.click(document.querySelector('.ux-guide-actions a')!);expect(guide()).toBeTruthy();
+  settle();press('Pular esta etapa');expect(title()).toBe('Abrigue gente e tire ferrita');expect(header()).toContain('Guia 2/7');expect(screen.getByText('Construa a Horizon (pulada)')).toBeTruthy();
  });
  it('goes to its end by skips alone, without closing',()=>{
-  render(shell(newEmpire()));for(let i=0;i<6;i++){press('Pular esta etapa');settle();}
+  render(shell(newEmpire()));for(let i=0;i<7;i++){press('Pular esta etapa');settle();}
   expect(screen.getByRole('heading',{name:'Seu império anda sozinho'})).toBeTruthy();expect(header()).toContain('Ajuda');expect(screen.queryByText(/^Guia concluído\./)).toBeNull();
  });
  it('ticks what the server has written and nothing else',()=>{
   const done=(s:State)=>[...guideProgress(s,{},true).done];
   // Ships, works and research without the record are no steps: the server writes them, once.
   expect(done(newEmpire({ships:[horizon()],districts:{processor:2},empire_levels:{orbital_engineering:2},fleets:[flight('RETURN')]}))).toEqual([]);
-  expect(done(newEmpire({first_session:['ship']}))).toEqual(['resources','ship']);expect(done(upTo('return'))).toEqual(['resources',...STEPS]);
+  // A step is done when all that it builds was ordered.
+  expect(done(newEmpire({first_session:['solar_field','ore_extractor','research']}))).toEqual(['energy']);expect(done(newEmpire({first_session:['solar_field','ore_extractor','civil_district','ship']}))).toEqual(['energy','base']);expect(done(newEmpire({first_session:['solar_field','orbital_shipyard','ship']}))).toEqual(['energy','ship']);
+  expect(done(upTo('return'))).toEqual(['energy','ship','base','mission','research','industry','return']);
+ });
+ it('keeps what who began with an older version has done, and leaves at the end who had finished',()=>{
+  // The server writes the whole base for them, also where their record had no second processor.
+  const at=(first_session:string[],skipped:string[]=[])=>{const p=guideProgress(upTo('return',{first_session}),{skipped},true);return p.current?.id??p.finished;};
+  expect(at(BASE)).toBe('ship');expect(at([...BASE,'ship'])).toBe('mission');expect(at([...BASE,'ship','research'])).toBe('mission');expect(at([...BASE,'ship','mission'])).toBe('research');expect(at([...BASE,'ship'],['resources','processor','research'])).toBe('mission');expect(at(STEPS)).toBe(true);
  });
  it('ticks with the guide closed, and keeps a step after a recall, a demolition and a lost ship',()=>{
   const view=render(shell(newEmpire()));fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}));
-  view.rerender(shell(upTo('mission',{fleets:[flight('SURVEY')]})));expect(header()).toContain('Guia 5/6');expect(guide()).toBeNull();
+  view.rerender(shell(upTo('mission',{fleets:[flight('SURVEY')]})));expect(header()).toContain('Guia 6/7');expect(guide()).toBeNull();
   view.rerender(shell(upTo('return',{fleets:[flight('RETURN')],ships:[],districts:{processor:1}})));expect(header()).toContain('Guia concluído');
  });
  it('says the same after a reload, and does not go back to the first step in another browser',()=>{
-  const s=upTo('mission',{fleets:[way('RETURN')]});let view=render(shell(s));expect(title()).toBe('Receba a nave de volta');expect(header()).toContain('Guia 5/6');
-  view.unmount();view=render(shell(s));expect(header()).toContain('Guia 5/6');
-  view.unmount();localStorage.clear();render(shell(s));expect(header()).toContain('Guia 5/6');
+  const s=upTo('mission',{fleets:[way('RETURN')]});let view=render(shell(s));expect(title()).toBe('Receba a nave de volta');expect(header()).toContain('Guia 6/7');
+  view.unmount();view=render(shell(s));expect(header()).toContain('Guia 6/7');
+  view.unmount();localStorage.clear();render(shell(s));expect(header()).toContain('Guia 6/7');
  });
  const silent=()=>{expect(screen.queryByRole('dialog')).toBeNull();expect(header()).toContain('Ajuda');expect(screen.queryByText(/^Guia concluído\./)).toBeNull();};
  const unprotected=()=>{server.universe={...server.universe,players:[{id:'new-empire',self:true,protected_until:null}]};};
@@ -97,42 +105,47 @@ describe('the guide of the first session',()=>{
  });
  it('starts from zero for the empire after an extinction',()=>{
   const view=render(shell(upTo('return')));open();press('Continuar jogando');expect(header()).toContain('Ajuda');
-  server.universe={...server.universe,empire_id:'second-empire'};view.rerender(shell(newEmpire()));expect(guide()).toBeTruthy();expect(header()).toContain('Guia 0/6');
+  server.universe={...server.universe,empire_id:'second-empire'};view.rerender(shell(newEmpire()));expect(guide()).toBeTruthy();expect(header()).toContain('Guia 0/7');
  });
  it('works in a browser that refuses its storage',()=>{
   // The page keeps in its memory what the storage refused, so this empire has a name of its own.
   server.universe={...server.universe,empire_id:'refused'};
   for(const method of ['getItem','setItem'] as const)vi.spyOn(Storage.prototype,method).mockImplementation(()=>{throw new DOMException('refused','SecurityError');});
-  const view=render(shell(newEmpire()));fireEvent.click(screen.getByRole('link',{name:'Ver produção'}));
-  view.unmount();render(shell(newEmpire()));expect(guide()).toBeNull();expect(header()).toContain('Guia 1/6');
+  const view=render(shell(newEmpire()));press('Pular esta etapa');
+  view.unmount();render(shell(newEmpire()));expect(guide()).toBeNull();expect(header()).toContain('Guia 1/7');
  });
  it('takes what it cannot read in the storage for nothing',()=>{
-  for(const broken of ['{','7','{"skipped":7}']){localStorage.setItem('starz.guide.v2.new-empire',broken);const view=render(shell(newEmpire()));expect(header()).toContain('Guia 0/6');view.unmount();}
+  for(const broken of ['{','7','{"skipped":7}']){localStorage.setItem('starz.guide.v2.new-empire',broken);const view=render(shell(newEmpire()));expect(header()).toContain('Guia 0/7');view.unmount();}
  });
  it('hides the manual until the end',()=>{
   const view=render(shell(newEmpire()));expect(screen.queryAllByText('Manual de bordo')).toEqual([]);
   fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}));view.rerender(shell(upTo('return')));open();expect(screen.getByRole('heading',{name:'Manual de bordo',hidden:true})).toBeTruthy();
  });
  it('closes when its link leads to the screen that is open',()=>{
-  render(shell(newEmpire(),'/economy'));fireEvent.click(screen.getByRole('link',{name:'Ver produção'}));expect(guide()).toBeNull();
+  render(shell(newEmpire(),'/development?building=solar_field'));fireEvent.click(screen.getByRole('link',{name:'Ver o Campo solar'}));expect(guide()).toBeNull();
  });
  it('chooses in the address what a step names',()=>{
   render(shell(newEmpire()));const to=(name:string)=>within(guide()!).getByRole('link',{name}).getAttribute('href');
-  expect([to('Construa a Horizon'),to('Amplie o Processador'),to('Inicie uma pesquisa'),to('Explore um sistema vizinho')]).toEqual(['/shipyard','/development?building=processor','/research?tech=energy_engineering','/galaxy']);
+  expect([to('Construa a Horizon'),to('Abrigue gente e tire ferrita'),to('Explore um sistema vizinho'),to('Comece a pesquisar'),to('Faça liga')]).toEqual(['/shipyard','/development?building=civil_district','/galaxy','/research?tech=energy_engineering','/development?building=processor']);
  });
  it('says at the end what comes next, the protection with its date and the long run',()=>{
   render(shell(upTo('return')));open();const said=()=>[...document.querySelectorAll('.ux-guide-body')].map(part=>part.textContent).join(' ');
   for(const part of ['Processador','Funde colônias e faça alianças ou guerras com outros jogadores','Astrofísica colonial',`Ninguém pode atacar você até ${stamp(NOW+604800)}`,'Stargrave: uma nave de guerra construída em torno de uma estrela'])expect(said()).toContain(part);
  });
+ it('names at its end what the base still lacks',()=>{
+  const named={...catalog,districts:[...catalog.districts,...[['volatile_well','Poço de voláteis'],['fuel_refinery','Refinaria de combustível'],['civil_district','Distrito civil']].map(([id,name])=>({...catalog.districts[0],id,name,workforce:0,energy_consumption:0}))]} as Catalog;
+  const said=(districts:Record<string,number>)=>{render(<MemoryRouter><PixelShell state={upTo('return',{districts:{...BUILT,...districts}})} catalog={named}>Tela</PixelShell></MemoryRouter>);open();const words=document.querySelector('.ux-guide-body p')!.textContent!;cleanup();localStorage.clear();return words;};
+  expect(said({})).toMatch(/^Falta da base: Poço de voláteis e Refinaria de combustível\. Construa o Poço de voláteis primeiro\. Depois, amplie o Processador/);expect(said({volatile_well:1})).toMatch(/^Falta da base: Refinaria de combustível\. Construa a Refinaria primeiro\./);expect(said({volatile_well:1,fuel_refinery:1})).toMatch(/^O nível 2 do Distrito civil dá mais uma equipe de construção\. Amplie o Distrito civil primeiro\. Depois, amplie/);expect(said({volatile_well:1,fuel_refinery:1,civil_district:2})).toMatch(/^Amplie o Processador sempre que puder/);
+ });
  it('names at the end the building to begin with, by its name in the catalog, until the empire has one',()=>{
   const named={...catalog,districts:[...catalog.districts,{...catalog.districts[0],id:'civil_lab',name:'Laboratório de Engenharia Civil'}]} as Catalog,none={capacity:1,specialized:0,rate:1},science={civil:none,military:none,fundamental:none};
   const end=(s:State)=>{render(<MemoryRouter><PixelShell state={s} catalog={named}>Tela</PixelShell></MemoryRouter>);open();return document.querySelector('.ux-guide-body')!.textContent;};
-  expect(end(upTo('return',{science}))).toContain('pesquise até Astrofísica colonial. Comece pelo Laboratório de Engenharia Civil, em Instalações. Ninguém');cleanup();localStorage.clear();
-  expect(end(upTo('return',{science:{...science,civil:{...none,specialized:1}}}))).not.toContain('Comece pelo');
+  expect(end(upTo('return',{science}))).toContain('pesquise até Astrofísica colonial. Ela pede o Laboratório de Engenharia Civil. Ninguém');cleanup();localStorage.clear();
+  expect(end(upTo('return',{science:{...science,civil:{...none,specialized:1}}}))).not.toContain('Ela pede');
  });
  it('stays closed after a double click on "Fechar", whose second click falls on the button of the guide',()=>{
   const view=render(shell(newEmpire())),at={clientX:600,clientY:25},close=(how:object)=>{fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}),how);expect(guide()).toBeNull();};
-  const again=(where:object)=>fireEvent.click(screen.getByRole('button',{name:/^Guia \d\/6$/}),where);close({...at,detail:1});again({...at,detail:2});expect(guide()).toBeNull();
+  const again=(where:object)=>fireEvent.click(screen.getByRole('button',{name:/^Guia \d\/7$/}),where);close({...at,detail:1});again({...at,detail:2});expect(guide()).toBeNull();
   // Another place, the keyboard before or after, and a later click are choices.
   again({clientX:300,clientY:25,detail:1});expect(guide()).toBeTruthy();settle();
   close({...at,detail:0});again({...at,detail:1});expect(guide()).toBeTruthy();
@@ -144,8 +157,8 @@ describe('the guide of the first session',()=>{
 
 describe('what the guide says while it waits',()=>{
  const quote={ore_extractor:{cost:{refined_alloy:1008},duration:980,level:1,next_level:2}},busy=planetSnapshot().capacities;
- const building=(change:Partial<State>={})=>upTo('research',{ships:[horizon(NOW+125)],construction:[{id:'processor',started_at:NOW,complete_at:NOW+900}],stocks:{refined_alloy:1008},building_quotes:quote,capacities:{...busy,construction_slots_available:1},...change});
- const button=()=>document.querySelector('.ux-guide-actions a')!;
+ const building=(change:Partial<State>={})=>upTo('research',{ships:[horizon(NOW+125)],construction:[{id:'processor',started_at:NOW,complete_at:NOW+900}],stocks:{refined_alloy:1008,ion_fuel:20},building_quotes:quote,capacities:{...busy,construction_slots_available:1},...change});
+ const button=()=>document.querySelector('.ux-guide-actions a')!,PAID={stocks:{refined_alloy:560,components:280,ion_fuel:20}};
  it('counts the assembly on the clock of the server, second by second, and then says how to explore',()=>{
   vi.setSystemTime((NOW-90000)*1000);render(shell(building()));expect(title()).toBe('Explore um sistema vizinho');expect(text()).toBe('Sua Horizon fica pronta em 3min. Enquanto isso, amplie o Extrator: o Processador vai gastar mais ferrita.');
   expect([button().textContent,button().getAttribute('href')]).toEqual(['Ver o Extrator','/development?building=ore_extractor']);
@@ -153,7 +166,7 @@ describe('what the guide says while it waits',()=>{
   act(()=>void vi.advanceTimersByTime(46000));expect(text()).toMatch(/^Toque em um sistema apagado/);expect(button().getAttribute('href')).toBe('/galaxy');
  });
  it.each([
-  ['is already larger',{districts:{processor:1,ore_extractor:2}}],['is already ordered',{construction:[{id:'processor',started_at:NOW,complete_at:NOW+900},{id:'ore_extractor',started_at:NOW,complete_at:NOW+900}]}],
+  ['is already larger',{districts:{...BUILT,ore_extractor:2}}],['is already ordered',{construction:[{id:'processor',started_at:NOW,complete_at:NOW+900},{id:'ore_extractor',started_at:NOW,complete_at:NOW+900}]}],
   ['has no team',{capacities:{...busy,construction_slots_available:0}}],['cannot be paid',{stocks:{refined_alloy:900}}],['has no price',{building_quotes:undefined}],['has a processor that does not grow',{construction:[]}],
  ] as [string,Partial<State>][])('does not speak of the Extrator when it %s',(_,change)=>{render(shell(building(change)));expect(text()).toBe('Sua Horizon fica pronta em 3min. Pode fechar o jogo: tudo continua.');});
  it('waits for the first Horizon, and for none when one is ready',()=>{
@@ -161,7 +174,7 @@ describe('what the guide says while it waits',()=>{
   view.rerender(shell(building({ships:[horizon(NOW+50),horizon(NOW-1,'b')]})));expect(text()).toMatch(/^Toque em/);
  });
  it('leads to the Estaleiro when there is no Horizon',()=>{
-  render(shell(upTo('research',{ships:[]})));expect(text()).toBe('Falta a Horizon. Construa uma no Estaleiro.');expect([button().textContent,button().getAttribute('href')]).toEqual(['Ir ao Estaleiro','/shipyard']);
+  render(shell(upTo('research',{ships:[],...PAID})));expect(text()).toBe('Falta a Horizon. Construa uma no Estaleiro.');expect([button().textContent,button().getAttribute('href')]).toEqual(['Ir ao Estaleiro','/shipyard']);
  });
  it('says when a Horizon that was called back can explore',()=>{
   render(shell(upTo('research',{fleets:[flight('RETURN',{destination_x:0,destination_y:0})]})));expect(title()).toBe('Explore um sistema vizinho');expect(text()).toBe('Sua Horizon volta em 2min. Depois, explore com ela.');
@@ -170,16 +183,16 @@ describe('what the guide says while it waits',()=>{
  it('counts both ways of the first mission, and on the way home leads to the star that was explored',()=>{
   const view=render(shell(upTo('mission',{fleets:[flight('SURVEY')]})));expect(title()).toBe('Receba a nave de volta');
   // 120 s to go and 180 s back.
-  expect(text()).toBe('A Horizon chega em casa em 5min. Ela volta sozinha. Quando ela chega ao destino, a estrela acende no mapa. Enquanto espera, guarde ligas para o Processador.');expect(button().getAttribute('href')).toBe('/fleets');
-  view.rerender(shell(upTo('mission',{fleets:[way('RETURN')]})));expect(text()).toBe('A Horizon chega em casa em 2min. No mapa, toque na estrela que acendeu para ver os planetas. Enquanto espera, guarde ligas para o Processador.');expect(button().getAttribute('href')).toBe('/galaxy');
+  expect(text()).toBe('A Horizon chega em casa em 5min. Ela volta sozinha. Quando ela chega ao destino, a estrela acende no mapa. Pode fechar o jogo: tudo continua.');expect(button().getAttribute('href')).toBe('/fleets');
+  view.rerender(shell(upTo('mission',{fleets:[way('RETURN')]})));expect(text()).toBe('A Horizon chega em casa em 2min. No mapa, toque na estrela que acendeu para ver os planetas. Pode fechar o jogo: tudo continua.');expect(button().getAttribute('href')).toBe('/galaxy');
   act(()=>void vi.advanceTimersByTime(121000));expect(text()).toBe('A Horizon está chegando em casa.');
  });
  it('leads to the map, and to no voyage, while no ship is on its way',()=>{
-  localStorage.setItem('starz.guide.v2.new-empire','{"skipped":["mission"]}');const view=render(shell(upTo('research')));expect([button().textContent,button().getAttribute('href')]).toEqual(['Abrir o mapa','/galaxy']);expect(text()).not.toContain('guarde ligas');
+  localStorage.setItem('starz.guide.v2.new-empire','{"skipped":["mission"]}');const view=render(shell(upTo('research',PAID)));expect([button().textContent,button().getAttribute('href')]).toEqual(['Abrir o mapa','/galaxy']);expect(text()).not.toContain('Pode fechar o jogo');
   view.rerender(shell(upTo('research',{fleets:[flight('SURVEY')]})));expect([button().textContent,button().getAttribute('href')]).toEqual(['Ver a viagem','/fleets']);
  });
  it('promises no planets of a system when the mission was skipped and no ship was sent',()=>{
-  localStorage.setItem('starz.guide.v2.new-empire','{"skipped":["mission"]}');render(shell(upTo('research')));
+  localStorage.setItem('starz.guide.v2.new-empire','{"skipped":["mission"]}');render(shell(upTo('research',PAID)));
   expect(title()).toBe('Receba a nave de volta');expect(text()).toBe('Depois de explorar, a Horizon volta sozinha, e o sistema visitado mostra seus planetas no mapa.');
  });
  it('does not take a Horizon that was called back for the one that explored',()=>{

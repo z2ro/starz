@@ -46,5 +46,10 @@ describe('the recommendation about the ships',()=>{
   ['a Horizon is ready',{},'Novos destinos à vista'],['it stands in a fleet',{fleets:fleet('ARRIVED')},'Novos destinos à vista'],
   ['it is being built',{ships:[{...planetSnapshot().ships[0],id:'a',hull_id:'scout_hull',ready_at:300}]},'Nenhuma exploradora livre agora'],['it is away',{fleets:fleet('TRANSIT')},'Nenhuma exploradora livre agora'],
   ['there is only a freighter',{ships:[{...planetSnapshot().ships[0],hull_id:'wayfarer_hull',ready_at:100}]},'Prepare a primeira exploradora'],['there is no ship',{ships:[]},'Prepare a primeira exploradora'],
+  ['nothing is built',{districts:{}},'Comece pelo Campo solar'],['the first work is under way',{districts:{},construction:[{id:'solar_field',started_at:0,complete_at:900}]},'Primeira obra em andamento'],
+  ['there is no laboratory',{districts:{solar_field:1},planets:[]},'Falta o Centro de Pesquisa'],['there is no yard',{districts:{solar_field:1,research_lab:1},planets:[],ships:[]},'Falta o Estaleiro'],
+  ['the yard may stand on another planet',{districts:{solar_field:1,research_lab:1},planets:[{},{}],ships:[]},'Prepare a primeira exploradora'],['the laboratory may stand on another planet',{districts:{solar_field:1},planets:[{},{}]},'Novos destinos à vista'],
+  ['the yard is gone and the Horizon is there',{districts:{solar_field:1,research_lab:1},planets:[{}]},'Novos destinos à vista'],['the yard stands',{districts:{solar_field:1,research_lab:1,orbital_shipyard:1},planets:[{}],ships:[]},'Prepare a primeira exploradora'],
+  ['the answer names no planets',{districts:{solar_field:1},planets:undefined},'Falta o Centro de Pesquisa'],
  ])('when %s',(_,change,title)=>{mount(busy(change));expect(document.querySelector('.strategy-transmission')).toHaveTextContent(`Transmissão · ${title}`);});
 });
