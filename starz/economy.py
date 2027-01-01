@@ -14,69 +14,26 @@ def _paces(plants: list[tuple], empty: set[str], full: set[str]) -> dict[str, fl
     """Batches a minute of each installation at this moment. ``plants``: (key, most batches, inputs, products), in the order of the IDs.
 
     A processor whose products are all full makes only what the others use now, and one without an input in stock works on what
-    the planet makes of it now. Each pace asks for the others, so they start from nothing and rise until they agree: a loop of
-    recipes that nobody uses, or that has nothing to start from, stands still.
+    the planet makes of it now. Each pace follows from others, so the rounds go on until nothing changes: in a chain of recipes
+    at least one more pace is final after each round.
     """
-    paces = {key: 0.0 if inputs else most for key, most, inputs, _ in plants}
-    makers, users = {}, {}
-    for key, _, inputs, products in plants:
-        for resource, amount in products.items(): makers.setdefault(resource, []).append((key, amount))
-        for resource, amount in inputs.items(): users.setdefault(resource, []).append((key, amount))
+    still = {key: 0.0 if inputs else most for key, most, inputs, _ in plants}
+    closed = {key for key, _, inputs, products in plants if inputs and full.issuperset(products)}
+    paces = dict(still)
 
-    def total(parts, resource, until=None):
-        amount = 0.0
-        for key, each in parts.get(resource, ()):
-            if key == until: break
-            amount += paces[key] * each
-        return amount
+    def made(resource, counts=lambda other: True): return sum(paces[key] * products.get(resource, 0) for key, _, _, products in plants if counts(key))
+    def used(resource, counts=lambda other: True): return sum(paces[key] * inputs.get(resource, 0) for key, _, inputs, _ in plants if counts(key))
 
-    def asked(resource, maker):
-        """What the others use of a full product and nobody else makes: of several makers, the first ID makes it, and the next ones what it cannot."""
-        amount, later = total(users, resource), False
-        for key, each in makers[resource]:
-            if key == maker: later = True
-            # A later one counts for what it makes anyway: it works for a product with room, or for the use of another one.
-            else: amount -= each * (min(paces[key], max((pace for r, pace in needs[key].items() if r != resource), default=0.0)) if later and key in needs else paces[key])
-        return max(0.0, amount)
-
-    processors, last = [plant for plant in plants if plant[2]], {}
-    needs = {key: dict.fromkeys(products, 0.0) for key, _, _, products in processors if full.issuperset(products)}
-    # A chain agrees in about as many rounds as it has plants. Only loops, and plants that wait for each other, need the other steps below.
-    for turn in range(400):
-        # Plants that go back and forth around the point where they agree: shorter steps, and shorter again. Whole ones between them, for those that agree already.
-        part = 1 if turn < 80 or turn % 20 == 0 else 4 if turn < 160 else 16 if turn < 260 else 64
-        before, asking = dict(paces), {key: dict(need) for key, need in needs.items()}
-        for key, most, inputs, products in processors:
-            pace = most
-            if key in needs:
-                needs[key] = {resource: asked(resource, key) / amount for resource, amount in products.items()}
-                pace = min(pace, max(needs[key].values(), default=0.0))
-            for resource, amount in inputs.items():
-                # ponytail: stable ID priority for competing processes; explicit priorities if the economy grows.
-                if resource in empty: pace = min(pace, max(0.0, total(makers, resource) - total(users, resource, until=key)) / amount)
-            paces[key] = pace
-        change = {key: paces[key] - before[key] for key, *_ in processors}
-        if all(abs(change[key]) <= 1e-12 * most for key, most, *_ in processors): return paces
-        if part > 1:
-            for key in change: paces[key] = before[key] + change[key] / part
-            for key in needs: needs[key] = {r: old + (needs[key][r] - old) / part for r, old in asking[key].items()}
-        elif len(processors) < turn < 80 and last:
-            # The same change again and again, each time `ratio` as large: go at once to where it ends.
-            size = sum(value * value for value in last.values())
-            ratio = sum(change[key] * last[key] for key in change) / size if size else 0.0
-            for key, most, *_ in processors:
-                end = before[key] + change[key] / (1 - ratio) if ratio < 1 - 1e-9 else most if change[key] > 0 else 0.0 if change[key] < 0 else paces[key]
-                paces[key] = min(most, max(0.0, end))
-            last = {}
-        else:
-            last = change
-    # No agreement: each one leaves an empty stock what those before it need, and nothing comes from nothing.
-    left = {}
-    for key, _, inputs, products in sorted(plants, key=lambda plant: bool(plant[2])):
-        paces[key] = min([paces[key], *(max(0.0, left.get(resource, 0.0)) / amount for resource, amount in inputs.items() if resource in empty)])
-        for resource, amount in inputs.items(): left[resource] = left.get(resource, 0.0) - amount * paces[key]
-        for resource, amount in products.items(): left[resource] = left.get(resource, 0.0) + amount * paces[key]
-    return paces
+    for _ in range(len(plants) + 1):
+        before = dict(paces)
+        for key, most, inputs, products in plants:
+            if not inputs: continue
+            # ponytail: stable ID priority for an empty input and for a full product; explicit priorities if the economy grows.
+            pace = min([most, *((made(resource) - used(resource, lambda other: other < key)) / amount for resource, amount in inputs.items() if resource in empty)])
+            if key in closed: pace = min(pace, max([0.0, *((used(resource) - made(resource, lambda other: other < key or other not in closed)) / amount for resource, amount in products.items())]))
+            paces[key] = max(0.0, pace)
+        if paces == before: return paces
+    return still  # Only recipes that wait for each other come here, and a test keeps them out of the catalogue: nothing comes from nothing.
 
 
 def produce(catalog: Catalog, stocks: dict[str, float], districts: dict[str, int], elapsed: float, coverage: float, limits: dict[str, float] | None = None) -> None:
@@ -85,7 +42,9 @@ def produce(catalog: Catalog, stocks: dict[str, float], districts: dict[str, int
     remaining = elapsed / 60
     plants = [(key, districts[key] * coverage, district.processing, district.production)
               for key in sorted(districts) if districts[key] > 0 for district in [catalog.get('districts', key)]]
-    while remaining > 0:
+    # A planet has some ten events until nothing changes any more. The bound is for recipes in a loop, which could go on for ever.
+    for _ in range(1000):
+        if remaining <= 0: break
         empty = {resource for _, _, inputs, _ in plants for resource in inputs if stocks.get(resource, 0) <= 0}
         full = {resource for resource, limit in limits.items() if stocks.get(resource, 0) >= limit}
         paces, made, used = _paces(plants, empty, full), {}, {}

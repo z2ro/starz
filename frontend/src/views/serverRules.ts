@@ -17,56 +17,22 @@ export const repairRate = (state: State) => 2 * (state.districts.orbital_shipyar
 
 /** An installation with the most batches that it can make, its inputs and its products. */
 export type Plant = { id: string; most: number; processing: Record<string, number>; production: Record<string, number> };
-/**
- * Batches of each installation at this moment: `_paces` in starz/economy.py, step by step, so that both end at the same numbers.
- * A processor whose products are all full makes only what the others use now.
- */
+/** Batches of each installation at this moment: `_paces` in starz/economy.py. A processor whose products are all full makes only what the others use now. */
 export function pacesOf(installations: Plant[], empty: (id: string) => boolean, full: (id: string) => boolean): Record<string, number> {
   const plants = [...installations].sort((a, b) => a.id < b.id ? -1 : 1), processors = plants.filter(plant => Object.keys(plant.processing).length);
-  const paces: Record<string, number> = Object.fromEntries(plants.map(plant => [plant.id, processors.includes(plant) ? 0 : plant.most]));
-  let needs: Record<string, Record<string, number>> = Object.fromEntries(processors.filter(plant => Object.keys(plant.production).every(full)).map(plant => [plant.id, Object.fromEntries(Object.keys(plant.production).map(id => [id, 0]))]));
-  const total = (kind: 'production' | 'processing', id: string, until?: string) => {
-    let amount = 0;
-    for (const plant of plants) { if (plant.id === until) break; if (id in plant[kind]) amount += paces[plant.id] * plant[kind][id]; }
-    return amount;
-  };
-  /** Of several makers of a full product, the first one makes what is used, and the next ones what it cannot. */
-  const asked = (id: string, maker: string) => {
-    let amount = total('processing', id), later = false;
-    for (const plant of plants) {
-      if (plant.id === maker) { later = true; continue; }
-      if (id in plant.production) amount -= plant.production[id] * (later && needs[plant.id] ? Math.min(paces[plant.id], Math.max(0, ...Object.entries(needs[plant.id]).filter(([other]) => other !== id).map(([, pace]) => pace))) : paces[plant.id]);
-    }
-    return Math.max(0, amount);
-  };
-  let last: Record<string, number> | undefined;
-  for (let turn = 0; turn < 400; turn++) {
-    const part = turn < 80 || turn % 20 === 0 ? 1 : turn < 160 ? 4 : turn < 260 ? 16 : 64, before = { ...paces }, asking = needs;
-    needs = { ...needs };
+  const closed = new Set(processors.filter(plant => Object.keys(plant.production).every(full)).map(plant => plant.id));
+  const still: Record<string, number> = Object.fromEntries(plants.map(plant => [plant.id, processors.includes(plant) ? 0 : plant.most])), paces = { ...still };
+  const total = (kind: 'production' | 'processing', id: string, counts = (_other: string) => true) => plants.reduce((sum, plant) => counts(plant.id) ? sum + paces[plant.id] * (plant[kind][id] ?? 0) : sum, 0);
+  for (let round = 0; round <= plants.length; round++) {
+    const before = { ...paces };
     for (const { id: key, most, processing, production } of processors) {
-      let pace = most;
-      if (needs[key]) { needs[key] = Object.fromEntries(Object.entries(production).map(([id, amount]) => [id, asked(id, key) / amount])); pace = Math.min(pace, Math.max(0, ...Object.values(needs[key]))); }
-      for (const [id, amount] of Object.entries(processing)) if (empty(id)) pace = Math.min(pace, Math.max(0, total('production', id) - total('processing', id, key)) / amount);
-      paces[key] = pace;
+      let pace = Math.min(most, ...Object.entries(processing).filter(([id]) => empty(id)).map(([id, amount]) => (total('production', id) - total('processing', id, other => other < key)) / amount));
+      if (closed.has(key)) pace = Math.min(pace, Math.max(0, ...Object.entries(production).map(([id, amount]) => (total('processing', id) - total('production', id, other => other < key || !closed.has(other))) / amount)));
+      paces[key] = Math.max(0, pace);
     }
-    const change = Object.fromEntries(processors.map(({ id }) => [id, paces[id] - before[id]]));
-    if (processors.every(({ id, most }) => Math.abs(change[id]) <= 1e-12 * most)) return paces;
-    if (part > 1) {
-      for (const { id } of processors) paces[id] = before[id] + change[id] / part;
-      for (const key of Object.keys(needs)) needs[key] = Object.fromEntries(Object.entries(asking[key]).map(([id, old]) => [id, old + (needs[key][id] - old) / part]));
-    } else if (turn > processors.length && turn < 80 && last) {
-      const was = last, size = processors.reduce((sum, { id }) => sum + was[id] ** 2, 0), ratio = size ? processors.reduce((sum, { id }) => sum + change[id] * was[id], 0) / size : 0;
-      for (const { id, most } of processors) paces[id] = Math.min(most, Math.max(0, ratio < 1 - 1e-9 ? before[id] + change[id] / (1 - ratio) : change[id] > 0 ? most : change[id] < 0 ? 0 : paces[id]));
-      last = undefined;
-    } else last = change;
+    if (processors.every(({ id }) => paces[id] === before[id])) return paces;
   }
-  const left: Record<string, number> = {};
-  for (const { id: key, processing, production } of [...plants.filter(plant => !processors.includes(plant)), ...processors]) {
-    for (const [id, amount] of Object.entries(processing)) if (empty(id)) paces[key] = Math.min(paces[key], Math.max(0, left[id] ?? 0) / amount);
-    for (const [id, amount] of Object.entries(processing)) left[id] = (left[id] ?? 0) - amount * paces[key];
-    for (const [id, amount] of Object.entries(production)) left[id] = (left[id] ?? 0) + amount * paces[key];
-  }
-  return paces;
+  return still;
 }
 
 type Place = { x: number; y: number };

@@ -1,6 +1,9 @@
 import random
 import unittest
+from graphlib import CycleError, TopologicalSorter
+from itertools import product
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from starz.economy import _paces, produce
 from starz.storage import BASE, GROWTH, storage_limits
@@ -56,6 +59,36 @@ class Recipes:
         return self.recipes[key]
 
 
+class CatalogueTests(unittest.TestCase):
+    """The ground under `_paces`: it goes through the recipes in rounds, which is enough only while none of them waits for itself."""
+    ADVICE = 'starz/economy.py `_paces`, and its copy `pacesOf` in frontend/src/views/serverRules.ts, work only for chains. Change the recipe, or write there what a loop does before you add it.'
+
+    def setUp(self):
+        self.districts = [(district.id, district.processing, district.production) for district in universe_catalog().items['districts'].values() if district.processing or district.production]
+
+    def test_the_recipes_have_no_loop(self):
+        comes_from = {}
+        for _, inputs, products in self.districts:
+            for resource in products:
+                comes_from.setdefault(resource, set()).update(inputs)
+        try:
+            TopologicalSorter(comes_from).prepare()
+        except CycleError as error:
+            self.fail(f'The recipes of the catalogue have a loop: {" <- ".join(error.args[1])}. {self.ADVICE}')
+
+    def test_the_plants_agree_whatever_is_empty_or_full(self):
+        # Also without a loop two plants can wait for each other, when they want the same empty stock. Then all of them stand still.
+        resources = sorted({resource for _, inputs, products in self.districts for resource in (*inputs, *products)})
+        plants = sorted((key, 30 if inputs else 1, inputs, products) for key, inputs, products in self.districts)
+        extracted = {resource for _, inputs, products in self.districts if not inputs for resource in products}
+        for kinds in product(('empty', 'full', 'some'), repeat=len(resources)):
+            empty, full = ({resource for resource, kind in zip(resources, kinds) if kind == wanted} for wanted in ('empty', 'full'))
+            paces = _paces(plants, empty, full)
+            # With room for a product, and each empty input out of the ground, somebody works.
+            if any(inputs and not full.issuperset(products) and empty.intersection(inputs) <= extracted for _, _, inputs, products in plants):
+                self.assertTrue(any(paces[key] > 0 for key, _, inputs, _ in plants if inputs), f'All stand still with {empty=} {full=}. {self.ADVICE}')
+
+
 class NothingForNothingTests(unittest.TestCase):
     """A processor whose products are all full makes only what the others use at that moment."""
     FULL = {'raw_ore': 1000.0, 'volatiles': 1000.0, 'refined_alloy': 50.0, 'components': 50.0}
@@ -92,36 +125,18 @@ class NothingForNothingTests(unittest.TestCase):
         self.same(self.after(recipes, {'ore': 90, 'alloy': 100, 'plates': 100, 'hulls': 100}), {'ore': 90, 'alloy': 100, 'plates': 100, 'hulls': 100})
         self.same(self.after(recipes, {'ore': 90, 'alloy': 100, 'plates': 100, 'hulls': 98}, minutes=9), {'ore': 88, 'alloy': 100, 'plates': 100, 'hulls': 100})
 
-    def test_a_loop_that_nobody_uses_stands_still(self):
-        recipes = {'turn': ({'x': 10, 'ore': 1}, {'y': 10}), 'back': ({'y': 10}, {'x': 10})}
-        self.same(self.after(recipes, {'ore': 90, 'x': 100, 'y': 100}), {'ore': 90, 'x': 100, 'y': 100})
-        # Nor does a loop start from nothing.
-        self.same(self.after({'turn': ({'x': 10}, {'y': 20}), 'back': ({'y': 10}, {'x': 10})}, {'x': 0, 'y': 0}), {'x': 0, 'y': 0})
-
-    def test_a_loop_makes_what_is_used_outside_of_it(self):
-        # One batch of `turn` gives 10 of y, and the 5 of x that it took ask `back` for 2.5 of them: 6 leave, so 0.8 batches.
-        recipes = {'turn': ({'x': 5, 'ore': 1}, {'y': 10}), 'back': ({'y': 5}, {'x': 10}), 'user': ({'y': 6}, {'z': 1})}
-        self.same(self.after(recipes, {'ore': 90, 'x': 100, 'y': 100, 'z': 0}), {'ore': 89.2, 'x': 100, 'y': 100, 'z': 1})
-
-    def test_plants_that_wait_for_each_other_agree(self):
-        # `a` comes first for the ore, but makes only what `c` uses, and `c` needs as much from `b`: half of the ore for each.
-        recipes = {'a': ({'ore': 1}, {'x': 1}), 'b': ({'ore': 1}, {'y': 1}), 'c': ({'x': 1, 'y': 1}, {'z': 1}), 'mine': ({}, {'ore': 1})}
-        self.same(self.after(recipes, {'ore': 0, 'x': 100, 'y': 0, 'z': 0}, {'a': 9, 'b': 9, 'c': 9, 'mine': 4}), {'ore': 0, 'x': 100, 'y': 0, 'z': 2})
-
-        # `q` takes the last `a` from the plant that makes the `b` it needs: the more it works, the less it can.
-        recipes = {'p': ({'b': 1, 'a': 1}, {'x': 1}), 'q': ({'a': 10, 'b': 1}, {'y': 10}), 'r': ({'a': 2}, {'b': 5}), 'mine': ({}, {'a': 1})}
-        ends = self.after(recipes, {'a': 0, 'b': 0, 'x': 0, 'y': 0}, {'p': 2.1, 'q': 1.4, 'r': .7, 'mine': 3.5})
-        self.same(ends, {'a': 0, 'b': 0, 'x': 2.1, 'y': 7 / 13})
-
-    def test_a_loop_that_gives_back_only_what_it_takes_works_at_its_most_for_a_small_use(self):
-        recipes = {'turn': ({'x': 10, 'ore': 1}, {'y': 10}), 'back': ({'y': 10}, {'x': 10}), 'user': ({'y': .001}, {'z': 1})}
-        self.same(self.after(recipes, {'ore': 90, 'x': 100, 'y': 100, 'z': 0}), {'ore': 89, 'x': 100, 'y': 99.999, 'z': 1})
-
-    def test_plants_that_never_agree_make_nothing_from_nothing(self):
-        plants = [('mine', 2, {}, {'d': 1}), ('p', 1, {'d': 10}, {'a': 3}), ('q', 4, {'a': 5, 'b': 2}, {'c': 2}), ('r', 4, {'d': 1, 'a': 1}, {'b': 10})]
-        paces = _paces(plants, {'b', 'd'}, {'a'})
-        for empty in 'bd':
-            self.assertGreaterEqual(sum(paces[key] * (products.get(empty, 0) - inputs.get(empty, 0)) for key, _, inputs, products in plants), -1e-9)
+    def test_recipes_in_a_loop_neither_go_on_for_ever_nor_make_something_from_nothing(self):
+        # `turn` and `back` ask each other for a bit more in every round: they do not agree, and only the mine works.
+        recipes = {'turn': ({'x': 5}, {'y': 10}), 'back': ({'y': 5}, {'x': 10}), 'user': ({'y': 6}, {'z': 1}), 'mine': ({}, {'ore': 5})}
+        self.assertEqual(_paces([(key, 9, *recipes[key]) for key in sorted(recipes)], set(), {'x', 'y'}), {'back': 0, 'mine': 9, 'turn': 0, 'user': 0})
+        # Here each event comes sooner than the one before it: the call ends all the same.
+        recipes = {'turn': ({'x': 1}, {'y': 1}), 'back': ({'ore': 5, 'y': 9}, {'x': 1}), 'mine': ({}, {'ore': 1}), 'well': ({}, {'y': 4})}
+        with patch('starz.economy._paces', wraps=_paces) as events:
+            ends = self.after(recipes, {'ore': 0, 'x': 100, 'y': 0}, {'turn': 7, 'back': 9, 'mine': 9, 'well': 1}, minutes=600)
+        self.assertLessEqual(events.call_count, 1000)
+        # At most what there was, and what the mine and the well make in this time.
+        self.assertLessEqual(ends['x'] + ends['y'], 100 + 4 * 600)
+        self.assertTrue(all(0 <= ends[key] <= 100 for key in ends))
 
     def test_a_store_stays_exactly_full_for_a_month(self):
         recipes = {'smelter': ({'ore': 2}, {'alloy': 6}), 'works': ({'alloy': 4}, {'parts': 1})}
@@ -134,9 +149,10 @@ class NothingForNothingTests(unittest.TestCase):
         stocks = {'ore': 90, 'gas': 90, 'x': 100, 'z': 0}
         self.same(self.after(recipes, stocks, {'a': 5, 'b': 5, 'user': 3}), {'ore': 87, 'gas': 90, 'x': 100, 'z': 3})
         self.same(self.after(recipes, stocks, {'a': 5, 'b': 5, 'user': 7}), {'ore': 85, 'gas': 88, 'x': 100, 'z': 7})
-        # The second one makes x anyway, beside the w that is used: the first one makes only the rest.
-        recipes = {'a': ({'ore': 1}, {'x': 1}), 'b': ({'gas': 1}, {'x': 1, 'w': 1}), 'user': ({'x': 3, 'w': 1}, {'z': 1})}
-        self.same(self.after(recipes, {**stocks, 'w': 100}, {'a': 5, 'b': 5, 'user': 1}), {'ore': 88, 'gas': 89, 'x': 100, 'w': 100, 'z': 1})
+
+    def test_of_two_that_want_the_same_empty_stock_the_first_goes_first(self):
+        recipes = {'a': ({'ore': 1}, {'x': 1}), 'b': ({'ore': 1}, {'y': 1}), 'mine': ({}, {'ore': 1})}
+        self.same(self.after(recipes, {'ore': 0, 'x': 0, 'y': 0}, {'a': 3, 'b': 3, 'mine': 4}), {'ore': 0, 'x': 3, 'y': 1})
 
     def test_a_plant_works_on_an_empty_stock_whatever_the_names_and_the_steps(self):
         for first, second in (('a', 'b'), ('b', 'a')):

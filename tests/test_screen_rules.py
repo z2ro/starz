@@ -164,22 +164,28 @@ def minute():
 
 
 def paces():
-    """How fast the installations of random chains and loops of recipes work, with full and empty stocks."""
+    """How fast the installations of random chains of recipes work, with full and empty stocks."""
     dice = random.Random(38)
-    for number in range(60):
+
+    def case(plants, empty, full):
+        return {'plants': [dict(zip(('id', 'most', 'processing', 'production'), plant)) for plant in plants], 'empty': sorted(empty), 'full': sorted(full),
+                'paces': {key: round(pace, 9) for key, pace in _paces(plants, empty, full).items()}}
+
+    for _ in range(60):
         names, plants = 'abcdef'[:dice.randint(3, 6)], []
         for index in range(dice.randint(2, 5)):
             inputs = dice.sample(names, dice.randint(1, 2))
-            # Two of three are chains, as in the catalogue: a recipe makes only what comes after its inputs.
-            rest = [name for name in names if name not in inputs and (number % 3 == 0 or name > max(inputs))]
+            # As in the catalogue, a recipe makes only what comes after its inputs: no loop.
+            rest = [name for name in names if name > max(inputs)]
             if rest:
                 plants.append([f'p{index}', dice.randint(1, 9), {name: dice.randint(1, 9) for name in inputs}, {name: dice.randint(1, 9) for name in dice.sample(rest, dice.randint(1, min(2, len(rest))))}])
         plants += [[f'mine{index}', dice.randint(1, 9), {}, {dice.choice(names): dice.randint(1, 9)}] for index in range(dice.randint(1, 2))]
         plants.sort()
         at = {name: dice.choice(('empty', 'full', 'full', 'some')) for name in names}
         empty, full = ({name for name in names if at[name] == kind} for kind in ('empty', 'full'))
-        yield {'plants': [dict(zip(('id', 'most', 'processing', 'production'), plant)) for plant in plants], 'empty': sorted(empty), 'full': sorted(full),
-               'paces': {key: round(pace, 9) for key, pace in _paces(plants, empty, full).items()}}
+        yield case(plants, empty, full)
+    # A loop that does not agree, which the catalogue must not have: only the mine works.
+    yield case([['back', 9, {'b': 5}, {'a': 10}], ['mine', 9, {}, {'c': 5}], ['turn', 9, {'a': 5}, {'b': 10}], ['user', 9, {'b': 6}, {'d': 1}]], set(), {'a', 'b'})
 
 
 def server():
