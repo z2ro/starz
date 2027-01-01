@@ -201,13 +201,13 @@ Comando: `python scripts/balance/logistics.py` (antes e depois; com dois fatores
 
 | Marco (dias) | Antes | Depois | Variação |
 |---|---|---|---|
-| Tier II | 1,08 | 1,08 | 0,0% |
-| Tier III | 5,20 | 5,21 | +0,2% |
-| Tier IV | 15,96 | 16,31 | +2,2% |
-| Tier V | 29,16 | 29,51 | +1,2% |
-| Ciência da Stargrave | 35,18 | 34,62 | −1,6% |
+| Tier II | 0,93 | 0,93 | 0,0% |
+| Tier III | 5,03 | 5,03 | 0,0% |
+| Tier IV | 15,91 | 16,11 | +1,2% |
+| Tier V | 30,43 | 30,57 | +0,5% |
+| Ciência da Stargrave | 35,54 | 36,11 | +1,6% |
 
-Essas duas regras mudaram a coluna "Depois" de 16,69 para 16,31 dias no Tier IV, de 29,94 para 29,51 no Tier V e de 35,05 para 34,62 na ciência da Stargrave (−1,2% a −2,3%); os tiers II e III ficaram iguais. Nenhum número do catálogo mudou. As partidas registradas em outros documentos não foram refeitas.
+`python scripts/balance/simulate.py 45` dá os mesmos dias da coluna "Depois". As duas colunas já têm o começo sem nada construído; o efeito dele está em [accelerated-match.md](accelerated-match.md).
 
 O jogador guloso não varia de forma contínua. Medido antes de 31/12/2026: × 15, 18 e 22 dão até +8,5% no Tier V, × 25 dá +1,3%, e × 30 e 35 dão +10,2%.
 
@@ -217,9 +217,9 @@ O jogador guloso não varia de forma contínua. Medido antes de 31/12/2026: × 1
 | Viagem, em horas da refinaria nível 1 | 0,1 → 1,3 | 4,5 → 45,4 | 46,8 → 467,8 |
 | Refinaria para uma viagem por dia | 1 → 1 | 1 → 2 | 2 → 10 |
 | Essa refinaria, em horas de Liga + Componentes | 0 → 0 | 0 → 0,1 | 0,1 → 6,0 |
-| Tripulação, em horas de Voláteis | 0,0 → 0,3 | 0,1 → 1,2 | 0,1 → 6,7 |
-| Fusão no estoque / teto | 19% → 2% | 58% → 9% | 42% → 4% |
-| Voláteis no estoque / teto | 10% → 10% | 49% → 100% | 36% → 83% |
+| Tripulação, em horas de Voláteis | 0,0 → 0,3 | 0,1 → 3,0 | 0,3 → 16,8 |
+| Fusão no estoque / teto | 1% → 0% | 1% → 0% | 0% → 0% |
+| Voláteis no estoque / teto | 16% → 16% | 75% → 49% | 83% → 10% |
 
 | Ida e volta, em horas da refinaria nível 1 | 1 sistema | 3 | 5 | 10 |
 |---|---|---|---|---|
@@ -228,13 +228,13 @@ O jogador guloso não varia de forma contínua. Medido antes de 31/12/2026: × 1
 | Leviathan | 0,5 → 4,9 | 1,5 → 14,7 | 2,5 → 24,5 | 4,9 → 48,9 |
 | Dominion | 0,8 → 8,2 | 2,5 → 24,8 | 4,1 → 41,2 | 8,2 → 82,3 |
 
-No dia 30, a refinaria de nível 10 deixaria faltar 33% dos Voláteis (o script imprime como −33% sem uso).
+Com a refinaria da viagem diária, o consumo de Voláteis passa da produção em 33% no dia 10 e em 235% no dia 30 (o script imprime como −33% e −235% sem uso).
 
-`OPEN`: sem frotas, os Voláteis continuam sobrando. O pacote colonial não foi escalado; das naves, só a carga da Wayfarer (4.7).
+`OPEN`: sem frotas, o consumo de Voláteis das instalações passa da produção em 17% no dia 10 e em 88% no dia 30. O pacote colonial não foi escalado; das naves, só a carga da Wayfarer (4.7).
 
 ## 4.9. Força da Stargrave (`IMPLEMENTED`, conjunto B escolhido pelo responsável em 31/12/2026)
 
-Comando: `python scripts/balance/stargrave.py [minutos entre batalhas]`. `STELLAR_RULES` tem o conjunto B; os outros existem só no script. Batalhas de seis rodadas em sequência, uma por hora; nada conserta a Stargrave entre elas. Orçamentos em Dominion.
+Comando: `python scripts/balance/stargrave.py [minutos entre batalhas]`. `STELLAR_RULES` tem o conjunto B; os outros existem só no script. Batalhas de seis rodadas em sequência, uma por hora. O dono ordena o conserto depois de cada batalha, e ele só vale se termina antes da seguinte ([Stargrave 4.6](stargrave.md)). Orçamentos em Dominion.
 
 **O tiro segue de nave em nave** (31/12/2026, escolha do responsável): o dano que sobra quando um tiro da Stargrave destrói uma nave vai para a próxima. Nenhum número de `STELLAR_RULES` mudou, e nenhuma outra unidade ganhou isso.
 

@@ -53,7 +53,7 @@ frota, sem alegar presença local. Preview não é formação, órbita ou posiç
 Planet View/Space Scene Live: o adapter reconhece os dez hulls. Mantém um representante
 identificado de presença comprovada no sistema; escala/posição são apresentação DEFAULT,
 não mecânica orbital. Trocar hull/população não recria o planeta. Cada modelo inspecionado
-é cacheado e descartado no unmount. Lua/estação continuam UNKNOWN e ocultas. IMAGE,
+é cacheado e descartado no unmount. Lua/estação continuam UNKNOWN e ocultas. Imagem,
 persistência da preferência, fallback e controle de snapshots permanecem intactos.
 
 Sem timestamp no snapshot da API, naves sem frota e sem `observedAt` explícito continuam

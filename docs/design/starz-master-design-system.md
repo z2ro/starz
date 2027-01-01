@@ -50,7 +50,7 @@ Shared styling is centralized in `master-ui.css`, scoped to `.master-ui`. No pag
 | `ContextInspector` / `PlanetaryStatus` | Contextual local facts, real warnings, physical data and existing action routes. |
 | `GameStatusBar` | Actual colony count/limit and selection; population management and retained contextual recommendations. |
 
-The existing AppShell owns API queries, authentication, snapshot readiness and selected planet. No new endpoint, polling loop, state store or gameplay inference was added. Moon/station/ship presence remains governed by the existing visual adapter. IMAGE fallback, operations, records, help and recommendation preference continue to work.
+The existing AppShell owns API queries, authentication, snapshot readiness and selected planet. No new endpoint, polling loop, state store or gameplay inference was added. Moon/station/ship presence remains governed by the existing visual adapter. The Imagem fallback, operations, records, help and recommendation preference continue to work.
 
 ## Validation policy
 
@@ -95,7 +95,7 @@ All captures below are actual Chromium renders with synthetic/in-memory engine s
 - `test:design-qa` with the installed Chromium path: **12/12 PASS**, including the new `display:contents` negative/positive clipping test.
 - `build` and `git diff --check`: PASS. Existing Vite config-loader/chunk-size warnings remain.
 - Overview browser matrix: **12/12 cases, zero layout findings, page errors or security events**, covering empty/populated 1672×941, 1920×1080, 1440×900, 1366×768, 390×844 plus populated 1093×614/DPR1.25 and 390×650.
-- Two real rendered **UI flows**, desktop/reference and phone-sized, PASS: resource/records/help/operations dialogs and Escape, keyboard IMAGE mode, procedural restoration, polling-driven stock/population refresh retaining the canvas and geographic identity, header/footer planet selection and four contextual destinations. The destination views retain their prior shell. No API write is permitted by this runner.
+- Two real rendered **UI flows**, desktop/reference and phone-sized, PASS: resource/records/help/operations dialogs and Escape, keyboard Imagem mode, procedural restoration, polling-driven stock/population refresh retaining the canvas and geographic identity, header/footer planet selection and four contextual destinations. The destination views retain their prior shell. No API write is permitted by this runner.
 - No backend, gameplay content, schema, procedural generator, shader, ship model or simulation formula changed. Existing data volumes and saves were not reset.
 
 ### Local owner review

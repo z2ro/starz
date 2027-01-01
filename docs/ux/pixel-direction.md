@@ -44,7 +44,7 @@ A primeira captura revelou um vazio sob o planeta em 1440px e margem externa her
 - 232 testes Vitest aprovados, execução serial; testes Node de planetas, registries, assets e ícones aprovados.
 - Cinco testes novos: dados locais/nominais, guia concluído dentro de Ajuda e persistência, fallback WebGL, progresso real e navegação, recomendação por capacidade e registros.
 - Browser QA com sessão de QA local existente; não envia ordens, não cria contas e não altera saves. Preferências do guia e último acesso continuam usando os mecanismos locais existentes.
-- Script `scripts/pixel_command_qa.cjs`: usa `PLAYWRIGHT_MODULE`, `CHROMIUM_PATH` e `STARZ_QA_STORAGE` (storageState privado fora do repositório). Captura quatro viewports, testa Ajuda/teclado, registros, IMAGE/PROCEDURAL, taxas e navegação real para Pesquisa, além de confirmar interface original intacta.
+- Script `scripts/pixel_command_qa.cjs`: usa `PLAYWRIGHT_MODULE`, `CHROMIUM_PATH` e `STARZ_QA_STORAGE` (storageState privado fora do repositório). Captura quatro viewports, testa Ajuda/teclado, registros, Imagem/Gerado, taxas e navegação real para Pesquisa, além de confirmar interface original intacta.
 - Primeiro teste de interação encontrou explicação de taxas sobrepondo atalho no mobile. Corrigida para expansão no fluxo do documento.
 
 ## Limites desta entrega
@@ -53,4 +53,4 @@ Não há aprovação artística do usuário ainda. Outras telas permanecem com a
 
 ### Resultado final do browser QA
 
-PASS funcional em Chromium: 1920×1080, 1440×900, 1366×768 e 390×844, sem overflow horizontal da página; font local carregada; sem erros JavaScript; zero POSTs de gameplay durante a verificação. Ajuda por teclado, progresso preservado, registros, comparação IMAGE/PROCEDURAL, disclosure de taxas, navegação para Pesquisa e retorno ao dashboard original confirmados. `tmp/pixel-direction/after/qa.json` contém as medidas e resultados. Capturas inspecionadas visualmente; aprovação artística final pendente.
+PASS funcional em Chromium: 1920×1080, 1440×900, 1366×768 e 390×844, sem overflow horizontal da página; font local carregada; sem erros JavaScript; zero POSTs de gameplay durante a verificação. Ajuda por teclado, progresso preservado, registros, comparação Imagem/Gerado, disclosure de taxas, navegação para Pesquisa e retorno ao dashboard original confirmados. `tmp/pixel-direction/after/qa.json` contém as medidas e resultados. Capturas inspecionadas visualmente; aprovação artística final pendente.

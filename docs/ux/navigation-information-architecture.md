@@ -13,6 +13,7 @@ Os grupos e rótulos seguem a estrutura solicitada. A direção visual permanece
 - `/planet` continua acessível como tela detalhada compatível com favoritos antigos, sem entrada principal no menu.
 - A visão geral leva à gestão de população em `/development?section=population`; selecionar uma colônia leva ao contexto da visão geral.
 - O planejador guarda um rascunho por ID persistente de planeta no `sessionStorage` da aba: naves, missão, destino, índice e carga. Não mistura impérios/planetas e não persiste uma cotação antiga. Antes do envio é necessário calcular novamente.
+- Depois de uma ordem aceita, as naves, os módulos e a cotação saem do rascunho, e a carga que foi enviada volta a 20. Missão e destino ficam. Assim, depois de uma entrega estelar, o projeto continua escolhido para a próxima.
 - Contexto explícito de Galáxia ou frota substitui os campos correspondentes do rascunho. Coordenadas explícitas limpam um planeta de destino antigo, impedindo que este se sobreponha ao novo destino. Parâmetros contextuais são consumidos após salvar para não sobrescrever edições posteriores.
 - Armazenamento indisponível não impede a navegação; nessa condição o rascunho não sobrevive ao fechamento do formulário.
 

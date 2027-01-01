@@ -26,7 +26,7 @@ Descrever estoques, produção e logística atuais e separar a proposta Economy 
 | `fuel_refinery` | Consome 3 `volatiles`; produz 1 `ion_fuel` e 0,4 `fusion_fuel`. |
 | `manufacturing` | Consome 2 `refined_alloy`; produz 6 `components`. |
 
-`IMPLEMENTED`: `solar_field` gera capacidade energética; `civil_district` amplia capacidade populacional e slots de construção. Pesquisa e estaleiro têm instalações próprias. Níveis geram custos e produção progressivos.
+`IMPLEMENTED`: `solar_field` gera capacidade energética; `civil_district` amplia capacidade populacional e equipes de construção. Um planeta tem sempre ao menos uma equipe de construção. Pesquisa e estaleiro têm instalações próprias. Níveis geram custos e produção progressivos.
 
 ## 3. Decisões aprovadas
 
@@ -42,7 +42,7 @@ Descrever estoques, produção e logística atuais e separar a proposta Economy 
 
 ## 6. Regras e contratos atuais
 
-`IMPLEMENTED`: a produção considera `elapsed / 60`, calcula o ritmo de todas as instalações juntas e limita o processamento pelo esgotamento dos insumos. O ritmo só muda quando um estoque acaba ou enche, e o resultado é o mesmo em um passo ou em muitos. Quando duas instalações disputam um insumo zerado, a primeira pelo ID recebe antes. Para nível `n ≥ 1`, outputs e inputs escalam com `n × 1.08^(n−1)`; outputs recebem bônus `mining` ou `processing` e, quando aplicáveis, `alloy` ou `components`. Cobertura operacional limita os resultados. Não interpretar a ordem de processamento como um mercado instantâneo de receitas.
+`IMPLEMENTED`: a produção considera `elapsed / 60`, calcula o ritmo de todas as instalações juntas e limita o processamento pelo esgotamento dos insumos e pelos estoques cheios ("Limites de estoque", abaixo). O ritmo só muda quando um estoque acaba ou enche, e o resultado é o mesmo em um passo ou em muitos. Quando duas instalações disputam um insumo zerado, a primeira pelo ID recebe antes. Para nível `n ≥ 1`, outputs e inputs escalam com `n × 1.08^(n−1)`; outputs recebem bônus `mining` ou `processing` e, quando aplicáveis, `alloy` ou `components`. Cobertura operacional limita os resultados. Não interpretar a ordem de processamento como um mercado instantâneo de receitas.
 
 Energia gerada recebe `1 + energy`; demanda divide por `1 + energy_efficiency`. Demanda de trabalhadores divide por `1 + workforce`; tripulações comprometidas reduzem população disponível. Cobertura combina oferta/demanda de energia e trabalhadores. Indústria é capacidade/requisito: não é um multiplicador universal de velocidade.
 

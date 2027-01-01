@@ -55,7 +55,7 @@ wings, tender, welding light) and stop when the scene is paused, which is also h
 starts with `prefers-reduced-motion`. A short-range lamp lights only the station. The
 descriptor's `infrastructure.station` still means the lab outpost and stays UNKNOWN.
 
-This scene also draws Overview and the PROCEDURAL mode of Planet, through
+This scene also draws Overview and the Gerado mode of Planet, through
 `PlanetProceduralView`. There `heroFrustum` fits the planet between the HTML overlays;
 an inset as tall as the hero counts as zero, which covers a hidden overlay and also a header taller
 than a very short hero.
