@@ -377,7 +377,7 @@ class StargraveCommand(BaseModel):
     model_config={'extra':'forbid'}
     planet_id:UUID | None=None
     unit_id:UUID
-    action:Literal['move','attack','bombard','cancel']
+    action:Literal['move','attack','bombard','repair','cancel']
     target_stellar_id:UUID | None=None
     target_planet_id:UUID | None=None
     order_id:UUID | None=None
@@ -391,8 +391,8 @@ class StargraveCommand(BaseModel):
 @router.post('/api/universe/stargrave')
 def stargrave_command(body:StargraveCommand,request:Request):
     from .stargrave import command
-    needed='order_id' if body.action=='cancel' else 'target_planet_id'
-    if getattr(body,needed) is None:raise HTTPException(422,f'Informe {needed}.')
+    needed={'cancel':'order_id','repair':None}.get(body.action,'target_planet_id')
+    if needed and getattr(body,needed) is None:raise HTTPException(422,f'Informe {needed}.')
     return perform(request,lambda session,empire,e:command(request.app.state.store,session,empire,e,body.model_dump(mode='json')),body.planet_id)
 
 

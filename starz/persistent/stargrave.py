@@ -1,5 +1,6 @@
 """Exceptional units on real orbital anchors, using the existing combat and settler."""
 from copy import deepcopy
+from fractions import Fraction
 from math import ceil, floor, isfinite
 
 from sqlalchemy import select
@@ -13,8 +14,19 @@ from ..travel import travel_distance, travel_seconds
 from ..universe import generate_system
 from .. import pace, wording
 from .lifecycle import may_harm
+from .set_aside import KEY
 from .combat_rules import combat_config, experiment_rules, STELLAR_RULES, SUBSYSTEMS, BOMBARD_PREPARATION
-from .stellar import identifier, require, _request, _order
+from .stellar import MODULE_COST, PHASE_SECONDS, PHASES, identifier, require, _request, _order
+
+# A Stargrave at the end of its strength pays this share of the price of its five modules, and the time of one phase.
+REPAIR_SHARE = Fraction(1, 2)
+# Why a repair ended before its time, for its owner.
+REPAIR_ENDED = {
+    'battle': 'interrompido por uma batalha',
+    'move': 'encerrado pela partida da unidade',
+    'cancelled': 'cancelado por você',
+    'place_lost': 'encerrado, porque a unidade não está mais na órbita de um planeta seu',
+}
 
 
 def energy_rate():
@@ -54,6 +66,71 @@ def cancellable(session, row):
         return None
     order = session.get(m.UniverseOrder, identifier(row.payload['active_order_id']))
     return {'order_id': str(order.id), 'target_planet_id': order.payload['target_planet_id'], 'until': epoch(order.due_at)}
+
+
+def damage(payload):
+    """Share of the strength that is missing: the mean of hull, shield and subsystems, each of the three with the same weight."""
+    def missing(value, maximum):
+        return max(Fraction(0), 1 - Fraction(value) / maximum)
+    return (missing(payload['hp'], STELLAR_RULES['structural_hp']) + missing(payload['shield'], STELLAR_RULES['shield_capacity'])
+            + sum(missing(payload['subsystems'][key], STELLAR_RULES['subsystem_hp']) for key in SUBSYSTEMS) / len(SUBSYSTEMS)) / 3
+
+
+def repair_price(payload):
+    """What a full repair costs, and its seconds at the current speed."""
+    share = damage(payload)
+    return ({key: ceil(amount * len(PHASES) * REPAIR_SHARE * share) for key, amount in MODULE_COST.items()},
+            pace.seconds(PHASE_SECONDS * share))
+
+
+def restore(row, now):
+    """Hull, shield and subsystems as new. The energy is settled first: an incapacitated unit gained none until now."""
+    settle_energy(row, now)
+    row.payload = {**row.payload, 'hp': STELLAR_RULES['structural_hp'], 'shield': STELLAR_RULES['shield_capacity'],
+                   'subsystems': dict.fromkeys(SUBSYSTEMS, STELLAR_RULES['subsystem_hp'])}
+    row.state = 'operational'
+
+
+def _stocks(e, planet_id):
+    return e.state.stocks if planet_id == e.state.planet_id else e.state.stocks_by_planet[planet_id]
+
+
+def _anchored(session, row):
+    """The own planet in whose orbit this unit stands, or None."""
+    planet = session.get(m.Planet, row.planet_id) if row.planet_id else None
+    return planet if planet is not None and planet.empire_id == row.empire_id and planet.system_id == row.system_id else None
+
+
+def _no_repair(session, e, row):
+    """Why this unit cannot be repaired now, or None."""
+    if row.state == 'transit':
+        return 'A Stargrave está em viagem: o conserto exige a órbita de um planeta seu.'
+    if row.state not in ('operational', 'damaged', 'incapacitated') or row.payload['hp'] <= 0:
+        return 'Uma Stargrave destruída não pode ser consertada.'
+    if row.payload.get('active_order_id'):
+        return ('A Stargrave já está em conserto.' if row.payload.get('active_action') == 'repair'
+                else 'A Stargrave tem uma operação em andamento.')
+    planet = _anchored(session, row)
+    if planet is None:
+        return 'O conserto exige que a Stargrave esteja na órbita de um planeta seu.'
+    if not damage(row.payload):
+        return 'A Stargrave está inteira: não há o que consertar.'
+    stocks = _stocks(e, str(planet.id))
+    missing = {key: amount - stocks.get(key, 0) for key, amount in repair_price(row.payload)[0].items() if stocks.get(key, 0) < amount}
+    if missing:
+        return 'Estoque insuficiente no planeta em órbita: faltam ' + ', '.join(
+            f'{wording.name(e.catalog, key)} {wording.needed_amount(amount)}' for key, amount in missing.items()) + '.'
+    return None
+
+
+def repair_view(session, e, row):
+    """The running repair of this unit, or what one would cost and why it cannot begin. For its owner only."""
+    full = {'hp': STELLAR_RULES['structural_hp'], 'shield': STELLAR_RULES['shield_capacity'], 'subsystem': STELLAR_RULES['subsystem_hp']}
+    if row.payload.get('active_action') == 'repair' and row.payload.get('active_order_id'):
+        order = session.get(m.UniverseOrder, identifier(row.payload['active_order_id']))
+        return {key: deepcopy(order.payload[key]) for key in ('planet_id', 'cost', 'started_at', 'until')} | {'order_id': str(order.id), 'full': full}
+    cost, seconds = repair_price(row.payload)
+    return {'full': full, 'cost': cost, 'seconds': seconds, 'reason': _no_repair(session, e, row)}
 
 
 def energy_shortage(energy, cost):
@@ -182,6 +259,7 @@ def resolve_planet_battle(store, session, order, e, ships, target_engine, target
     from .combat import resolve_battle
     owner = session.get(m.Empire, targetplanet.empire_id)
     rows = orbital_units(session, owner, target_engine, targetplanet.id)
+    end_repairs(store, session, rows, target_engine)
     snapshots = combat_units(rows, target_engine, e.state.last_updated)
     report = resolve_battle(e, ships, target_engine, str(targetplanet.id),
                             config=order.payload.get('combat'), stellar_defenders=snapshots)
@@ -211,6 +289,8 @@ def command(store, session, empire, e, data):
     action = data['action']
     if action == 'cancel':
         return cancel(store, session, empire, e, data)
+    if action == 'repair':
+        return repair(store, session, empire, e, data)
     require(action in ('move', 'attack', 'bombard'), 'Operação estelar desconhecida.')
     unit_id, target_id = identifier(data['unit_id']), identifier(data['target_planet_id'])
     experiment = data.get('experiment', 'intermediate')
@@ -228,7 +308,9 @@ def command(store, session, empire, e, data):
     require(target is not None, 'Destino planetário inexistente.')
     destination = session.get(m.StarSystem, target.system_id)
     require(destination is not None and destination.universe_id == empire.universe_id, 'Destino fora do universo.')
-    require(row.state in ('operational', 'damaged') and not row.payload.get('active_order_id'),
+    repairing = row.payload.get('active_action') == 'repair'
+    require(not repairing or action == 'move', 'A Stargrave está em conserto: cancele o conserto antes de atacar ou bombardear.')
+    require(row.state in ('operational', 'damaged') and (repairing or not row.payload.get('active_order_id')),
             'Unidade indisponível ou com operação ativa.')
     require(row.payload['hp'] > 0 and all(row.payload['subsystems'][k] > 0
             for k in ('containment', 'control')), 'Controle ou contenção incapacitados.')
@@ -278,6 +360,8 @@ def command(store, session, empire, e, data):
               'energy_cost': cost, 'experiment': experiment, 'experimental': True}
     if data.get('preview'):
         return result
+    if repairing:
+        _end_repair(store, session, _active(session, row), row, e, 'move')
     settle_energy(row, now)
     row.payload = {**row.payload, 'energy': energy-cost, 'active_order_id': str(order_id), 'active_action': action}
     if action != 'bombard':
@@ -304,8 +388,90 @@ def bombard(store, session, empire, e, unit_id, targetplanet, key, experiment='i
         'idempotency_key': key, 'experiment': experiment})
 
 
+def repair(store, session, empire, e, data):
+    """The owner repairs a unit in the orbit of an own planet, which pays. Everything is restored at the end."""
+    unit_id = identifier(data['unit_id'])
+    order_id, request, prior = _request(session, empire, data['idempotency_key'], 'repair', {'unit_id': str(unit_id)})
+    if prior:
+        return deepcopy(prior.payload['result'])
+    row = _unit(session, empire, unit_id)
+    reason = _no_repair(session, e, row)
+    require(reason is None, reason)
+    now, planet_id = e.state.last_updated, str(row.planet_id)
+    cost, seconds = repair_price(row.payload)
+    result = {'unit_id': str(row.id), 'action': 'repair', 'order_id': str(order_id), 'planet_id': planet_id,
+              'cost': cost, 'started_at': now, 'until': now+seconds}
+    if data.get('preview'):
+        return result
+    stocks = _stocks(e, planet_id)
+    for key, amount in cost.items():
+        stocks[key] -= amount
+    row.payload = {**row.payload, 'active_order_id': str(order_id), 'active_action': 'repair'}
+    _order(session, empire, order_id, request, result, 'stargrave_repair', utc(now+seconds), unit_id=str(row.id),
+           planet_id=planet_id, mission='repair', cost=cost, started_at=now, until=now+seconds)
+    store.report(e, f'Conserto da Stargrave iniciado em {_world(session, e, planet_id)}: termina em {wording.duration(seconds)}. '
+                    f'Pago: {wording.cargo(e.catalog, cost)}.')
+    session.flush()
+    return result
+
+
+def _active(session, row):
+    return session.get(m.UniverseOrder, identifier(row.payload['active_order_id']))
+
+
+def _world(session, e, planet_id):
+    planet = session.get(m.Planet, identifier(planet_id))
+    system = session.get(m.StarSystem, planet.system_id)
+    return generate_system(e.state.seed, system.x, system.y, e.catalog).planets[planet.planet_index].name
+
+
+def _finish_repair(store, session, order, row, e):
+    """The repair is due. The caller saves the engine."""
+    planet = _anchored(session, row)
+    if planet is None or str(planet.id) != order.payload['planet_id'] or row.state not in ('operational', 'damaged', 'incapacitated'):
+        return _end_repair(store, session, order, row, e, 'place_lost')
+    restore(row, e.state.last_updated)
+    row.payload = {**row.payload, 'active_order_id': None, 'active_action': None}
+    order.payload, order.resolved = {**order.payload, 'applied': True, 'completion': 'completed'}, True
+    store.report(e, f'Conserto da Stargrave concluído em {_world(session, e, planet.id)}: casco, escudos e subsistemas estão inteiros.')
+
+
+def _end_repair(store, session, order, row, e, cause):
+    """End a repair before its time: nothing is restored, and the planet gets back the price of the time that was left.
+
+    The caller saves the engine. Returns what came back.
+    """
+    p = order.payload
+    left = min(1, max(0, (p['until']-e.state.last_updated) / (p['until']-p['started_at'])))
+    back = {key: amount for key, paid in p['cost'].items() if (amount := round(paid*left))}
+    if p['planet_id'] in e.state.stocks_by_planet:
+        stocks = _stocks(e, p['planet_id'])
+        for key, amount in back.items():
+            stocks[key] = stocks.get(key, 0) + amount
+    else:
+        back = {}
+    row.payload = {**row.payload, 'active_order_id': None, 'active_action': None}
+    order.payload, order.resolved = {**p, 'applied': True, 'completion': cause, 'returned': back}, True
+    store.report(e, f'Conserto da Stargrave {REPAIR_ENDED[cause]}: nada foi restaurado. '
+                    f'Devolvido: {wording.cargo(e.catalog, back) or "nada"}.')
+    return back
+
+
+def end_repairs(store, session, rows, e):
+    """These units of the empire of ``e`` enter a battle now. A repair that is due at this very instant is done, any other ends."""
+    for row in rows:
+        if row.payload.get('active_action') != 'repair':
+            continue
+        order = _active(session, row)
+        # One that was set aside failed at its end: the battle does not try it again.
+        if order.payload['until'] <= e.state.last_updated and KEY not in order.payload:
+            _finish_repair(store, session, order, row, e)
+        else:
+            _end_repair(store, session, order, row, e, 'battle')
+
+
 def cancel(store, session, empire, e, data):
-    """The owner gives up a bombardment under preparation. What is due by now was settled before this order."""
+    """The owner gives up a repair or a bombardment under preparation. What is due by now was settled before this order."""
     unit_id, bombardment_id = identifier(data['unit_id']), identifier(data['order_id'])
     order_id, request, prior = _request(session, empire, data['idempotency_key'], 'cancel',
                                        {'unit_id': str(unit_id), 'order_id': str(bombardment_id)})
@@ -313,6 +479,16 @@ def cancel(store, session, empire, e, data):
         return deepcopy(prior.payload['result'])
     row = _unit(session, empire, unit_id)
     order = session.get(m.UniverseOrder, bombardment_id)
+    if order is not None and order.kind == 'stargrave_repair' and order.payload['unit_id'] == str(row.id):
+        require(not order.resolved and row.payload.get('active_order_id') == str(order.id),
+                'Este conserto já terminou: não há o que cancelar.')
+        result = {'unit_id': str(row.id), 'action': 'cancel', 'order_id': str(order.id), 'cancelled_at': e.state.last_updated}
+        if data.get('preview'):
+            return result
+        result['returned'] = _end_repair(store, session, order, row, e, 'cancelled')
+        _order(session, empire, order_id, request, result)
+        session.flush()
+        return result
     require(order is not None and order.kind == 'stargrave_bombard' and order.payload['unit_id'] == str(row.id),
             'Esta ordem não é um bombardeio desta unidade.')
     require(not order.resolved and row.payload.get('active_order_id') == str(order.id),
@@ -395,7 +571,7 @@ def _place(session, e, empire, owner, target):
 
 
 def complete(store, session, order, engines):
-    if order.kind not in ('stargrave_travel', 'stargrave_bombard'):
+    if order.kind not in ('stargrave_travel', 'stargrave_bombard', 'stargrave_repair'):
         return False
     if order.resolved or order.payload.get('applied'):
         return True
@@ -406,6 +582,12 @@ def complete(store, session, order, engines):
     require(order.due_at is not None and now >= epoch(order.due_at), 'Operação estelar ainda não venceu.')
     p = order.payload
     row = _unit(session, empire, p['unit_id'])
+    if order.kind == 'stargrave_repair':
+        require(row.payload.get('active_order_id') == str(order.id), 'Conserto estelar inconsistente.')
+        _finish_repair(store, session, order, row, e)
+        store.save(session, empire.id, e)
+        session.flush()
+        return True
     if str(order.id) in row.payload.get('cancelled_operations', []):
         order.payload = {**p, 'applied': True, 'completion': 'capability_lost'}
         text = wording.BOMBARDMENT_INTERRUPTED if order.kind == 'stargrave_bombard' else wording.OPERATIONS['capability_lost']
@@ -452,6 +634,7 @@ def complete(store, session, order, engines):
             if p['mission'] == 'attack':
                 from .combat import resolve_battle
                 defending = orbital_units(session, owner, local, target.id) if native else [orbital]
+                end_repairs(store, session, defending, local)
                 attack_units = combat_units([row], e, now, p['experiment'])
                 defense_units = combat_units(defending, local, now, p['experiment'])
                 battle = resolve_battle(e, [], local, str(target.id), config=p['combat'],

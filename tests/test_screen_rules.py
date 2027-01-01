@@ -4,6 +4,7 @@ Both sides are compared with tests/fixtures/screenRules.json: here the server, i
 After a change of the rule, write the file again with ``python -m tests.test_screen_rules``.
 """
 import json
+import random
 import unittest
 from copy import deepcopy
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 from starz import pace
 from starz.api import catalog, state_snapshot
 from starz.data import DataValidationError
+from starz.economy import _paces
 from starz.persistent.service import way_home
 from starz.simulation import Engine
 from tests.universe_state import dispatch
@@ -112,6 +114,10 @@ PLANETS = {
     'full': {'solar_field': 30, 'ore_extractor': 8, 'volatile_well': 6, 'processor': 2},
     # Two depots give a limit that is not a round number: 358400.00000000006.
     'full, two depots': {'solar_field': 30, 'ore_extractor': 8, 'volatile_well': 6, 'processor': 2, 'storage_depot': 2},
+    # Manufacturing stands still with a full store: the alloy that it could take is no reason to burn ore.
+    'full, a plant that stands still': {'solar_field': 40, 'ore_extractor': 1, 'volatile_well': 6, 'processor': 2, 'manufacturing': 2},
+    # Alloy is full and components have room: both plants work.
+    'alloy full, a plant that works': {'solar_field': 40, 'ore_extractor': 1, 'volatile_well': 6, 'processor': 2, 'manufacturing': 2},
     # The second plant uses more alloy than the first one makes: with alloy just for more than a minute, just for less, and with what is left later.
     'small plant, a minute of alloy': {'solar_field': 40, 'ore_extractor': 8, 'volatile_well': 6, 'processor': 1, 'manufacturing': 10},
     'small plant, less than a minute': {'solar_field': 40, 'ore_extractor': 8, 'volatile_well': 6, 'processor': 1, 'manufacturing': 10},
@@ -139,6 +145,8 @@ def minute():
                 s.stocks['volatiles'] = 0
             if name.startswith('full'):
                 s.stocks.update(e.storage_limits())
+            if name == 'alloy full, a plant that works':
+                s.stocks['refined_alloy'] = e.storage_limits()['refined_alloy']
             if name in ALLOY:
                 s.stocks['refined_alloy'] = ALLOY[name] * speed * 10 * e.economic_catalog().get('districts', 'manufacturing').processing['refined_alloy']
             before = state_snapshot(e)
@@ -155,10 +163,37 @@ def minute():
             yield {'planet': name, 'state': state, 'gained': {key: round(s.stocks[key] - start[key], 6) for key in start}, 'repaired': round(health - 1, 6)}
 
 
+def paces():
+    """How fast the installations of random chains of recipes work, with full and empty stocks."""
+    dice = random.Random(38)
+
+    def case(plants, empty, full):
+        return {'plants': [dict(zip(('id', 'most', 'processing', 'production'), plant)) for plant in plants], 'empty': sorted(empty), 'full': sorted(full),
+                'paces': {key: round(pace, 9) for key, pace in _paces(plants, empty, full).items()}}
+
+    for _ in range(60):
+        names, plants = 'abcdef'[:dice.randint(3, 6)], []
+        for index in range(dice.randint(2, 5)):
+            inputs = dice.sample(names, dice.randint(1, 2))
+            # As in the catalogue, a recipe makes only what comes after its inputs: no loop.
+            rest = [name for name in names if name > max(inputs)]
+            if rest:
+                plants.append([f'p{index}', dice.randint(1, 9), {name: dice.randint(1, 9) for name in inputs}, {name: dice.randint(1, 9) for name in dice.sample(rest, dice.randint(1, min(2, len(rest))))}])
+        plants += [[f'mine{index}', dice.randint(1, 9), {}, {dice.choice(names): dice.randint(1, 9)}] for index in range(dice.randint(1, 2))]
+        plants.sort()
+        at = {name: dice.choice(('empty', 'full', 'full', 'some')) for name in names}
+        empty, full = ({name for name in names if at[name] == kind} for kind in ('empty', 'full'))
+        yield case(plants, empty, full)
+    # A loop that does not agree, which the catalogue must not have: only the mine works.
+    yield case([['back', 9, {'b': 5}, {'a': 10}], ['mine', 9, {}, {'c': 5}], ['turn', 9, {'a': 5}, {'b': 10}], ['user', 9, {'b': 6}, {'d': 1}]], set(), {'a', 'b'})
+    # `z` has room for `y` and makes all the `x` that is used: `a` stands still, although it comes first.
+    yield case([['a', 5, {'ore': 1}, {'x': 1}], ['user', 3, {'x': 1}, {'w': 1}], ['z', 3, {'gas': 1}, {'x': 1, 'y': 1}]], set(), {'x'})
+
+
 def server():
     speed = pace.SPEED
     try:
-        cases = {'assembly': list(assembly()), 'fuel': list(fuel()), 'rescue': list(rescue()), 'minute': list(minute())}
+        cases = {'assembly': list(assembly()), 'fuel': list(fuel()), 'rescue': list(rescue()), 'minute': list(minute()), 'paces': list(paces())}
     finally:
         pace.configure(speed)
     dump = lambda kind: [item.model_dump(mode='json') for item in catalog.items[kind].values()]

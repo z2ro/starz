@@ -15,6 +15,26 @@ export const assemblySeconds = (catalog: Catalog, state: State, hull: Hull) => h
 /** Points of structure that the shipyard of this planet gives back in one real second, to all its docked ships together: `_repair_docked_ships` in starz/simulation.py. */
 export const repairRate = (state: State) => 2 * (state.districts.orbital_shipyard ?? 0) * (state.speed ?? 1) * coverage(state);
 
+/** An installation with the most batches that it can make, its inputs and its products. */
+export type Plant = { id: string; most: number; processing: Record<string, number>; production: Record<string, number> };
+/** Batches of each installation at this moment: `_paces` in starz/economy.py. A processor whose products are all full makes only what the others use now. */
+export function pacesOf(installations: Plant[], empty: (id: string) => boolean, full: (id: string) => boolean): Record<string, number> {
+  const plants = [...installations].sort((a, b) => a.id < b.id ? -1 : 1), processors = plants.filter(plant => Object.keys(plant.processing).length);
+  const closed = new Set(processors.filter(plant => Object.keys(plant.production).every(full)).map(plant => plant.id));
+  const still: Record<string, number> = Object.fromEntries(plants.map(plant => [plant.id, processors.includes(plant) ? 0 : plant.most])), paces = { ...still };
+  const total = (kind: 'production' | 'processing', id: string, counts = (_other: string) => true) => plants.reduce((sum, plant) => counts(plant.id) ? sum + paces[plant.id] * (plant[kind][id] ?? 0) : sum, 0);
+  for (let round = 0; round <= plants.length; round++) {
+    const before = { ...paces };
+    for (const { id: key, most, processing, production } of processors) {
+      let pace = Math.min(most, ...Object.entries(processing).filter(([id]) => empty(id)).map(([id, amount]) => (total('production', id) - total('processing', id, other => other < key)) / amount));
+      if (closed.has(key)) pace = Math.min(pace, Math.max(0, ...Object.entries(production).map(([id, amount]) => (total('processing', id) - total('production', id, other => other < key || !closed.has(other))) / amount)));
+      paces[key] = Math.max(0, pace);
+    }
+    if (processors.every(({ id }) => paces[id] === before[id])) return paces;
+  }
+  return still;
+}
+
 type Place = { x: number; y: number };
 type Body = Pick<Ship, 'mass' | 'propulsion_id' | 'fuel_id'>;
 /** Fuel of one ship between two places before the bonuses: `preview_travel` in starz/travel.py. NaN for a ship that the state lacks. */
