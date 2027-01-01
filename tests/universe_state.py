@@ -21,21 +21,25 @@ HOME = (-1, -1)
 
 
 BASE = {'civil_district': 2, 'solar_field': 5, 'ore_extractor': 1, 'research_lab': 1, 'processor': 1, 'volatile_well': 1, 'fuel_refinery': 1, 'orbital_shipyard': 1}
+# What came with that base.
+FORMER_STOCKS = {'refined_alloy': 4000, 'components': 1800}
 
 
 def settle(engine):
     """Makes of a new empire in memory one that was given the base: its first stocks were smaller, and its record of the first session asks for nothing."""
     engine.state.districts.update(BASE)
-    engine.state.stocks.update(refined_alloy=4000, components=1800)
+    engine.state.stocks.update(FORMER_STOCKS)
     engine.state.universe['first_session'] = {}
     return engine
 
 
 class SettledStore(PersistentStore):
-    """A store whose new players begin with the base."""
+    """A store whose new players begin with the base and the stocks that came with it."""
     def create_player(self, session, username):
         empire = super().create_player(session, username)
         session.add_all(m.District(planet_id=empire.home_planet_id, district_id=key, level=level) for key, level in BASE.items())
+        for key, amount in FORMER_STOCKS.items():
+            session.get(m.PlanetStock, (empire.home_planet_id, key)).amount = amount
         progress = session.get(m.EmpireProgress, empire.id)
         progress.payload = {**progress.payload, 'first_session': {}}
         session.flush()
