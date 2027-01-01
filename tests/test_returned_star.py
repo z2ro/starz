@@ -761,10 +761,19 @@ class ExtinctionAmongFaults(Three):
         self.assertEqual(len(log.records), len(payloads))
         coming = add(self.now[0] + 9999)
         before = [(self.order(identity).payload, False) for identity in aside + coming]
-        with self.assertNoLogs('starz.orders', 'ERROR'):
+        with self.assertLogs('starz.orders', 'ERROR') as log:
             self.expire(self.b, self.now[0])
             self.store.tick()
         self.assertIsNotNone(self.empire(self.b).extinct_at)
+        # One entry for each order whose target cannot be read: the first five, twice.
+        unread = aside[:5] + coming[:5]
+        self.assertCountEqual([line.split(' ')[1] for line in (record.getMessage() for record in log.records)], map(str, unread))
+        self.assertTrue(all('target that cannot be read' in record.getMessage() and record.exc_info for record in log.records))
+        later = self.player('later')
+        with self.assertNoLogs('starz.orders', 'ERROR'):  # The next extinction meets the same orders.
+            self.expire(later, self.now[0])
+            self.store.tick()
+        self.assertIsNotNone(self.empire(later).extinct_at)
         self.assertEqual([(self.order(identity).payload, self.order(identity).resolved) for identity in aside + coming], before)
         self.now[0] += 9999
         with self.assertLogs('starz.orders', 'ERROR') as log:

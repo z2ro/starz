@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..db import models as m
 from ..db.store import utc
 from .. import pace, wording
-from .set_aside import database_failed
+from .set_aside import database_failed, logger
 
 # An access is written at most once per step, rounded up: extinction may come this much late, never early.
 ACCESS_STEP = timedelta(hours=1)
@@ -23,6 +23,8 @@ DIRECTED = {'TRANSPORT', 'ATTACK', 'ESPIONAGE', 'RECON'}
 EXTINCT = 'extinct'
 # What a payload with a missing or wrong value raises when it is read.
 UNREADABLE = (AttributeError, KeyError, TypeError, ValueError)
+# Orders whose unreadable target is in the log since the start of the server.
+TOLD = set()
 
 
 def rules(catalog):
@@ -54,14 +56,18 @@ def may_harm(store, session, attacker_id, target_id, now):
 
 
 def record_access(store, account):
-    """Reset the count of inactivity. False when it has already run out: the empire is lost, even if no tick saw it yet."""
+    """Reset the count of inactivity. False when it has already run out: the empire is lost, even if no tick saw it yet.
+
+    An empire whose extinction failed still exists, so an open session goes on in it, as a login does.
+    """
     now = utc(store.clock())
     if now <= account.last_access_at:
         return True
     with Session(store.database) as session, session.begin():
         # A tick with a later clock may hold this lock to end the empire. The next read then sees the end.
         current = session.get(m.PlayerAccount, account.id, with_for_update=True)
-        if (current.last_access_at <= now - inactivity(store.catalog)
+        failed = (current.id, current.last_access_at) in store.unfinished
+        if (current.last_access_at <= now - inactivity(store.catalog) and not failed
                 or session.get(m.Empire, account.empire_id).extinct_at is not None):
             return False
         current.last_access_at = now + ACCESS_STEP
@@ -134,8 +140,12 @@ def _turn_others_back(store, session, empire, planets, orders, now):
         try:
             if _aimed(session, empire, planets, order):
                 affected.setdefault(order.empire_id, []).append(order)
-        except UNREADABLE:
-            continue  # Nobody can tell its target. It is set aside when it is due, if it was not yet.
+        except UNREADABLE as error:
+            # Nobody can tell its target. It is set aside when it is due, if it was not yet.
+            if order.id not in TOLD:
+                TOLD.add(order.id)
+                logger.error(f'Order {order.id} ({order.kind}) of empire {order.empire_id} has a target that cannot be read. '
+                             f'The extinction of empire {empire.id} leaves it as it is.', exc_info=error)
     for owner_id, own in affected.items():
         try:
             with session.begin_nested():

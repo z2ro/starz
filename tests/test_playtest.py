@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'scripts/playtest'), str(ROOT / 'scripts/balance')]
 import match  # noqa: E402
 from bot import Account, needed, slowest, unexplained  # noqa: E402
-from plans import Guard, Straight  # noqa: E402
+from plans import SPYINGS, Guard, Straight  # noqa: E402
 from record import war  # noqa: E402
 from simulate import STARGRAVE, needed_levels, new_engine  # noqa: E402
 from starz.data import Catalog  # noqa: E402
@@ -167,6 +167,43 @@ class GuardPlayer(Player, Guard):
         self.warships, self.locate = lambda: [{'id': 'ship'}], lambda unit: self.capital('direta')
         self.send = lambda *args, **more: self.accept('/api/universe/mission', 'defender', 'direta')
         yield from self.hunt()
+
+
+class HuntTest(unittest.TestCase):
+    """The guard against a server that shows the Stargrave only from a certain espionage on."""
+
+    def hunt(self, shown_at, attacks=3):
+        """What the guard sent: the missions with their aim, and the lines of its record."""
+        sent = []
+        with patch.multiple(Player, players={}, brings=()):
+            guard = GuardPlayer('host', 'guarda', None)
+            spies = lambda: sum(mission == 'ESPIONAGE' for mission, _ in sent)
+
+            def send(mission, _ships, _target, **more):
+                sent.append((mission, more.get('target_subsystem')))
+                if mission == 'ESPIONAGE' and spies() >= shown_at:
+                    guard.universe['intelligence'] = [{'status': 'CURRENT', 'stellar_units': {'value': {'unit': {}}}}]
+                return guard.accept('/api/universe/mission', 'defender', 'direta')
+            next(guard.story)  # Its campaign sets the answers below, and sends its first strike.
+            guard.war.clear()
+            guard.level, guard.docked, guard.send = lambda key: 1, lambda hull, drive=None: [{'id': 'spy'}], send
+            guard.universe['intelligence'] = []
+            story, end = guard.hunt(), time.time() + 20
+            with patch('plans.time.time', lambda clock=iter(range(10 ** 9)): next(clock)):  # No pause is real.
+                while sum(mission == 'ATTACK' for mission, _ in sent) < attacks:
+                    next(story)
+            self.assertLess(time.time(), end)
+        return sent, [order['what'] for order in guard.war]
+
+    def test_spies_again_until_the_stargrave_is_seen_and_then_aims(self):
+        sent, told = self.hunt(shown_at=3, attacks=1)
+        self.assertEqual(sent, [('ESPIONAGE', None)] * 3 + [('ATTACK', 'weapons')])
+        self.assertEqual(told[-1], 'ataque à Stargrave (mira: weapons)')
+
+    def test_stops_spying_at_the_limit_and_says_that_it_did_not_aim(self):
+        sent, told = self.hunt(shown_at=99)
+        self.assertEqual(sent, [('ESPIONAGE', None)] * SPYINGS + [('ATTACK', None)] * 3)
+        self.assertEqual(told[-3:], ['ataque à Stargrave (sem mira)'] * 3)
 
 
 class MatchTest(unittest.TestCase):
