@@ -1,0 +1,30 @@
+/* The guide of the first session. PixelShell loads this file last. */
+.pixel-game .px-help[data-guide]{display:flex;border:0;background:none;box-shadow:none;padding:0}
+.pixel-game .px-help[data-guide]>.ux-guide{flex:1}
+.pixel-game .px-help .ux-guide-body{align-items:flex-start;margin-top:4px}
+.pixel-game .px-help .ux-guide-actions{flex-direction:row;margin-top:4px}
+.pixel-game .ux-guide-steps{display:block;margin:0}
+.pixel-game .ux-guide-steps>h3{margin:4px 0}
+.pixel-game .ux-guide-steps>ol{margin:0;padding:0;list-style:none}
+.pixel-game .ux-guide-steps li{min-width:0;padding:0;border:0;font-size:14px}
+.pixel-game .ux-guide-steps li>a{display:flex;align-items:center;min-height:36px}
+.pixel-game .ux-guide-steps li[aria-current]>a{color:var(--px-amber);font-weight:700}
+.mission-wait{display:block;color:#ffc465;font-size:12px;line-height:1.35}
+.pixel-game .mission-orders{flex:none;display:flex;flex-wrap:wrap;gap:8px}
+.pixel-game .px-mission-confirm>.mission-orders>button{margin:0;flex:0 1 auto;width:auto;min-height:44px}
+@media(max-width:700px),(max-height:500px){
+ .master-ui .px-header-actions .guide-open{font-size:12px;white-space:nowrap}
+ .pixel-game .ux-guide-steps li>a{min-height:44px}
+ .pixel-game .px-mission-confirm>.mission-orders>button{flex:1 1 0;padding:4px 8px;font-size:13px;line-height:1.2}
+}
+/* The message after an order stays until it is closed: it leaves the way to the guide free. */
+@media(max-width:700px),(max-height:500px){
+ .pixel-game .toast{top:54px}
+}
+@media(max-height:500px){
+ .master-ui .workspace-dialog .px-help[data-guide]{display:flex;padding:0}
+ .pixel-game .ux-guide-steps>ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+ /* Beside the pages of the step, as the button of the other steps in phone.css. */
+ .master-ui .mission-step>.mission-orders{grid-column:2;grid-row:6}
+ .master-ui .mission-step:has(>.content-pages>nav[hidden])>.mission-orders{grid-column:1/-1}
+}

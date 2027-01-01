@@ -67,7 +67,7 @@ describe('Industrial Command Network', () => {
     expect(detail.getByLabelText('Estoque e fluxo nominal')).toHaveTextContent(/Estoque32Limite32Saldo\+2[.,]5\/min/);
     expect(detail.getByText(/Armazém cheio/)).toBeInTheDocument();
     expect(detail.getByText('Extrator de ferrita · nível 3')).toBeInTheDocument();
-    expect(detail.getByText('Faltam 5')).toBeInTheDocument();
+    expect(detail.getByText('Faltam 5, em cerca de 5min')).toBeInTheDocument();
     expect(detail.getByRole('link', { name: 'Ampliar em Instalações' })).toHaveAttribute('href', '/development?building=ore_extractor');
   });
 

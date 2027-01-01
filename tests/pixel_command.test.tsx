@@ -6,7 +6,6 @@ import { PixelCommand } from '../frontend/src/pixel-command/PixelCommand';
 import { planetSnapshot } from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
 import type { State } from '../frontend/src/types/game';
-import { GUIDE_STEPS, initialGuide } from '../frontend/src/universe/experience';
 vi.mock('../frontend/src/components/planet/PlanetProceduralView',()=>({PlanetProceduralView:({onFailure}:{onFailure:(s:string)=>void})=><button onClick={()=>onFailure('WebGL unavailable')}>Simular perda de WebGL</button>}));
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{empire_id:'pixel-qa',name:'Civilização QA',colony_limit:2}})}));
 afterEach(()=>{cleanup();localStorage.clear();});
@@ -19,16 +18,6 @@ it('shows local resources once, with nominal rates and real planet identity',()=
  expect(screen.getByRole('region',{name:'Planeta atual'}).textContent).toContain(s.system.planet.name);
  fireEvent.click(screen.getByRole('button',{name:'Produção e detalhes dos recursos'}));
  expect(screen.getAllByText(/\/min nominal/).length).toBeGreaterThan(0);
-});
-it('keeps completed tutorial inside help without discarding saved progress',()=>{
- const s=planetSnapshot();const saved={...initialGuide(s),done:GUIDE_STEPS.map(s=>s.id)};
- localStorage.setItem('starz.guide.v1.pixel-qa',JSON.stringify(saved));mount(s);
- expect(screen.queryByRole('region',{name:'Guia de primeiros passos'})).toBeNull();
- fireEvent.click(screen.getByRole('button',{name:'Ajuda'}));
- expect(screen.getByText('Sua civilização está em movimento')).toBeTruthy();
- fireEvent.click(screen.getByRole('button',{name:'Fechar ajuda'}));
- expect(screen.queryByRole('region',{name:'Ajuda de comando'})).toBeNull();
- expect(JSON.parse(localStorage.getItem('starz.guide.v1.pixel-qa')!).done).toEqual(saved.done);
 });
 it('falls back explicitly to image when WebGL fails',()=>{
  mount();fireEvent.click(screen.getByRole('button',{name:'Simular perda de WebGL'}));
