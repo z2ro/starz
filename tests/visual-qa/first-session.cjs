@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {launch}=require('../../scripts/visual-qa/browser.cjs');
 const {inspectReach}=require('../../scripts/visual-qa/relations-flow.cjs');
 const [origin,size,folder]=process.argv.slice(2),[width,height]=size.split('x').map(Number),phone=width<700,STEPS=7;
-const RECORD=['solar_field','ore_extractor','civil_district','research_lab','orbital_shipyard','processor','ship','research','mission','return'];
+const RECORD=['solar_field','orbital_shipyard','civil_district','ore_extractor','research_lab','processor','ship','research','mission','return'];
 let page;
 (async()=>{
  fs.mkdirSync(folder,{recursive:true});const browser=await launch(['--disable-gpu-compositing','--disable-gpu-rasterization']),errors=[];
@@ -57,7 +57,7 @@ let page;
  const follow=async(href,text,cta)=>{
   const go=async to=>{await press(dialog.getByRole('link',{name:cta,exact:true}));await dialog.waitFor({state:'detached'});await page.locator('.px-page-'+to+' .px-view').waitFor();};
   const url=new URL(href.replace(/^#?/,''),'http://x');
-  if(/Pode fechar o jogo|chega em casa|está chegando|volta em/.test(text))return false;
+  if(/Pode fechar o jogo|está chegando|volta em/.test(text))return false;
   if(url.searchParams.get('building')){
    await go('development');const before=(await state()).construction.length,at=button(/^(Construir|Ampliar) /);await order(at,'.ux-inspector [data-qa-next]');await shot('obra-'+url.searchParams.get('building'));
    // A double click is one order.

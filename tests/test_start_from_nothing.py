@@ -36,7 +36,7 @@ class Start(unittest.TestCase):
 
     def test_nothing_is_built_and_the_people_stocks_and_technology_are_there(self):
         self.assertEqual((self.state.districts, self.state.ships, self.state.fleets, self.state.construction, self.state.defenses['units']), ({}, [], [], [], []))
-        self.assertEqual(self.state.stocks, {'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 400, 'fusion_fuel': 100})
+        self.assertEqual(self.state.stocks, {'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 13000, 'components': 3600, 'ion_fuel': 400, 'fusion_fuel': 100})
         self.assertEqual((self.state.population_total, self.state.universe['levels']), (100, {'orbital_engineering': 1}))
         self.assertEqual(self.e.first_session(), [])
 
@@ -126,7 +126,7 @@ def newcomer(catalog, seed):
     chance, e = random.Random(seed), new_engine(catalog, bare=True)
     now = 0
     if seed % 2:  # Half of them follow the guide for a while, so that its later steps come up too.
-        for key in ('solar_field', 'ore_extractor', 'civil_district', 'research_lab', 'solar_field', 'orbital_shipyard', 'processor')[:chance.randint(2, 7)]:
+        for key in ('solar_field', 'orbital_shipyard', 'civil_district', 'solar_field', 'ore_extractor', 'research_lab', 'processor')[:chance.randint(2, 7)]:
             now = e.build(key, now)['complete_at']
             e.advance(now)
     habits = chance.choice((('build',), ('build', 'build', 'demolish'), ('build', 'build', 'ship', 'recruit', 'research'), ('build', 'demolish', 'ship', 'recruit', 'defense')))

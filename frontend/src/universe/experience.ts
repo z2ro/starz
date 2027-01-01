@@ -125,14 +125,15 @@ export function useSingleOrder(state:State,{also=[],freeOnRefusal=false}:{also?:
 
 /** `builds` are the installations of a step, in the order to build them: `FIRST_BUILDINGS` in starz/simulation.py. `needs` is the one that its order needs. */
 export type GuideStep = {id:string;title:string;text:string;path:string;cta:string;builds?:readonly string[];order?:string;needs?:string};
-// The research comes before the shipyard: one solar field feeds the laboratory, and the research runs while the second field is built.
+// The ship comes first: its assembly and the second solar field are the two long waits, and in this order they pass at the same time.
+// One field feeds the shipyard and the district, and the rest of the base is built when the second field is there.
 export const GUIDE_STEPS:readonly GuideStep[] = [
  {id:'energy',title:'Ligue a energia',text:'',path:'/development?building=solar_field',cta:'Ver o Campo solar',builds:['solar_field']},
- {id:'base',title:'Tire ferrita e abrigue gente',text:'',path:'/development?building=ore_extractor',cta:'Ver o Extrator',builds:['ore_extractor','civil_district']},
- {id:'research',title:'Comece a pesquisar',text:'A pesquisa continua com o jogo fechado. Engenharia energética dá energia para as próximas obras.',path:'/research?tech=energy_engineering',cta:'Ver a pesquisa',builds:['research_lab'],order:'research',needs:'research_lab'},
- {id:'industry',title:'Monte o Estaleiro e faça liga',text:'',path:'/development?building=orbital_shipyard',cta:'Ver o Estaleiro orbital',builds:['orbital_shipyard','processor']},
- {id:'ship',title:'Construa a Horizon',text:'A Horizon é a nave que explora. A montagem demora: peça agora e siga o guia enquanto espera.',path:'/shipyard',cta:'Ir ao Estaleiro',order:'ship',needs:'orbital_shipyard'},
+ {id:'ship',title:'Construa a Horizon',text:'A Horizon é a nave que explora. A montagem demora: peça agora e siga o guia enquanto espera.',path:'/shipyard',cta:'Ir ao Estaleiro',builds:['orbital_shipyard'],order:'ship',needs:'orbital_shipyard'},
+ {id:'base',title:'Abrigue gente e tire ferrita',text:'',path:'/development?building=civil_district',cta:'Ver o Distrito civil',builds:['civil_district','ore_extractor']},
  {id:'mission',title:'Explore um sistema vizinho',text:'Toque em um sistema apagado perto do seu, planeje a missão com 1 Horizon, calcule e confirme. O combustível da ida e da volta é pago no envio.',path:'/galaxy',cta:'Abrir o mapa',order:'mission'},
+ {id:'research',title:'Comece a pesquisar',text:'A pesquisa continua com o jogo fechado. Engenharia energética dá energia para as próximas obras.',path:'/research?tech=energy_engineering',cta:'Ver a pesquisa',builds:['research_lab'],order:'research',needs:'research_lab'},
+ {id:'industry',title:'Faça liga',text:'',path:'/development?building=processor',cta:'Ver o Processador',builds:['processor']},
  {id:'return',title:'Receba a nave de volta',text:'Depois de explorar, a Horizon volta sozinha, e o sistema visitado mostra seus planetas no mapa.',path:'/fleets',cta:'Ver a viagem',order:'return'},
 ];
 /** Why each installation of the base is built. */
@@ -141,7 +142,7 @@ const WHY:Record<string,string>={
  ore_extractor:'O Extrator tira ferrita do chão. Da ferrita se faz a liga.',
  civil_district:'O Distrito civil dá casa a mais 80 pessoas. São elas que trabalham nas instalações e nas naves.',
  research_lab:'O Centro de Pesquisa trabalha em três domínios ao mesmo tempo.',
- orbital_shipyard:'O Estaleiro monta naves na órbita do planeta.',
+ orbital_shipyard:'O Estaleiro monta naves na órbita do planeta. A primeira demora: por isso ele vem cedo.',
  processor:'O Processador faz liga e componentes, que pagam obras, pesquisas e naves.',
  fuel_refinery:'A Refinaria faz de voláteis o combustível das naves, e ele acabou.',
 };
@@ -179,13 +180,18 @@ const studies=(catalog:Catalog,state:State,keep:Record<string,number>)=>(state.d
  const level=state.empire_levels?.[t.id]??0,price=Object.fromEntries(Object.entries(t.cost).map(([r,n])=>[r,Math.ceil(n*(t.level_cost_growth??1.7)**level)+(keep[r]??0)]));
  return (t.tier??1)===1&&t.kind!=='breakthrough'&&!state.research_domains?.[t.domain!]?.active&&t.requires.every(id=>state.research.completed.includes(id))&&Object.entries(t.level_requires??{}).every(([id,n])=>(state.empire_levels?.[id]??0)>=n)&&Object.entries(t.infrastructure??{}).every(([id,n])=>(state.districts[id]??0)>=n)&&!shortage(state.stocks,price).length;
 }):undefined;
-/** What else the server takes while the player waits. What the Horizon costs is kept until it is ordered. */
+/**
+ * What else the server takes while the player waits. What the Horizon costs is kept until it is ordered, and the energy and the team are
+ * kept for the installations of the base that are still to come: until then no long work is advised.
+ */
 function meanwhile(catalog:Catalog,state:State):Omit<Advice,'until'>|undefined{
  const keep=state.first_session?.includes('ship')?{}:catalog.ships.find(h=>h.id==='scout_hull')?.cost??{},level=(id:string)=>(state.districts[id]??0)+state.construction.filter(j=>j.id===id).length;
- const takes=(id:string)=>{const d=catalog.districts.find(item=>item.id===id),price=state.building_quotes?.[id]?.cost;return !!d&&!!price&&!refusedWork(state,d)&&!shortage(state.stocks,Object.fromEntries(Object.entries(price).map(([r,n])=>[r,n+(keep[r]??0)]))).length;};
+ const later=GUIDE_STEPS.flatMap(s=>s.builds??[]).filter(id=>!state.first_session?.includes(id)),kept=later.reduce((sum,id)=>sum+(catalog.districts.find(d=>d.id===id)?.energy_consumption??0),0);
+ const takes=(id:string)=>{const d=catalog.districts.find(item=>item.id===id),price=state.building_quotes?.[id]?.cost;return !!d&&!!price&&!(later.length&&Object.keys(price).length)&&!refusedWork(state,d)&&freeEnergy(state)-d.energy_consumption>=kept&&!shortage(state.stocks,Object.fromEntries(Object.entries(price).map(([r,n])=>[r,n+(keep[r]??0)]))).length;};
  if(level('processor')>1&&level('ore_extractor')===1&&takes('ore_extractor'))return {text:'Enquanto isso, amplie o Extrator: o Processador vai gastar mais ferrita.',...building('ore_extractor','Ver o Extrator')};
  if(!level('volatile_well')&&takes('volatile_well'))return {text:'Enquanto isso, abra o Poço de voláteis: o Processador e quem chega gastam voláteis.',...building('volatile_well','Ver o Poço')};
  if(level('volatile_well')&&!level('fuel_refinery')&&takes('fuel_refinery'))return {text:'Enquanto isso, monte a Refinaria: ela faz o combustível das naves.',...building('fuel_refinery','Ver a Refinaria')};
+ if(level('fuel_refinery')&&level('civil_district')===1&&takes('civil_district'))return {text:'Enquanto isso, amplie o Distrito civil: o nível 2 dá mais uma equipe de construção.',...building('civil_district','Ver o Distrito civil')};
  const tech=studies(catalog,state,keep);if(tech)return {text:`Enquanto isso, pesquise ${tech.name}, em outro domínio.`,path:`/research?tech=${tech.id}`,cta:'Ver a pesquisa'};
  if((!level('volatile_well')||!level('fuel_refinery'))&&takes('solar_field'))return {text:'Enquanto isso, amplie o Campo solar: o Poço de voláteis e a Refinaria precisam de energia.',...SOLAR};
  const people=recruitPrice(catalog,state);
@@ -250,9 +256,8 @@ export function guideAdvice(catalog:Catalog,state:State,step:GuideStep,now:numbe
   if(explored.length||out.length){
    const until=soonest([...explored,...out]);
    if(until<=now)return {...step,until,text:'A Horizon está chegando em casa.'};
-   const save='Enquanto espera, guarde ligas para o Processador.';
-   return explored.length?{until,text:`A Horizon chega em casa em ${left(until)}. No mapa, toque na estrela que acendeu para ver os planetas. ${save}`,path:'/galaxy',cta:'Abrir o mapa'}
-    :{...step,until,text:`A Horizon chega em casa em ${left(until)}. Ela volta sozinha. Quando ela chega ao destino, a estrela acende no mapa. ${save}`};
+   return explored.length?waiting(catalog,state,`A Horizon chega em casa em ${left(until)}. No mapa, toque na estrela que acendeu para ver os planetas.`,until,{path:'/galaxy',cta:'Abrir o mapa'})
+    :waiting(catalog,state,`A Horizon chega em casa em ${left(until)}. Ela volta sozinha. Quando ela chega ao destino, a estrela acende no mapa.`,until,{path:step.path,cta:step.cta});
   }
   // No ship is on its way: there is no voyage to look at.
   return {text:step.text,path:'/galaxy',cta:'Abrir o mapa'};
