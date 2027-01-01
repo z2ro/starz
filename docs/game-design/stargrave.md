@@ -84,7 +84,7 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 - **Extinção do dono:** a unidade vira destroço e nada é devolvido. Um núcleo selado segue só as regras de custódia.
 - **Diário:** só o dono lê que o conserto começou, terminou ou foi interrompido.
 
-Medição: `python scripts/balance/stargrave.py`. Com uma batalha por hora, todos os números das frotas medidas são os de antes da regra. Um dano menor que 1/72 por hora, como o de uma frota de 1 ou 2 Dominion, é consertado entre duas batalhas.
+Medição: `python scripts/balance/stargrave.py`. Com uma batalha por hora, todos os números das frotas medidas são os de antes da regra. Um dano menor que 1/72 por hora, como o de uma frota de 1 Dominion, ou de 2 só com Dominion, é consertado entre duas batalhas.
 
 Com pausa para o conserto inteiro, cada batalha encontra a Stargrave como nova. O que cada uma custa, em Dominion:
 

@@ -3,7 +3,7 @@
 Usage: python scripts/balance/stargrave.py [minutes between battles]
 Budgets are refined alloy + components in Dominion (35,700 each). A campaign repeats six-round battles with what is left
 of both sides, an hour apart unless another gap is given: energy comes back. After each battle the owner orders a repair at its
-planet, which restores the Stargrave only when it ends before the next battle. The last table gives it all the time it needs.
+planet, which restores the Stargrave only when it ends before the next battle. The table of the repaired set B gives it all the time it needs.
 ``*``: more than the 100 ships of one mission, so in the game these are several battles in a row. The game reads combat_rules.py only.
 """
 import sys

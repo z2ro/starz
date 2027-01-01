@@ -319,7 +319,7 @@ class Repair(war_fixtures.Preparation):
         self.assertLess(self.unit(unit).payload['hp'], HULL / 2)
         self.assertEqual(self.told(b), [])
 
-    def test_a_battle_against_the_planet_of_another_or_without_war_leaves_the_repair(self):
+    def test_an_attack_that_arrives_without_war_leaves_the_repair(self):
         a, b, unit, planet = self.home_with(weapons=0)
         arrival = self.attack(b, planet)
         done = self.repair(a, unit)

@@ -28,7 +28,7 @@ function StellarWorkspace({context}:{context:ShellContext}){
  const stellar=useStellar(activePlanetId),custody=useCustody(activePlanetId),place=usePlaces(context);
  const [params,setParams]=useSearchParams(),tab=['projects','modules','units','custody'].includes(params.get('tab')??'')?params.get('tab')!:'projects';
  const [projectId,setProjectId]=useState(''),[kind,setKind]=useState<Subsystem>('containment'),[x,setX]=useState(state.system.x),[y,setY]=useState(state.system.y),[unitId,setUnitId]=useState(''),[unitArea,setUnitArea]=useState('status'),[mobileArea,setMobileArea]=useState('detail');
- // Only the orders of the custody read the answer about it: the others do not wait for that request, which may fail alone.
+ // Of the orders given here, only those of the custody wait for the answer about it: that request may fail alone.
  const [error,setError]=useState(''),{resting,give}=useSingleOrder(state,{also:tab==='custody'?[stellar.dataUpdatedAt,custody.dataUpdatedAt]:[stellar.dataUpdatedAt],freeOnRefusal:true});
  const retry=useRef<{body:string;key:string}|undefined>(undefined),last=useRef<{path:string;at:number}|undefined>(undefined);
  const data=stellar.data,project=data?.projects.find(p=>p.id===projectId)??data?.projects[0];
@@ -59,7 +59,7 @@ function StellarWorkspace({context}:{context:ShellContext}){
  const site=(id:string|null|undefined)=>{const of=data?.projects.find(p=>p.id===id);return of&&`${of.x}:${of.y}`;};
  /** Where a unit stands: one that never moved is still at its project. */
  const orbit=(u:StellarUnit)=>u.location_status==='UNKNOWN'?'local não conhecido':u.planet_id?`órbita de ${place(u.planet_id)}`:u.state==='transit'?'em viagem':site(u.project_id)?`sistema ${site(u.project_id)}, longe dos planetas`:'longe dos planetas';
- /** Why `cancel_project` in starz/persistent/stellar.py always refuses this project. */
+ /** Why `cancel_project` in starz/persistent/stellar.py refuses this project now. */
  const keeps=(of:StellarProject)=>of.status==='building'?'Não pode mais ser cancelado: uma fase já começou.':of.status==='reserved'&&(Object.keys(of.stocks).length||data!.modules.some(m=>m.project_id===of.id))?'Não pode ser cancelado: já tem carga ou módulos, entregues ou a caminho.':undefined;
  return <div className="universe-command stellar-command" data-stellar-panel={mobileArea}><header><span className="eyebrow">ESPAÇO / ENGENHARIA ESTELAR</span><WorkspaceHeader as="div" title="Engenharia estelar" icon="ship"/><p>Projetos, módulos físicos e unidades excepcionais · <Link to='/research?tech=stellar_extraction'>Pesquisa</Link> · <Link to='/shipyard'>Estaleiro</Link></p></header>
  <div className='stellar-primary-nav'><Tabs label='Engenharia estelar' value={tab} onChange={value=>{setParams({tab:value});setMobileArea('detail');}} items={[{id:'projects',label:'Projetos'},{id:'modules',label:'Módulos'},{id:'units',label:'Unidades'},{id:'custody',label:'Custódia'}]}/><button className='stellar-mobile-toggle' aria-label={mobileArea==='detail'?'Mostrar seleção de engenharia estelar':'Mostrar detalhes de engenharia estelar'} onClick={()=>setMobileArea(mobileArea==='detail'?'selection':'detail')}>{mobileArea==='detail'?'Lista':'Detalhes'}</button></div>
