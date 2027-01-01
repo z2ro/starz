@@ -265,7 +265,7 @@ describe('a refresh, an order and the prices',()=>{
   show(answer(1,1,16),old);render(view());expect(screen.getByRole('button',{name:'Pedir também o nível 3'})).toBeEnabled();expect(screen.getByText('Resultado do nível 3')).toBeTruthy();expect(screen.getByRole('region',{name:'Detalhe da instalação'}).querySelector('.ux-costs strong')).toHaveTextContent('16');cleanup();
   show(answer(1),{data:{buildings:[{...old.data.buildings[0],level:2,next_level:3}]},isFetching:false});render(view());expect(screen.getByRole('region',{name:'Detalhe da instalação'})).toHaveTextContent('NÍVEL 1 → 2');
  });
- it('says "Construir" for the first level and "Ampliar" above it',()=>{show(answer(0),{});render(view());expect(screen.getByRole('button',{name:'Construir Processador'})).toBeEnabled();cleanup();show(answer(1),{});render(view());expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeEnabled();});
+ it('says "Construir" for the first level and "Ampliar" above it',()=>{show(answer(0),{});render(view());expect(screen.getByRole('button',{name:'Construir Processador'})).toBeEnabled();expect(screen.getByText('Resultado da construção')).toBeTruthy();cleanup();show(answer(1),{});render(view());expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeEnabled();expect(screen.getByText('Resultado da ampliação')).toBeTruthy();});
 });
 it('takes an order of a defense during a refresh in the background',()=>{
  const state=planetSnapshot(),item={id:'point_defense',kind:'structure',name:'Defesa de ponto',description:'',hull_points:1,damage:1,shield:0,energy_consumption:0,workforce:0,industrial_requirement:0,duration:10,requires:[],level_requires:{},modifiers:{}};
