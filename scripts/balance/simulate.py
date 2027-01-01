@@ -1,7 +1,8 @@
 """Pacing probe: plays one always-online planet with the real engine rules and prints when each milestone lands.
 
 It is a measuring stick for balancing, not a strategy guide: one planet, no fleets, no combat, greedy choices.
-Usage: python scripts/balance/simulate.py [days]
+Usage: python scripts/balance/simulate.py [days] [hours between visits]
+With the second number the player stays for the first 3 hours and then only comes back after that many hours.
 ``run(scale=..., tiers=..., start=...)`` tries other numbers without touching the catalogue.
 """
 import sys
@@ -187,7 +188,7 @@ WHAT_IF_BASE = {'raw': 140000.0, 'processed': 87500.0, 'fuel': 70000.0}
 
 
 @remembered_effects()
-def run(days=90.0, step=300, verbose=True, scale=1.0, tiers=None, start=1.0):
+def run(days=90.0, step=300, verbose=True, scale=1.0, tiers=None, start=1.0, visits=None):
     catalog, start = scaled(Catalog.load(ROOT / 'game_data', ROOT / 'persistent_data'), scale, tiers, start)
     goals = [f'{d}_tier_{t}' for t in range(2, 6) for d in DOMAINS] + list(STARGRAVE)
     player = Player(new_engine(catalog), goals)
@@ -196,8 +197,9 @@ def run(days=90.0, step=300, verbose=True, scale=1.0, tiers=None, start=1.0):
     watch = {f'Tier {t} nos três domínios': [f'{d}_tier_{t}' for d in DOMAINS] for t in range(2, 6)}
     watch['Ciência da Stargrave completa'] = list(STARGRAVE)
     while now < end and len(marks) < len(watch):
-        now += step
-        player.step(now, step)
+        passed = visits * 3600 if visits and now >= 3 * 3600 else step
+        now += passed
+        player.step(now, passed)
         for name, keys in watch.items():
             if name not in marks and all(level(player.s, k) >= 1 for k in keys):
                 marks[name] = now
@@ -213,4 +215,4 @@ def run(days=90.0, step=300, verbose=True, scale=1.0, tiers=None, start=1.0):
 
 
 if __name__ == '__main__':
-    run(float(sys.argv[1]) if len(sys.argv) > 1 else 90.0)
+    run(float(sys.argv[1]) if len(sys.argv) > 1 else 90.0, visits=float(sys.argv[2]) if len(sys.argv) > 2 else None)
