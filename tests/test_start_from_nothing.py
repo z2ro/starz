@@ -159,7 +159,7 @@ def advice_case(catalog, seed):
         'construction': [{key: job[key] for key in ('id', 'complete_at')} for job in state['construction']],
         'defenses': {'units': [], 'ammunition': {}, 'queue': [{key: job[key] for key in ('type', 'complete_at')} for job in state['defenses']['queue']]},
         'research': {'completed': state['research']['completed']}, 'research_domains': {key: {'active': job['active']} for key, job in state['research_domains'].items()},
-        'ships': [{key: ship[key] for key in ('id', 'hull_id', 'ready_at')} for ship in state['ships']], 'fleets': [],
+        'ships': [{'id': f'ship-{i}', 'hull_id': ship['hull_id'], 'ready_at': ship['ready_at']} for i, ship in enumerate(state['ships'])], 'fleets': [],
         'building_quotes': {key: {name: quote[name] for name in ('cost', 'asks_free_capacity') if name in quote} for key, quote in state['building_quotes'].items() if key in FREE}},
         'takes': {'build': [key for key in sorted(FREE) if takes(lambda e: e.build(key, now))],
                   'research': [tech.id for tech in catalog.items['technologies'].values() if tech.tier == 1 and takes(lambda e: e.research(tech.id, now))],
