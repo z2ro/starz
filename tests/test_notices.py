@@ -123,6 +123,9 @@ class Bombardment(many_fixtures.Universe):
         self.assertEqual(new, ['Preparação de bombardeio estelar detectada; faltam 18 h para a conclusão.', *old])
         return a, b, unit, order, {empire: self.reports(empire) for empire in (a, b)}
 
+    def place(self, empire):
+        return self.store.run(empire, lambda e: f'{e.system().planet.name} ({e.state.system_x}:{e.state.system_y})')
+
     def finish(self, order, before):
         """The new lines of each side when the bombardment was due."""
         self.now[0] = order['arrival_at']
@@ -151,14 +154,14 @@ class Bombardment(many_fixtures.Universe):
                         snapshots[0]['subsystems']['weapons'] = 0
                     apply_result([row], snapshots, self.now[0])
                 self.assertEqual(self.finish(order, before), [
-                    ['Operação Stargrave: sem bombardeio, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos.'],
+                    [f'Operação Stargrave: bombardeio em {self.place(b)} não realizado, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos.'],
                     ['O bombardeio estelar detectado não aconteceu, porque a Stargrave perdeu a capacidade de bombardear.']])
 
     def test_a_cannon_that_the_target_finished(self):
         a, b, unit, order, before = self.prepared()
         self.store.run(b, lambda e: build_defense(e, 'point_defense'))
         self.assertEqual(self.finish(order, before), [
-            ['Operação Stargrave: sem bombardeio, porque a superioridade orbital foi perdida.'],
+            [f'Operação Stargrave: bombardeio em {self.place(b)} não realizado, porque a superioridade orbital foi perdida.'],
             ['O bombardeio estelar detectado não aconteceu, porque a Stargrave não tinha mais superioridade orbital.']])
 
     def test_a_peace(self):
@@ -166,16 +169,15 @@ class Bombardment(many_fixtures.Universe):
         self.intent(a, b, 'neutral')
         self.intent(b, a, 'accept')
         self.assertEqual([self.reports(empire)[0] for empire in (a, b)], [
-            'Operação Stargrave: sem bombardeio, porque a guerra acabou.',
+            f'Operação Stargrave: bombardeio em {self.place(b)} não realizado, porque a guerra acabou.',
             'O bombardeio estelar detectado não aconteceu, porque a guerra acabou.'])
         before = {empire: self.reports(empire) for empire in (a, b)}
         self.assertEqual(self.finish(order, before), [[], []])
 
     def test_a_bombardment_that_comes_names_the_planet_and_is_told_once(self):
         a, b, unit, order, before = self.prepared()
-        planet = self.store.run(b, lambda e: e.system().planet.name)
-        battle = f'Batalha em {planet}: salva resolvida. Consulte o relatório detalhado.'
-        self.assertEqual(self.finish(order, before), [['Operação Stargrave: concluída.', battle], [battle]])
+        battle = f'Batalha em {self.place(b)}: salva resolvida. Consulte o relatório detalhado.'
+        self.assertEqual(self.finish(order, before), [[f'Operação Stargrave: bombardeio em {self.place(b)} concluído.', battle], [battle]])
 
 
 if __name__ == '__main__':

@@ -622,8 +622,8 @@ class PersistentStore:
                 observed=[stellar_target]
                 observation={'planet_id':str(target.id),'planet_name':physical.name,'coordinates':[star.x,star.y,target.planet_index]}
             intelligence=gather_intelligence(e,target_engine,ships,mission,stellar_units=observed,observation=observation)
-            self.report(e,f"Inteligência de {intelligence['planet_name']}: qualidade {intelligence['quality']}/3. Consulte Registros.")
-            if intelligence['detected']:self.report(target_engine,f"Reconhecimento de {session.get(m.Empire,order.empire_id).name} detectado em {intelligence['planet_name']}. Reveja suas defesas.")
+            self.report(e,f"Inteligência de {wording.place(intelligence['planet_name'],intelligence['coordinates'])}: qualidade {intelligence['quality']}/3. Consulte Registros.")
+            if intelligence['detected']:self.report(target_engine,f"Reconhecimento de {session.get(m.Empire,order.empire_id).name} detectado em {wording.place(intelligence['planet_name'],intelligence['coordinates'])}. Reveja suas defesas.")
         elif mission=='ATTACK' and target:
             # War follows the actual orbital opponent, never an unrelated planet owner.
             if target_engine and lifecycle.may_harm(self,session,order.empire_id,opponent_id,e.state.last_updated):
@@ -782,7 +782,22 @@ class PersistentStore:
                 if key in battle:battle[key]=[{k:u[k] for k in ('id','type','hp','kind','class') if k in u} for u in battle[key]]
         engine.state.universe['battles']=[battle,*engine.state.universe.get('battles',[])][:30]
         outcome={'attacker':'vitória do atacante','defender':'vitória do defensor','draw':'sem vencedor','resolved':'salva resolvida'}.get(battle['outcome'],battle['outcome'])
-        self.report(engine,f"Batalha em {battle.get('planet_name',planet_name)}: {outcome}. Consulte o relatório detalhado.")
+        place=wording.place(battle.get('planet_name',planet_name),battle.get('coordinates'))
+        self.report(engine,f'Batalha em {place}: {outcome}. Consulte o relatório detalhado.')
+        if viewer_id:
+            from .stellar_custody import STABILIZATION_SECONDS
+            for side in ('attacker','defender'):
+                other=battle['defender_name' if own=='attacker' else 'attacker_name']
+                for unit in battle.get(f'{side}_stellar_after',[]):
+                    if unit['hp']<=0:self.report(engine,wording.stargrave_lost(side==own,other,place,STABILIZATION_SECONDS))
+
+    def diary(self,session,empire,e):
+        """The one diary of the empire. Registros shows the newest of these lines. Reports that are older than them come after."""
+        rows=session.execute(select(m.Notice.created_at,m.Notice.message).where(m.Notice.empire_id==empire.id).order_by(m.Notice.sequence.desc()).limit(100)).all()
+        lines=[{'at':epoch(at),'message':message} for at,message in rows]
+        older=[r for r in e.state.universe.get('reports',[]) if not lines or r['at']<lines[-1]['at']]
+        # The welcome of the server is no record.
+        return [line for line in lines if not line['message'].startswith('Universo persistente:')]+older
 
     def defense_details(self,session,empire,e):
         return {'ships':[{'id':s['id'],'hull_id':s['hull_id'],'hp':e.state.universe.get('ship_health',{}).get(s['id'],self.catalog.get('ships',s['hull_id']).hull_points)} for s in local_defenders(e,e.state.planet_id)],'inventory':e.state.defenses,'options':[defense_quote(e,d.id) for d in self.catalog.items['defenses'].values()], 'repairs':[{**defense_quote(e,u['type'],repair=u['id']),'unit_id':u['id']} for u in e.state.defenses['units'] if u['hp']<self.catalog.get('defenses',u['type']).hull_points], 'operational':min(e.capacities()['energy_coverage'],e.capacities()['workforce_coverage']), 'battles':[b for b in e.state.universe.get('battles',[]) if b['planet_id']==e.state.planet_id], 'strikes':[{'id':str(o.id),'due_at':epoch(o.due_at),**o.payload} for o in session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id==empire.universe_id,m.UniverseOrder.kind=='strategic_missile',m.UniverseOrder.resolved==False,set_aside.waiting())) if o.payload['target']==e.state.planet_id or o.payload['origin_planet']==e.state.planet_id]}

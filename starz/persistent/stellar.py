@@ -279,6 +279,9 @@ def complete(store, session, order, engines):
         if phase == 5:project.status = 'commissioned'
         module.status, module.consumed_phase = 'consumed', phase
         source, system = _source_system(session, project)
+        store.report(engine, f'Projeto estelar {system.x}:{system.y}: fase {phase} de {len(PHASES)} ({wording.MODULES[module.kind]}) concluída.'
+                             + (' A Stargrave foi comissionada.' if phase == 5 else ''))
+        store.save(session, empire.id, engine)
         if phase == 2:
             require(source.removed_at is None, 'Estrela já removida.')
             source.removed_at = now

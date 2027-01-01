@@ -422,7 +422,8 @@ def _active(session, row):
 def _world(session, e, planet_id):
     planet = session.get(m.Planet, identifier(planet_id))
     system = session.get(m.StarSystem, planet.system_id)
-    return generate_system(e.state.seed, system.x, system.y, e.catalog).planets[planet.planet_index].name
+    name = generate_system(e.state.seed, system.x, system.y, e.catalog).planets[planet.planet_index].name
+    return wording.place(name, (system.x, system.y))
 
 
 def _finish_repair(store, session, order, row, e):
@@ -502,7 +503,7 @@ def cancel(store, session, empire, e, data):
     owner_id = _besieged(session, order)
     if owner_id:
         engines |= store.engines(session, empire.universe_id, now, only={owner_id})
-    _end_bombardment(store, order, row, owner_id, engines, 'cancelled')
+    _end_bombardment(store, session, order, row, owner_id, engines, 'cancelled')
     if owner_id:
         store.save(session, owner_id, engines[str(owner_id)])
     _order(session, empire, order_id, request, result)
@@ -516,11 +517,12 @@ def _besieged(session, order):
     return target.empire_id if order.payload['mission'] == 'bombard' else None
 
 
-def _end_bombardment(store, order, row, owner_id, engines, cause):
+def _end_bombardment(store, session, order, row, owner_id, engines, cause):
     """End a preparation before its time and tell both sides. The caller saves the engines."""
     row.payload = {**row.payload, 'active_order_id': None, 'active_action': None}
     order.payload, order.resolved = {**order.payload, 'applied': True, 'completion': cause}, True
-    store.report(engines[str(order.empire_id)], f'Operação Stargrave: {wording.BOMBARDMENT_ENDED[cause]}.')
+    e = engines[str(order.empire_id)]
+    store.report(e, wording.stargrave_order('bombard', _world(session, e, order.payload['target_planet_id']), wording.BOMBARDMENT_ENDED[cause]))
     if owner_id:
         store.report(engines[str(owner_id)],
                      f'O bombardeio estelar detectado não aconteceu, porque {wording.BOMBARDMENT_CANCELLED[cause]}.')
@@ -538,7 +540,7 @@ def end_war(store, session, empire, e, other):
         # One that the Stargrave can no longer carry out says so when it is due.
         if {order.empire_id, owner_id} == {empire.id, other.id} and row.payload.get('active_order_id') == str(order.id):
             engines = engines or {str(empire.id): e, str(other.id): Engine(store.catalog, load(session, other, catalog=store.catalog))}
-            _end_bombardment(store, order, row, owner_id, engines, 'war_over')
+            _end_bombardment(store, session, order, row, owner_id, engines, 'war_over')
     if engines:
         store.save(session, other.id, engines[str(other.id)])
         session.flush()
@@ -591,7 +593,7 @@ def complete(store, session, order, engines):
     if str(order.id) in row.payload.get('cancelled_operations', []):
         order.payload = {**p, 'applied': True, 'completion': 'capability_lost'}
         text = wording.BOMBARDMENT_INTERRUPTED if order.kind == 'stargrave_bombard' else wording.OPERATIONS['capability_lost']
-        store.report(e, f'Operação Stargrave: {text}.')
+        store.report(e, wording.stargrave_order(p['mission'], _world(session, e, p['target_planet_id']), text))
         store.save(session, empire.id, e)
         session.flush()
         _tell_target(store, session, order, engines, 'capability_lost')
@@ -660,7 +662,7 @@ def complete(store, session, order, engines):
         reason = 'cancelled'
     row.payload = {**row.payload, 'active_order_id': None, 'active_action': None}
     order.payload = {**p, 'applied': True, 'completion': reason}
-    store.report(e, f'Operação Stargrave: {wording.OPERATIONS[reason]}.')
+    store.report(e, wording.stargrave_order(p['mission'], _world(session, e, p['target_planet_id']), wording.OPERATIONS[reason]))
     store.save(session, empire.id, e)
     session.flush()
     if order.kind == 'stargrave_bombard' and reason != 'completed':

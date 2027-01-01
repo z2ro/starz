@@ -6,15 +6,17 @@ MODULES = {'containment': 'Contenção', 'shielding': 'Escudos', 'control': 'Con
 MISSIONS = {'MOVE': 'reposicionamento', 'REINFORCE': 'reforço', 'SURVEY': 'exploração', 'COLONIZE': 'colonização',
             'TRANSPORT': 'transporte', 'ATTACK': 'ataque', 'ESPIONAGE': 'espionagem', 'RECON': 'reconhecimento',
             'EXPEDITION': 'expedição', 'STELLAR_DELIVERY': 'entrega estelar', 'CORE_PICKUP': 'transporte de núcleo'}
+# What a Stargrave was ordered to do, by the mission of the order, before the name of the place.
+STARGRAVE_ORDERS = {'move': 'movimento para', 'attack': 'ataque orbital em', 'bombard': 'bombardeio em'}
 # How the operation of a Stargrave ended; the order keeps the key.
 OPERATIONS = {
-    'completed': 'concluída',
-    'cancelled': 'cancelada',
-    'capability_lost': 'interrompida, porque a unidade perdeu a contenção, o controle ou a propulsão',
-    'hostility_or_capability_lost': 'sem ataque, porque o alvo saiu do alcance ou da guerra, ou o armamento foi perdido',
-    'orbital_superiority_lost': 'sem bombardeio, porque a superioridade orbital foi perdida',
+    'completed': 'concluído',
+    'cancelled': 'cancelado',
+    'capability_lost': 'interrompido, porque a unidade perdeu a contenção, o controle ou a propulsão',
+    'hostility_or_capability_lost': 'não realizado, porque o alvo saiu do alcance ou da guerra, ou o armamento foi perdido',
+    'orbital_superiority_lost': 'não realizado, porque a superioridade orbital foi perdida',
 }
-BOMBARDMENT_INTERRUPTED = 'sem bombardeio, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos'
+BOMBARDMENT_INTERRUPTED = 'não realizado, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos'
 # Why a bombardment did not come, for its target. What the Stargrave lost is not said: the target does not see it.
 BOMBARDMENT_CANCELLED = {
     'war_over': 'a guerra acabou',
@@ -24,8 +26,8 @@ BOMBARDMENT_CANCELLED = {
 }
 # The same for the owner of the Stargrave, when the bombardment ends before its time.
 BOMBARDMENT_ENDED = {
-    'war_over': 'sem bombardeio, porque a guerra acabou',
-    'cancelled': 'sem bombardeio, porque você cancelou a ordem',
+    'war_over': 'não realizado, porque a guerra acabou',
+    'cancelled': 'não realizado, porque você cancelou a ordem',
 }
 
 
@@ -66,6 +68,21 @@ def fleet(title):
     if mission not in MISSIONS:
         return title
     return f'Frota de {MISSIONS[mission]} ({"1 nave" if ships == "1 naves" else ships})'
+
+
+def place(name, coordinates):
+    """A planet by its name, which counts the planets of a system from 1, and its system."""
+    return f'{name} ({coordinates[0]}:{coordinates[1]})' if coordinates else name
+
+
+def stargrave_order(mission, where, end):
+    return f'Operação Stargrave: {STARGRAVE_ORDERS[mission]} {where} {end}.'
+
+
+def fleet_home(title, where, count, sent):
+    """The return of a fleet with what is left of the ships that were sent. Its stored name keeps their first number."""
+    ships = f'{count} de {sent} naves' if sent > count else '1 nave' if count == 1 else f'{count} naves'
+    return f'{fleet(title).partition(" (")[0]} retornou {where} com {ships}.'
 
 
 def _offer(relation, proposed):
