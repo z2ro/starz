@@ -27,6 +27,42 @@ explicados só por estilo/opacidade e longas listas sem um foco de decisão. Cap
 não comprovam contraste WCAG completo nem uso com leitor de tela; validar teclado,
 labels, foco, mensagens vivas e erros no fluxo implementado.
 
+## O guia da primeira sessão
+
+Meta: uma pessoa aprende a jogar sem ajuda. O guia abre sozinho uma vez para um
+império novo. Enquanto não termina, o botão "Ajuda" diz `Guia 2/6` em toda tela e
+todo tamanho, e o manual geral fica escondido.
+
+| # | Etapa | Está feita quando |
+|---|---|---|
+| 1 | Veja o que você produz | "Entendi" neste navegador, ou um sistema explorado |
+| 2 | Construa a Horizon | Há uma Horizon pronta ou em montagem, ou um sistema explorado |
+| 3 | Amplie o Processador | A obra foi pedida, ou o nível é maior que 1 |
+| 4 | Inicie uma pesquisa | Há uma pesquisa ativa ou terminada |
+| 5 | Explore um sistema vizinho | Uma Horizon está a caminho, ou `surveyed_systems` é maior que 1 |
+| 6 | Receba a nave de volta | Um sistema foi explorado e nenhuma Horizon está voltando |
+
+- **O servidor diz o que está feito.** `GET /api/state` traz `surveyed_systems`, o
+  número de sistemas que o império conhece. Um império novo conhece só o seu.
+- **O navegador guarda só a escolha do jogador:** guia visto, guia fechado no fim,
+  etapa pulada e "Entendi", por ID do império. Sem armazenamento, o guia funciona
+  até a página fechar.
+- **Conta que não é nova:** com dois planetas ou mais, o guia conta como terminado.
+  Um império fundado após uma extinção tem outro ID e começa do zero.
+- **As duas esperas têm relógio,** o do servidor: a montagem da Horizon e a viagem.
+- **A etapa 6 não volta** com uma missão posterior: ela fica feita com três sistemas
+  conhecidos, ou depois que o jogador fecha o fim do guia.
+- **O fim diz o que vem depois:** Processador, Extrator, Astrofísica colonial, a data
+  da proteção e a Stargrave.
+
+Ao lado de "Faltam N" aparece o tempo até ter o recurso, pela mesma conta de
+`produce` em `starz/economy.py`. Sem produção, com o armazém pequeno demais ou com a
+matéria-prima no fim, o texto diz isso no lugar do tempo. Os casos de
+`tests/fixtures/production-forecast.json` prendem as duas contas uma à outra.
+
+Teste com um servidor real e descartável em `STARZ_SPEED=60`, só com toques e cliques:
+`node tests/visual-qa/first-session.cjs ORIGEM 390x844 PASTA`.
+
 ## Direção implementada
 
 Preservar navy/cyan, tipografia e renderers Imperial Command. O centro de comando
@@ -64,12 +100,7 @@ não são regras ou dados novos de gameplay e não sincronizam entre dispositivo
    nomes em texto e rolagem horizontal controlada; listas e inspectors empilham.
    Estados usam texto, foco visível, controles nativos e regiões de status/alerta.
 
-Guia: recursos → obra real → pesquisa real → nave real → missão real. Detecta
-progresso no State; não credita recursos, não termina jobs e não inventa frotas.
-Cada etapa pode ser pulada (identificada como pulada), o guia pode ser dispensado
-ou retomado. Armazenamento local é separado por UUID real do império. Não salva
-credenciais/tokens e não sincroniza entre dispositivos; limpar o navegador remove
-essas preferências, sem afetar o jogo persistente.
+O guia desta entrega foi substituído: veja "O guia da primeira sessão" abaixo.
 
 O painel global de operações anterior fica preservado para os modos antigos;
 no universo persistente suas atividades passam a compor as telas relevantes,
