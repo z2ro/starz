@@ -269,7 +269,7 @@ Os artefatos não estarão disponíveis automaticamente em outro clone/GitHub. N
 
 ## 7. Ambiente local e segurança de retomada
 
-URL: **http://localhost:8030/#/development**. Selecionar **Superfície 2.5D** para a nova cena.
+URL: **http://localhost:8030/#/development**. A superfície 2.5D aparece no topo da coluna principal.
 
 Última verificação: containers existentes saudáveis; `/` e `/health` responderam HTTP 200.
 
