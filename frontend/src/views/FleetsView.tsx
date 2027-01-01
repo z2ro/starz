@@ -48,7 +48,7 @@ function ArrivedOrders({ fleet, planetId, children }: { fleet: Fleet; planetId?:
   const answers = useQueries({ queries: berths.map(world => ({ queryKey: ['universe', world.id], queryFn: () => apiRequest<Universe>(`/api/universe?planet_id=${world.id}`), refetchInterval: 10000 })) });
   if (held) return children({ refusal: 'Retida no transporte do núcleo.' }, true);
   if (!open) return children();
-  if (failed.includes(fleet.id)) return children({ help: ['A última ordem não pôde ser concluída: chame a frota de volta ou avise o administrador.'] }, true);
+  if (failed.includes(fleet.id)) return children({ help: ['A última ordem não pôde ser concluída. Tente chamar a frota de volta; se o servidor recusar, avise o administrador.'] }, true);
   const at = answers.findIndex(answer => answer.data?.defenses?.ships?.some(ship => fleet.ship_ids.includes(ship.id)));
   return children(stranded(catalog, state, fleet, at >= 0 ? berths[at].id : answers.every(answer => answer.data) ? null : undefined, n => fmt(n, 1), [...locked, ...failed]));
 }

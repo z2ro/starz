@@ -106,7 +106,7 @@ describe('a fleet that cannot come home',()=>{
  it('offers a fleet on its way no new mission',()=>{const f=mount(900,[6,0],[world('casa',0)]);f.state.fleets[0].status='TRANSIT';f.open();expect(screen.getByRole('button',{name:'Recolher frota'})).toBeEnabled();expect(screen.queryByRole('link',{name:/Nova missão/})).toBeNull();});
  describe('whose last order was set aside',()=>{
   // `missions` of GET /api/universe: the open order of a fleet that arrived at 1, after the server tried it.
-  const failed='A última ordem não pôde ser concluída: chame a frota de volta ou avise o administrador.',order=(fleet_id:string,due_at=1)=>({fleet_id,due_at,mission:'SURVEY',fuel:20});
+  const failed='A última ordem não pôde ser concluída. Tente chamar a frota de volta; se o servidor recusar, avise o administrador.',order=(fleet_id:string,due_at=1)=>({fleet_id,due_at,mission:'SURVEY',fuel:20});
   const only=()=>{expect(help()).toBe(failed);expect(back()).toBeEnabled();expect(screen.queryByRole('link',{name:/Nova missão|Reposicionar/})).toBeNull();expect(screen.queryByText(/Falta combustível|A volta gasta/)).toBeNull();expect(document.querySelector('.fleet-actions p')).toBeNull();};
   it('may be called back, without the price of the way to its origin',()=>{
    // Built at home, sent from a colony: the open order asks for 20 and the way to the origin for 60.
