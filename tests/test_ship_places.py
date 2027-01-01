@@ -1,14 +1,45 @@
 """Where the state says that each ship stands, and that no other player reads it, on PostgreSQL."""
 import json
 import os
+import random
 import unittest
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
 from starz import api
 from starz.data import DataValidationError
+from starz.persistent.combat import local_defenders
 import test_own_planets as sql_fixtures
 from test_empire_lifecycle import PASSWORD
+
+
+class OnePass(unittest.TestCase):
+    """The places of all ships in one pass are those that ``local_defenders`` gives planet by planet."""
+    def engine(self, pick):
+        places = [(x, 0) for x in range(3)]
+        planets = [{'id': f'p{i}', 'x': x, 'y': y, 'planet_index': index} for i, ((x, y), index) in
+                   enumerate(pick.sample([(place, index) for place in places for index in range(2)], 4))]
+        homes = [planet['id'] for planet in planets] + ['lost', None]
+        ships, fleets, recorded = [], [], {}
+        for n in range(12):
+            x, y = pick.choice(places)
+            ships.append({'id': f's{n}', 'ready_at': pick.choice([0, 0, 0, 9]), 'origin_planet_id': pick.choice(homes), 'system_x': x, 'system_y': y})
+        for n in range(4):
+            x, y = pick.choice(places)
+            fleets.append({'id': f'f{n}', 'ship_ids': [f's{2 * n}', f's{2 * n + 1}'], 'x': x, 'y': y, 'target_planet_index': pick.choice([0, 1]),
+                           'status': pick.choice(['ARRIVED'] * 3 + ['TRANSIT']), 'mission': pick.choice(['MOVE', 'MOVE', 'COLONIZE'])})
+            if pick.random() < .6:
+                recorded[f'f{n}'] = pick.choice(homes)
+        return SimpleNamespace(state=SimpleNamespace(planets=planets, ships=ships, fleets=fleets, last_updated=5, universe={'fleet_planets': recorded}))
+
+    def test_the_places_are_those_of_the_defenders_of_each_planet(self):
+        for seed in range(500):
+            engine = self.engine(random.Random(seed))
+            own = {planet['id'] for planet in engine.state.planets}
+            expected = {ship['id']: ship['origin_planet_id'] if ship['ready_at'] > 5 and ship['origin_planet_id'] in own else None for ship in engine.state.ships}
+            expected |= {ship['id']: planet['id'] for planet in engine.state.planets for ship in local_defenders(engine, planet['id'])}
+            self.assertEqual(api.ship_places(engine), expected, seed)
 
 
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')

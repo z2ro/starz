@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from .persistent.security import current_empire, COOKIE, token_hash
 from .persistent.lifecycle import record_access
-from .persistent.combat import local_defenders
+from .persistent.combat import berth
 from .persistent.service import PersistentStore, can_colonize, colonization_status
 from .persistent.routes import router as persistent_router
 from .db.models import PlayerSession, PlayerAccount
@@ -206,14 +206,41 @@ def operation(fleet):
     return 'STATIONED' if fleet['status'] == 'ARRIVED' and doing == 'MOVE' else doing
 
 
+def ship_places(engine):
+    """The planet of the player where each ship stands: an order from that planet, and from no other one in its system, takes it.
+
+    The rule of ``local_defenders`` for all planets in one pass. A ship in assembly has the planet where it is built, so that
+    the screen knows its place when it is ready.
+    """
+    s = engine.state
+    own, recorded = {planet['id'] for planet in s.planets}, s.universe.get('fleet_planets', {})
+    worlds = {(planet['x'], planet['y'], planet['planet_index']): planet['id'] for planet in s.planets}
+    fleet_of, at, places = {}, {}, {}
+    for fleet in s.fleets:
+        for id in fleet['ship_ids']:
+            fleet_of.setdefault(id, fleet)
+        if fleet['status'] != 'ARRIVED':
+            at[fleet['id']] = None
+        elif fleet.get('mission') == 'COLONIZE':
+            at[fleet['id']] = worlds.get((fleet['x'], fleet['y'], fleet['target_planet_index']))
+        elif fleet['id'] in recorded:
+            at[fleet['id']] = berth(s, recorded[fleet['id']], fleet['x'], fleet['y'])
+    for ship in s.ships:
+        fleet, place = fleet_of.get(ship['id']), ship.get('origin_planet_id')
+        if fleet and ship['ready_at'] <= s.last_updated:
+            if fleet['id'] in at:
+                place = at[fleet['id']]
+            elif (fleet['x'], fleet['y']) != (ship.get('system_x'), ship.get('system_y')):
+                place = None
+        places[ship['id']] = place if place in own else None
+    return places
+
+
 def state_snapshot(engine):
     system = engine.system()
-    # The planet of the player where each ship stands: an order from that planet, and from no other one in its system, takes it.
-    # A ship in assembly has the planet where it is built, so that the screen knows its place when it is ready.
-    standing = {ship['id']: ship.get('origin_planet_id') for ship in engine.state.ships if ship['ready_at'] > engine.state.last_updated}
-    standing |= {ship['id']: planet['id'] for planet in engine.state.planets for ship in local_defenders(engine, planet['id'])}
+    standing = ship_places(engine)
     capacities = engine.capacities()
-    return {"ship_health": engine.state.universe.get("ship_health",{}), "defenses": engine.state.defenses, "storage": engine.storage_limits(), "speed": pace.SPEED, "first_session": engine.first_session(), "dev_unlock": settings_at_import.dev_unlock, "science": engine.science(), "research_domains": engine.state.universe.get("research_domains"), "economic_districts": [d.model_dump() for d in engine.economic_catalog().items['districts'].values()], "building_quotes": {k: building_quote(engine.catalog, engine.state, k) for k in engine.catalog.items['districts'] if engine.state.districts.get(k, 0) < 50}, "research_work": research_quote(engine.catalog, engine.state, engine.state.research['active'])['work'] if engine.state.research['active'] else None, "empire_levels": engine.state.universe.get("levels", {}), "observed_at": engine.state.last_updated, "system": system.to_dict(), "active_planet": {"id": engine.state.planet_id, "planet_index": engine.state.planet_index, "home": engine.state.planet_id == engine.state.home_planet_id}, "planets": planet_list(engine), "stocks": {key: round(value, 2) for key, value in engine.state.stocks.items()}, "capacities": capacities, "population": {"total": engine.state.population_total, "available": capacities["available_population"], "capacity": (100 + sum(engine.catalog.get("districts", key).population_capacity * level for key, level in engine.state.districts.items())) * (1 + effect(engine.catalog, engine.state, "population"))}, "districts": dict(engine.state.districts), "construction": list(engine.state.construction), "research": dict(engine.state.research), "ships": [{**ship, "planet_id": standing.get(ship["id"])} for ship in engine.state.ships], "fleets": [{**fleet, "operation": operation(fleet), "eta": max(0, round(fleet["arrival_at"] - engine.state.last_updated)) if fleet["status"] == "TRANSIT" else 0} for fleet in engine.state.fleets], "notices": engine.state.notices[:5], "travel_modes": [item.model_dump() for _, item in sorted(catalog.items['travel_modes'].items())], "unlocked_content": sorted(unlocked_content(catalog, engine.state.research['completed']))}
+    return {"ship_health": engine.state.universe.get("ship_health",{}), "defenses": engine.state.defenses, "storage": engine.storage_limits(), "speed": pace.SPEED, "first_session": engine.first_session(), "dev_unlock": settings_at_import.dev_unlock, "science": engine.science(), "research_domains": engine.state.universe.get("research_domains"), "economic_districts": [d.model_dump() for d in engine.economic_catalog().items['districts'].values()], "building_quotes": {k: building_quote(engine.catalog, engine.state, k) for k in engine.catalog.items['districts'] if engine.state.districts.get(k, 0) < 50}, "research_work": research_quote(engine.catalog, engine.state, engine.state.research['active'])['work'] if engine.state.research['active'] else None, "empire_levels": engine.state.universe.get("levels", {}), "observed_at": engine.state.last_updated, "system": system.to_dict(), "active_planet": {"id": engine.state.planet_id, "planet_index": engine.state.planet_index, "home": engine.state.planet_id == engine.state.home_planet_id}, "planets": planet_list(engine), "stocks": {key: round(value, 2) for key, value in engine.state.stocks.items()}, "capacities": capacities, "population": {"total": engine.state.population_total, "available": capacities["available_population"], "capacity": (100 + sum(engine.catalog.get("districts", key).population_capacity * level for key, level in engine.state.districts.items())) * (1 + effect(engine.catalog, engine.state, "population"))}, "districts": dict(engine.state.districts), "construction": list(engine.state.construction), "research": dict(engine.state.research), "ships": [{**ship, "planet_id": standing[ship["id"]]} for ship in engine.state.ships], "fleets": [{**fleet, "operation": operation(fleet), "eta": max(0, round(fleet["arrival_at"] - engine.state.last_updated)) if fleet["status"] == "TRANSIT" else 0} for fleet in engine.state.fleets], "notices": engine.state.notices[:5], "travel_modes": [item.model_dump() for _, item in sorted(catalog.items['travel_modes'].items())], "unlocked_content": sorted(unlocked_content(catalog, engine.state.research['completed']))}
 
 
 def planet_list(engine):
