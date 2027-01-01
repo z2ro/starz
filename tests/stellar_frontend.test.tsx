@@ -245,7 +245,7 @@ describe('the repair of a Stargrave',()=>{
   expect(screen.getByText(/^Estoque insuficiente no planeta em órbita/)).toBeTruthy();expect(screen.getByText(/^Preço:/)).toBeTruthy();expect(screen.getByRole('button',{name:'Consertar'})).toBeDisabled();
  });
  it('opens an incapacitated unit on the repair also when it is not possible, and a whole one on the journey',()=>{
-  offer({reason:'O conserto exige que a Stargrave esteja na órbita de um planeta seu.'},{state:'incapacitated'});open();expect(screen.getByLabelText('Operação')).toHaveValue('repair');cleanup();
+  offer({reason:'O conserto exige que a Stargrave esteja na órbita de um planeta seu.'},{state:'incapacitated',planet_id:'target'});open();expect(screen.getByLabelText('Operação')).toHaveValue('repair');cleanup();
   offer({reason:'O conserto exige que a Stargrave esteja na órbita de um planeta seu.'},{planet_id:'target'});open();expect(screen.getByLabelText('Operação')).toHaveValue('move');
   fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'repair'}});expect(screen.getByText(/^Preço:/)).not.toHaveTextContent('estoque');cleanup();
   offer({cost:{refined_alloy:0,components:0},reason:'A Stargrave está inteira: não há o que consertar.'},{state:'operational'});mock.stellar.units[0].payload!.subsystems.weapons=12000;open();expect(screen.getByLabelText('Operação')).toHaveValue('move');

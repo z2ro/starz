@@ -410,6 +410,9 @@ class Repair(war_fixtures.Preparation):
             session.get(m.UniverseOrder, UUID(done['order_id'])).due_at = utc(self.now[0] + 9999 * DAY)
         self.extinguish(b)
         self.assertEqual(self.unit(unit).payload['active_order_id'], done['order_id'])
+        with Session(self.db) as session:
+            order = session.get(m.UniverseOrder, UUID(done['order_id']))
+            self.assertEqual((order.payload['mission'], order.resolved), ('repair', False))
 
     def test_a_planet_that_is_no_longer_own_restores_nothing(self):
         a, b, unit, planet = self.home_with(weapons=0)
