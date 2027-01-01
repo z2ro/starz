@@ -179,6 +179,11 @@ describe('Mercado',()=>{
   await unlocked();change({market:[offer('one'),offer('new',{owner:'me',planet_id:'owned'})]});
   expect(screen.getByRole('tab',{name:'Ofertas abertas (2)'})).toHaveAttribute('aria-selected','true');expect(card(/SUA$/)).toHaveAttribute('aria-pressed','true');
  });
+ it('says its refusal aloud only while it is on the screen',()=>{
+  publish();type('Quantidade oferecida','101');const short=()=>screen.getByText('Estoque insuficiente.');expect(short()).toHaveAttribute('role','status');
+  fireEvent.click(screen.getByRole('tab',{name:/^Ofertas abertas/}));expect(short()).not.toHaveAttribute('role');
+  fireEvent.click(screen.getByRole('tab',{name:'Publicar oferta'}));expect(short()).toHaveAttribute('role','status');fireEvent.click(screen.getByRole('link',{name:'Diplomacia'}));expect(short()).not.toHaveAttribute('role');
+ });
  it('keeps the draft when an answer of the server arrives',()=>{
   const {change}=publish();type('Quantidade oferecida','33');change({market:[]});expect(screen.getByLabelText('Quantidade oferecida')).toHaveValue(33);
  });

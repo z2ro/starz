@@ -15,7 +15,7 @@ const pair = (from: string, to: string) => <>{picture(from)}<i aria-hidden="true
 const keyOf = (offer: Offer) => offer.id;
 const missing = (n: number) => fmt(Math.ceil(n * 100) / 100, 2);
 
-export function MarketBoard({ universe, catalog, state, planetId, paged, compact, orders }: { universe: Universe; catalog: Catalog; state: State; planetId?: string; paged: boolean; compact: boolean; orders: Orders }) {
+export function MarketBoard({ universe, catalog, state, planetId, shown, paged, compact, orders }: { universe: Universe; catalog: Catalog; state: State; planetId?: string; /** Is the tab of the market open? */ shown: boolean; paged: boolean; compact: boolean; orders: Orders }) {
   const [area, setArea] = useState<'orders' | 'offer'>('orders');
   const me = universe.empire_id, name = (id: string) => label(catalog, id);
   const offers = (universe.market as Offer[]).slice().sort((a, b) => Number(b.owner === me) - Number(a.owner === me) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -56,12 +56,13 @@ export function MarketBoard({ universe, catalog, state, planetId, paged, compact
         return { key: item.id, state: own ? 'own' : 'open', badge: own ? 'SUA' : undefined, picture: <span className="offer-pair">{pair(pay, get)}</span>, title: `${fmt(got * DELIVERED, 1)} ${name(get)}`, lines: [{ text: `por ${fmt(paid, 1)} ${name(pay)}` }, { text: `Câmbio ${perUnit(paid / (got * DELIVERED))}${own ? '' : ` · ${item.name}`}` }] };
       })}/>
       : <Vacant icon="alloy" title="Mercado vazio"><p>Nenhuma oferta aberta. Publique uma troca para outros impérios.</p><button type="button" className="button primary" onClick={() => setArea('offer')}>Publicar a primeira oferta</button><Link className="relation-link" to="/relations?tab=reports&report=diary">Acompanhar entregas e resultados nos Relatórios →</Link></Vacant>}</div>
-    <div className="market-orders" hidden={area !== 'offer'}><PublishOffer catalog={catalog} state={state} paged={paged} orders={orders} rules={rules} onPublished={id => { choose(id); setArea('orders'); }}/></div>
+    <div className="market-orders" hidden={area !== 'offer'}><PublishOffer shown={shown && area === 'offer'} catalog={catalog} state={state} paged={paged} orders={orders} rules={rules} onPublished={id => { choose(id); setArea('orders'); }}/></div>
   </div>;
 }
 
-/** `paged`: no room for the cards, so the fields are short and turn pages with the review; what stays out of the pages is cut by the shell. */
-function PublishOffer({ catalog, state, paged, orders, rules, onPublished }: { catalog: Catalog; state: State; paged: boolean; orders: Orders; rules: React.ReactNode; onPublished: (id: string) => void }) {
+/** It keeps its fields while it is hidden, and its status is none then: nobody hears of an offer that is not on the screen.
+ * `paged`: no room for the cards, so the fields are short and turn pages with the review; what stays out of the pages is cut by the shell. */
+function PublishOffer({ shown, catalog, state, paged, orders, rules, onPublished }: { shown: boolean; catalog: Catalog; state: State; paged: boolean; orders: Orders; rules: React.ReactNode; onPublished: (id: string) => void }) {
   const [give, setGive] = useState('raw_ore'), [want, setWant] = useState('refined_alloy'), [giveText, setGiveText] = useState('20'), [wantText, setWantText] = useState('10');
   const resources = [...catalog.resources, ...catalog.fuels], stock = (id: string) => state.stocks[id] ?? 0, name = (id: string) => label(catalog, id);
   const giveAmount = Number(giveText), wantAmount = Number(wantText), valid = giveAmount > 0 && wantAmount > 0 && giveAmount <= OFFER_LIMIT && wantAmount <= OFFER_LIMIT;
@@ -85,7 +86,7 @@ function PublishOffer({ catalog, state, paged, orders, rules, onPublished }: { c
         <p>Após a taxa: você recebe {fmt(wantAmount * DELIVERED, 2)} {name(want)}; o outro império recebe {fmt(giveAmount * DELIVERED, 2)} {name(give)}.</p>
         {rules}
       </ContentPages>
-      <div className="fleet-actions">{refusal ? <p role="status">{refusal.short}</p> : paged && <p className="offer-rate" title={`Recebe ${fmt(wantAmount * DELIVERED, 2)} de ${name(want)}`}><span>Recebe {fmt(wantAmount * DELIVERED, 1)} {picture(want)}</span> <span>Câmbio {perUnit(giveAmount / (wantAmount * DELIVERED))}</span></p>}<button type="button" className="button primary" disabled={orders.pending || !!refusal} onClick={() => orders.send('market', { action: 'offer', give, want, give_amount: giveAmount, want_amount: wantAmount }, 'Oferta publicada. Recursos reservados até troca ou cancelamento.', result => { if (result.id) onPublished(result.id); })}>Publicar oferta</button></div>
+      <div className="fleet-actions">{refusal ? <p role={shown ? 'status' : undefined}>{refusal.short}</p> : paged && <p className="offer-rate" title={`Recebe ${fmt(wantAmount * DELIVERED, 2)} de ${name(want)}`}><span>Recebe {fmt(wantAmount * DELIVERED, 1)} {picture(want)}</span> <span>Câmbio {perUnit(giveAmount / (wantAmount * DELIVERED))}</span></p>}<button type="button" className="button primary" disabled={orders.pending || !!refusal} onClick={() => orders.send('market', { action: 'offer', give, want, give_amount: giveAmount, want_amount: wantAmount }, 'Oferta publicada. Recursos reservados até troca ou cancelamento.', result => { if (result.id) onPublished(result.id); })}>Publicar oferta</button></div>
     </section>
   </div>;
 }

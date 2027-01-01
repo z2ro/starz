@@ -75,7 +75,7 @@ export const spot = ([x, y, index]: number[]) => `${x}:${y}${index === undefined
 /** The name of a planet of somebody else, when a report of the player has it. */
 export const reportedName = ({ intelligence, battles }: Pick<Universe, 'intelligence' | 'battles'>, planetId: string) =>
   intelligence?.find(report => report.planet_id === planetId)?.planet_name
-  // The orbit of a planet of a third empire has no name in a battle.
+  // In the attack of a Stargrave the orbit of a planet of a third empire has no name.
   ?? battles?.find(battle => battle.planet_id === planetId && battle.planet_name !== 'órbita planetária')?.planet_name;
 /** Battles have no id and new ones enter at the front, so equal ones are counted from the oldest. */
 export function battleKeys(battles: BattleReport[]) {
