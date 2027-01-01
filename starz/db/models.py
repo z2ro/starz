@@ -213,7 +213,7 @@ class PlayerAccount(Base):
     last_access_at: Mapped[datetime] = mapped_column(server_default=text('now()'))
     # When the previous empire of this person became extinct, until the message is read.
     extinction_notice_at: Mapped[datetime | None]
-    # None until the player asks for a code, and after the administrator resets the password.
+    # None for an account older than the codes until the player asks for one, and after the administrator resets the password.
     recovery_code_hash: Mapped[str | None]
 
 

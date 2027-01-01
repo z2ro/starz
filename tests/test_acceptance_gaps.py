@@ -816,23 +816,24 @@ class ServerProcess(Cores):
             answers[a, preview] = attacker.post(preview, json={'mission': 'ATTACK', 'ship_ids': attackers, 'target_planet_id': target})
             mine, theirs = (answers[empire, '/api/universe'].json() for empire in (a, b))
             written = log()
+        def shows(text, empire):
+            return [key for key, value in levels[empire].items() if re.search(rf'(?<![\d.]){re.escape(str(value))}(?!\d)', text)]
         self.assertIn('UPDATE empire_progress', written)
+        self.assertEqual([shows(written, empire) for empire in (a, b)], [[], []])
         self.assertNotIn('[parameters:', written)  # SQLAlchemy cuts long values, so a name could hide in the part left out.
         for secret in (*secrets, PASSWORD, attacker.cookies['starz_universe_session']):
             self.assertNotIn(secret, written)
         for answer in stolen:
             self.assertEqual(answer.status_code, 400)
             self.assertFalse([secret for secret in secrets if secret in answer.text])
-        def shows(answer, empire):
-            return [key for key, value in levels[empire].items() if re.search(rf'(?<![\d.]){re.escape(str(value))}(?!\d)', answer.text)]
         self.assertGreaterEqual(set(reads), {'/api/state', '/api/planets', '/api/planets/{planet_id}', '/api/galaxy', '/api/universe',
                                              '/api/universe/stellar', '/api/universe/stellar/custody'})
         for (empire, path), answer in answers.items():
             with self.subTest(path=path, side='attacker' if empire == a else 'defender'):
                 self.assertEqual(answer.status_code, 200, answer.text)
-                self.assertEqual(shows(answer, b if empire == a else a), [])
+                self.assertEqual(shows(answer.text, b if empire == a else a), [])
         for empire in (a, b):  # The search does find levels: these are the player's own.
-            self.assertEqual(set(shows(answers[empire, '/api/state'], empire)), set(levels[empire]))
+            self.assertEqual(set(shows(answers[empire, '/api/state'].text, empire)), set(levels[empire]))
         report, = mine['intelligence']
         self.assertTrue(report['interference'])
         self.assertIn('odyssey_hull', report['ships']['value'])  # The source is in the observation.
@@ -840,6 +841,10 @@ class ServerProcess(Cores):
         for view, side in ((mine, 'attacker'), (theirs, 'defender')):
             battle, = view['battles']
             self.assertEqual(set(battle['technology']), {side})
+            own, enemy = ('attacking', 'defending') if side == 'attacker' else ('defending', 'attacking')
+            ships = battle[f'{enemy}_fleet_before'] + battle[f'{enemy}_fleet_after']
+            self.assertEqual({tuple(sorted(ship)) for ship in ships}, {('class', 'hp', 'id', 'kind', 'type')})  # Of the enemy, only these.
+            self.assertIn('shield', battle[f'{own}_fleet_before'][0])
             shown = json.dumps([view[key] for key in ('battles', 'intelligence', 'reports', 'players')])
             self.assertFalse([secret for secret in secrets if secret in shown])
         battle = mine['battles'][0]

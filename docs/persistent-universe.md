@@ -46,15 +46,18 @@ experimental, não um casco convencional.
 - **Produção:** nível × `1,08^(nível−1)` × bônus tecnológico da atividade. Automação
   aumenta outputs do processamento sem aumentar os inputs; mineração aumenta extração;
   metalurgia/componentes multiplicam seu output específico. Não há produção gratuita
-  quando faltam inputs. Energia e força de trabalho crescem linearmente por nível.
+  quando faltam inputs. A força de trabalho e o consumo de energia crescem linearmente;
+  a geração cresce mais 15% por nível.
+- **Poço de voláteis:** pode ser construído sem trabalhadores livres; quando fica pronto, ocupa os dele.
+  O último do planeta não pode ser demolido, mas mísseis e bombardeio ainda podem destruí-lo.
 - **Pesquisa por nível:** custo base × `1,7^nívelAtual`; trabalho base × `1,55^nívelAtual`.
   Pré-requisitos possuem níveis explícitos e infraestrutura local. Preview explica custo,
   trabalho, ETA e modificadores atuais/próximos antes de pagar.
 - **Capacidade:** 2 + Computação frotas simultâneas em trânsito; 1 + Astrofísica mundos
   possuídos ou em colonização. Slots não limitam frotas estacionadas.
-- **Armazenamento:** 100.000 unidades por recurso × `1,7^nívelArmazenamento`.
-  Excedentes de produção são descartados no limite; transferências também ficam
-  sujeitas ao limite no próximo avanço. Não há armazém imperial compartilhado.
+- **Armazenamento:** 140.000 (brutos), 87.500 (processados) e 70.000 (combustíveis) por recurso,
+  × 1,6 por nível de Armazém planetário e × 1,7 por nível de Armazenamento modular. A produção para
+  no limite. O que chega acima do limite é mantido. Não há armazém imperial compartilhado.
 - Limite técnico de segurança deste protótipo: **50 níveis** por linha/estrutura,
   100 naves selecionáveis por missão. Não há final obrigatório.
 
@@ -82,7 +85,7 @@ no sistema, a carga trazida é creditada ao planeta onde as naves foram feitas.
   de outro jogador. Capacidade vem dos hulls e de Logística. Retorno automático.
 - **ESPIONAGE:** requer Inteligência 1, exploradora/científica e planeta de outro
   jogador. Inteligência + sensores confrontam contrainteligência; o relatório de
-  estoques/distritos fica privado. O alvo recebe aviso. Retorno automático.
+  estoques/distritos fica privado. O alvo só recebe aviso quando detecta a missão. Retorno automático.
 - **EXPEDITION:** requer Ciência de expedições 1 e exploradora/científica com carga
   (Odyssey). Coleta mineral/voláteis limitada à capacidade da frota, com bônus científico,
   e só credita recursos ao retornar. Não usa loot aleatório nem artefatos.
@@ -95,6 +98,10 @@ escudos, blindagem, munição e HP persistente. Defendem apenas naves comprovada
 locais e as estruturas do planeta alvo. Saque continua limitado ao estoque/carga e
 é entregue no retorno; se a carga não leva 25% de cada estoque, todos são cortados na mesma proporção. [Planetary Defense 1.0](planetary-defense.md) documenta as
 seis categorias, mísseis estratégicos, fórmulas, reparos e migração das baterias antigas.
+
+O tiro da Stargrave segue de nave em nave: o dano que sobra quando ele destrói uma nave vai para a
+próxima. Ele acaba na nave que não destrói, na última nave, ou no primeiro alvo quando este é uma
+estrutura, outra Stargrave ou um subsistema mirado ([balanceamento 4.9](game-design/balance.md)).
 
 Diplomacia permite declarar guerra, propor aliança/paz e aceitar a proposta da outra
 parte. Nenhuma dessas operações pode agir como outro império. Um ato que muda a relação ou a
@@ -123,7 +130,8 @@ administrador.
   importam ao digitar. O banco guarda só o SHA-256 dele.
 - **`POST /api/auth/recover`** (`username`, `code`, `password`: a senha nova): troca a senha,
   encerra as sessões da conta, abre uma nova e responde com outro código; o usado deixa de
-  valer. Nome errado e código errado têm a mesma resposta. Um império extinto volta como no login.
+  valer. Nome errado e código errado têm a mesma resposta. Se o império foi extinto, a
+  conta funda outro, como no login.
 - **`POST /api/auth/recovery-code`** (`password`: a senha atual), com sessão: dá um código novo e
   anula o anterior. Contas criadas antes desta versão começam sem código e o pedem aqui.
   `has_recovery_code` em `GET /api/auth/me` diz se a conta tem um.
@@ -267,7 +275,7 @@ de lado, e as requisições do jogador dele são recusadas até o dado ser corri
   quando o administrador a repete: a frota volta à origem com a carga, os mísseis se autodestroem e a
   Stargrave conclui sem combate, mesmo que o planeta já tenha outro dono. Se o erro continua, a ordem é
   posta de lado. O jogador que já consegue jogar também pode chamar a frota de volta.
-- **Ordem com alvo ilegível:** a extinção não mexe nela.
+- **Ordem com alvo ilegível:** a extinção não mexe nela, e o log recebe uma entrada com o id da ordem.
 - **Contrato:** a devolução para uma parte que não pode ser avançada vira uma ordem nova, posta de lado
   até o administrador a repetir. Um contrato ilegível fica como está, salvo se a ordem é do império
   extinto: aí termina com ele, sem devolução.
@@ -276,8 +284,45 @@ de lado, e as requisições do jogador dele são recusadas até o dado ser corri
 
 Se a própria extinção levanta um erro, seus efeitos são desfeitos por inteiro, o log recebe uma entrada
 com o id do império e o servidor segue sem ela. Ele tenta de novo depois de reiniciar. Até lá o império
-continua no universo. Se o jogador entra antes disso, encontra o império antigo, sem mensagem de
-extinção, e os 365 dias recomeçam. Uma falha do banco repete tudo no próximo heartbeat.
+continua no universo. Se o jogador entra antes disso, ou usa uma sessão aberta, encontra o império
+antigo, sem mensagem de extinção, e os 365 dias recomeçam. Uma falha do banco repete tudo no próximo heartbeat.
+
+#### Voltar à versão anterior
+
+A versão anterior, da revisão `d11000000001`, não põe ordens de lado. Nela, um erro numa ordem vencida ou
+numa extinção para o heartbeat e recusa as requisições de todos os jogadores; um império que não pode ser
+avançado para o heartbeat. Por isso, com esta versão ainda no ar:
+
+1. Procure no log, desde o começo, e corrija a causa de cada entrada:
+   - `cannot become extinct`: uma extinção que falhou;
+   - `cannot be brought forward`: um império com um dado que o catálogo não conhece;
+   - `has a target that cannot be read`: uma ordem com alvo ilegível, mesmo que ainda não tenha vencido.
+2. Procure os alvos ilegíveis que nenhuma extinção encontrou:
+
+   ```sql
+   SELECT id, kind, due_at, target FROM universe_order, LATERAL (VALUES
+     (payload->>'target'), (payload->>'target_planet_id'), (payload#>>'{combat,target_stellar_id}'),
+     (payload#>>'{deliveries,0,0}'), (payload#>>'{deliveries,1,0}')) AS t(target)
+   WHERE NOT resolved AND NOT pg_input_is_valid(target, 'uuid');
+   ```
+
+   Troque cada um pelo id certo; um planeta de destino precisa ter dono. Um transporte sem alvo, ou marcado
+   como resolvido, perde a carga. Outro defeito de uma ordem que ainda não venceu pode não aparecer em lugar nenhum.
+3. Reinicie o servidor e espere pelo menos 2 segundos por império. Se o log recebe uma das entradas do passo 1,
+   volte a ele.
+4. Repita cada ordem posta de lado (`python -m starz.orders`). Corrija a que falhar de novo.
+5. Espere o vencimento das ordens com a nota `extinct`, até a lista ficar vazia. Com um transporte destes, o
+   heartbeat da versão anterior falha (`AttributeError`).
+
+   ```sql
+   SELECT id, due_at FROM universe_order WHERE NOT resolved AND payload ? 'extinct';
+   ```
+
+6. Veja de novo se a lista do passo 4 está vazia. Depois reverta o merge e pare o servidor.
+7. Rode `alembic downgrade d11000000001` com os arquivos desta versão.
+8. Suba a versão anterior.
+
+Se uma estrela foi usada duas vezes, o downgrade deixa de fora a regra antiga de unicidade.
 
 Os geradores, modelos, shaders e paleta aprovados permanecem os mesmos. Planet View
 mantém IMAGE/PROCEDURAL e fallback. O console também tem imagem de fallback.
@@ -323,7 +368,7 @@ Research 2.0 mantém os 32 IDs e acrescenta projetos de tier, capacidade por dom
 
 | Linha | Efeito por nível |
 |---|---|
-| Engenharia energética (`energy_engineering`) | energy: +0.08 |
+| Engenharia energética (`energy_engineering`) | energy: +0.08; energy_efficiency: +0.02 |
 | Extração mineral (`extraction`) | mining: +0.08 |
 | Automação industrial (`industrial_automation`) | processing: +0.06 |
 | Manufatura avançada (`advanced_manufacturing`) | components: +0.06 |
