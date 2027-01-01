@@ -81,6 +81,23 @@ it('says why a system with several stars cannot be captured before the player tr
  fireEvent.click(reserve);expect(mock.api).not.toHaveBeenCalled();
 });
 
+it('offers the end of a project only while the server takes it, and else says why',()=>{
+ const show=(change:object,modules:object[]=[])=>{cleanup();mock.stellar.projects=[{id:'project',project_id:'project',source_id:'source',status:'reserved',completed_phases:0,x:2,y:1,stocks:{},star_present:true,phase_records:[],...change}];mock.stellar.modules=modules as StellarSnapshot['modules'];mount();};
+ const cancel=()=>screen.queryByRole('button',{name:'Cancelar projeto'}),module=(project_id:string|null)=>({id:'m',kind:'containment',status:'delivered',origin_planet_id:'home',current_planet_id:null,project_id,fleet_id:null,consumed_phase:null});
+ show({},[module('another'),module(null)]);expect(cancel()).toBeEnabled();expect(screen.queryByText(/ser cancelado/)).toBeNull();
+ const began='Não pode mais ser cancelado: uma fase já começou.',holds='Não pode ser cancelado: já tem carga ou módulos, entregues ou a caminho.';
+ show({status:'building',active_phase:{phase:1,complete_at:null,completed:false}});expect(cancel()).toBeNull();expect(screen.getByText(began)).toBeTruthy();
+ show({status:'building',completed_phases:1});expect(cancel()).toBeNull();expect(screen.getByText(began)).toBeTruthy();
+ show({stocks:{components:5}});expect(cancel()).toBeNull();expect(screen.getByText(holds)).toBeTruthy();
+ show({},[module('project')]);expect(cancel()).toBeNull();expect(screen.getByText(holds)).toBeTruthy();
+ show({status:'commissioned',completed_phases:5});expect(cancel()).toBeDisabled();expect(screen.queryByText(/ser cancelado/)).toBeNull();
+});
+it('calls the stock of a project without cargo empty, not free of cost',()=>{
+ const project={id:'project',project_id:'project',source_id:'source',status:'reserved',completed_phases:0,x:2,y:1,stocks:{} as Record<string,number>,star_present:true,phase_records:[]};
+ mock.stellar.projects=[project];mount();expect(screen.getByText(/^Estoque físico/)).toHaveTextContent('Estoque físico no projeto: vazio.');cleanup();
+ project.stocks={components:5};mount();expect(screen.getByText(/^Estoque físico/)).toHaveTextContent('Estoque físico no projeto: Componentes 5.');
+});
+
 describe('one order for a double click',()=>{
  const press=(name:string)=>fireEvent.click(screen.getByRole('button',{name})),project=()=>{mock.stellar.projects=[{id:'project',project_id:'project',source_id:'source',status:'reserved',completed_phases:0,x:2,y:1,stocks:{},star_present:true,phase_records:[]}];};
  const wait=(ms:number)=>act(async()=>void await vi.advanceTimersByTimeAsync(ms));
