@@ -520,7 +520,7 @@ class PersistentStore:
         f={'id':fid,'name':f'{mission} · {len(ids)} naves','ship_ids':ids,'x':origin[0],'y':origin[1],'destination_x':tx,'destination_y':ty,'status':'TRANSIT','mission':'SURVEY' if mission=='SURVEY' else 'COLONIZE' if mission=='COLONIZE' else 'MOVE','target_planet_index':data.get('planet_index') if mission=='COLONIZE' else None,'colonization_population':e.colonization_rules.population if mission=='COLONIZE' else None,'colonization_origin_planet_id':s.planet_id if mission=='COLONIZE' else None,'origin_planet_id':source['id'] if source else next((f.get('origin_planet_id') for f in old if f.get('origin_planet_id')),None),'fuel_reserve':reserve,'departure_at':now,'arrival_at':now+duration,'propulsion':ships[0]['propulsion_id'],'mode':'NORMAL','fuel_cost':fuel}
         s.fleets.append(f)
         s.universe.setdefault('fleet_planets',{})[fid]=None
-        order=m.UniverseOrder(id=uuid4(),universe_id=empire.universe_id,empire_id=empire.id,kind='mission',payload={'fleet_id':fid,'mission':mission,'target':str(target.id) if target else None,'cargo':cargo,'origin':list(origin),'origin_planet':f['origin_planet_id'],'departure_planet':leaves,'duration':duration,'fuel':fuel,'combat':combat,'chain_id':fid,'interdiction_applied':False,**({'project_id':str(stellar_shipment[0].id),'module_ids':[str(u.id) for u in stellar_shipment[2]]} if stellar_shipment else {})},due_at=utc(now+duration),resolved=False)
+        order=m.UniverseOrder(id=uuid4(),universe_id=empire.universe_id,empire_id=empire.id,kind='mission',payload={'fleet_id':fid,'ships':len(ids),'mission':mission,'target':str(target.id) if target else None,'cargo':cargo,'origin':list(origin),'origin_planet':f['origin_planet_id'],'departure_planet':leaves,'duration':duration,'fuel':fuel,'combat':combat,'chain_id':fid,'interdiction_applied':False,**({'project_id':str(stellar_shipment[0].id),'module_ids':[str(u.id) for u in stellar_shipment[2]]} if stellar_shipment else {})},due_at=utc(now+duration),resolved=False)
         if core_plan:order.payload={**order.payload,'operation_id':core_plan['operation_id']}
         if colony_modules:order.payload={**order.payload,'module_ids':[str(module.id) for module in colony_modules]}
         session.add(order)
@@ -663,7 +663,10 @@ class PersistentStore:
                 stocks=e.state.stocks_by_planet[destination['id']]
                 for r,n in p.get('cargo',{}).items():stocks[r]=stocks.get(r,0)+n
                 if destination['id']==e.state.planet_id:e.state.stocks=stocks
-            self.report(e,'Frota retornou ao sistema de origem.')
+            here=next((world for world in worlds if world['id']==home and (world['x'],world['y'])==(fleet['x'],fleet['y'])),None)
+            where='a '+wording.place(generate_system(e.state.seed,here['x'],here['y'],self.catalog).planets[here['planet_index']].name,(here['x'],here['y'])) if here else f"ao sistema {fleet['x']}:{fleet['y']}"
+            count=len(fleet['ship_ids'])
+            self.report(e,wording.fleet_home(fleet['name'],where,count,p.get('ships',count)))
             if p.get('explored'):e.first('return')
         if target_engine and target_engine is not e:
             self.save(session,opponent_id,target_engine);session.flush()
