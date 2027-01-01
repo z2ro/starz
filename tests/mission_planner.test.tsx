@@ -33,7 +33,7 @@ const step=(name:RegExp)=>fireEvent.click(screen.getByRole('tab',{name}));
 const calculate=async()=>{step(/Lançamento/);fireEvent.click(screen.getByRole('button',{name:'Calcular missão'}));await screen.findByText(/^Tempo de viagem/);return screen.getByLabelText('Revisão da missão');};
 const send=()=>screen.getByRole('button',{name:/^Confirmar envio/});
 beforeEach(()=>{answer();});
-afterEach(()=>{cleanup();sessionStorage.clear();Object.assign(mock,{missions:[],operations:[],contacts:[],modules:[],projects:[],intelligence:[],sky:[],stellarWaits:false,stellarFails:false,asked:[],waiting:false});mock.api.mockReset();});
+afterEach(()=>{cleanup();sessionStorage.clear();Object.assign(mock,{missions:[],operations:[],contacts:[],modules:[],projects:[],intelligence:[],sky:[],stellarWaits:false,stellarFails:false,asked:[],waiting:false});mock.api.mockReset();mock.again.mockReset().mockImplementation(async()=>undefined);});
 
 it('says no limit of fleets before the server has answered',()=>{
  mock.waiting=true;const state=empire(),shown=open(state);expect(document.body).not.toHaveTextContent(/undefined/);expect(screen.getByText('…')).toBeInTheDocument();expect(screen.queryByText(/frotas em trânsito/)).toBeNull();
@@ -379,6 +379,27 @@ describe('no order goes before the screen knows its target',()=>{
  it('a colony needs the number of a planet',async()=>{open(empire(),{mission:'COLONIZE',x:1,y:1,index:0});type('Índice','0');step(/Lançamento/);expect(calc()).toBeDisabled();type('Índice','2');expect(calc()).toBeEnabled();await calculate();expect(last().planet_index).toBe(1);});
  it('what the chosen mission does not use stops nothing',async()=>{
   mock.stellarWaits=true;open(empire(),{mission:'SURVEY',x:1,y:1,index:-1,target_stellar_id:'u1',module_ids:['m1']});step(/Lançamento/);expect(calc()).toBeEnabled();await calculate();expect(last()).toMatchObject({x:1,y:1,planet_index:null});expect(saved().target_stellar_id).toBe('u1');
+ });
+});
+
+describe('an answer that comes late',()=>{
+ const quote={eta_seconds:60,launch_fuel:20,fuel_id:'ion_fuel',cargo_capacity:1200,origin:[0,0],destination:[6,0],departure_at:NOW,arrival_at:NOW+60,return_at:null,threat:{status:'UNKNOWN',message:'Sem reconhecimento.'}};
+ const calc=()=>screen.getByRole('button',{name:'Calcular missão'}),shown=()=>screen.queryByText(/^Tempo de viagem/);
+ /** The next answer of the server waits until it is let go. */
+ const late=()=>{let go=(_:unknown)=>{};mock.api.mockImplementationOnce(()=>new Promise(done=>{go=done;}));return (value:unknown=quote)=>act(async()=>{go(value);});};
+ it('is not the calculation of an attack, which would leave without the stellar unit that is not read yet',async()=>{
+  mock.contacts=[{id:'u1',owner_id:'rival',planet_id:'casa',state:'operational'}];mock.stellarWaits=true;const state=empire(),page=open(state,{mission:'MOVE',target:'casa',target_stellar_id:'u1'}),come=late();
+  step(/Lançamento/);fireEvent.click(calc());expect(sent('mission-preview')[0]).toMatchObject({mission:'MOVE',target_planet_id:'casa'});type(/^Missão/,'ATTACK');await come();
+  expect(shown()).toBeNull();expect(send()).toBeDisabled();fireEvent.click(send());expect(sent()).toEqual([]);expect(calc()).toBeDisabled();
+  mock.stellarWaits=false;page.rerender(view({...state}));await waitFor(()=>expect(calc()).toBeEnabled());await calculate();fireEvent.click(send());await waitFor(()=>expect(sent()).toHaveLength(1));expect(sent()[0]).toMatchObject({mission:'ATTACK',target_planet_id:'casa',target_stellar_id:'u1'});
+ });
+ it('is not the calculation of the coordinates that were typed since',async()=>{
+  open(empire(),{x:6,y:0});const come=late();step(/Lançamento/);fireEvent.click(calc());type('Coordenada X','2');await come();
+  expect(shown()).toBeNull();expect(send()).toBeDisabled();expect(calc()).toBeEnabled();await calculate();expect(sent('mission-preview').map(({x})=>x)).toEqual([6,2]);
+ });
+ it('takes no second click on either button: one calculation and one order',async()=>{
+  open(empire(),{});let come=late();step(/Lançamento/);fireEvent.click(calc());fireEvent.click(calc());expect(calc()).toBeDisabled();await come();expect(sent('mission-preview')).toHaveLength(1);
+  come=late();expect(send()).toBeEnabled();fireEvent.click(send());fireEvent.click(send());expect(send()).toBeDisabled();expect(sent()).toHaveLength(1);await come({});await waitFor(()=>expect(saved().ids).toEqual([]));expect(sent()).toHaveLength(1);
  });
 });
 
