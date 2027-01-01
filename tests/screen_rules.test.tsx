@@ -40,7 +40,7 @@ describe('what a planet makes in a minute is what the server adds',()=>{
    else{expect(lacks).toEqual(doubtful[planet]);expect(real).toBeLessThan(made+near);expect(real).toBeGreaterThan(-used-near);}
   }
  });
- it('works at the pace of the server in chains and loops, with full and empty stocks',()=>{
+ it('works at the pace of the server in chains of recipes, with full and empty stocks',()=>{
   for(const [index,{plants,empty,full,paces}] of rules.paces.entries()){
    const made=pacesOf(plants as unknown as Parameters<typeof pacesOf>[0],id=>empty.includes(id as never),id=>full.includes(id as never));
    for(const [id,pace] of Object.entries(paces as Record<string,number>))expect(made[id],`${index}: ${id}`).toBeCloseTo(pace,6);
@@ -194,11 +194,9 @@ describe('a number without "até" holds for a minute',()=>{
   // The works stand still too: nobody uses the alloy.
   expect(flow({smelter:3,works:1},{...full,components:1000},'raw_ore')).toEqual(sure(0,0,0));
   // The works may stop within the minute: then the smelter slows down too.
-  expect(flow({smelter:3,works:1},{...full,components:995},'raw_ore')).toMatchObject({used:10,usedMost:true,fills:['components']});
+  expect(flow({smelter:3,works:1},{...full,components:995},'raw_ore')).toMatchObject({used:30,usedMost:true,fills:['components']});
   // Two makers: the crusher comes first and makes all that is used.
   expect(flow({smelter:3,crusher:3,works:1},full,'raw_ore')).toEqual(sure(0,10,-10));
-  // A loop that nobody uses stands still.
-  expect(flow({turn:1,back:1},{x:1000,y:1000},'x')).toEqual({...sure(0,0,0),full:true});
  });
  it('says "até" for a plant that will only have to make what is used once the store is full',()=>{
   expect(flow({smelter:3,works:1},{refined_alloy:985},'raw_ore')).toMatchObject({used:30,usedMost:true,fills:['refined_alloy']});

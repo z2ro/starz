@@ -56,9 +56,8 @@ export function productionStatus(catalog: ShellContext['catalog'], state: ShellC
   const { energy_coverage, workforce_coverage } = state.capacities;
   if (Math.min(energy_coverage, workforce_coverage) <= 0) { const lack = energy_coverage <= 0 ? 'energia' : 'trabalhadores'; return { stopped: true, short: `Sem ${lack}`, text: `Parado: sem ${lack} neste planeta.` }; }
   // With full stores it makes only what the others use now: nothing, when those stand still too.
-  const closed = inputs.length > 0 && outputs.length > 0 && outputs.every(id => isFull(state, id)), paces = pacesNow(catalog, state);
-  const asked = active.some(item => item.id !== district.id && paces[item.id] > 0 && outputs.some(id => id in item.processing));
-  if (closed && !(paces[district.id] > 0) && !(asked && inputs.some(id => (state.stocks[id] ?? 0) <= 0))) return { stopped: true, short: 'Armazém cheio', text: 'Parado: o armazém do que ele produz está cheio.' };
+  const closed = inputs.length > 0 && outputs.length > 0 && outputs.every(id => isFull(state, id));
+  if (closed && !(pacesNow(catalog, state)[district.id] > 0)) return { stopped: true, short: 'Armazém cheio', text: 'Parado: o armazém do que ele produz está cheio.' };
   // An empty stock stops a processor only when nothing here yields the input: else it runs on that yield.
   const empty = inputs.filter(id => (state.stocks[id] ?? 0) <= 0), lost = empty.filter(id => !active.some(item => id in item.production));
   const names = (ids: string[]) => ids.map(id => label(catalog, id)).join(', ');
@@ -79,28 +78,26 @@ function workOf(catalog: ShellContext['catalog'], state: ShellContext['state'], 
   if (productionStatus(catalog, state, district).stopped) return { times: 0, lacks: [], fills: [] };
   const pace = (state.speed ?? 1) * coverage(state), near = catalog.districts.filter(item => (state.districts[item.id] ?? 0) > 0), stock = (id: string) => state.stocks[id] ?? 0;
   const most = (item: District) => productionStatus(catalog, state, item).stopped ? 0 : state.districts[item.id] * pace, inputs = Object.keys(district.processing);
+  /** What another installation surely does: one that is itself in doubt, or that asks for this work, counts for nothing. */
+  const seen = (item: District) => path.includes(item.id) ? undefined : workOf(catalog, state, item, [...path, district.id]);
+  const surely = (item: District) => { const work = seen(item); return work && !unsure(work) ? work.times : 0; };
   const supply = Object.fromEntries(inputs.map(id => {
     const makers = near.filter(item => id in item.production), plants = makers.some(item => Object.keys(item.processing).length);
-    /** What surely comes in: of a plant that is itself in doubt, nothing. A recipe loop stops at the same plant. */
-    const made = makers.reduce((sum, item) => { const work = path.includes(item.id) ? undefined : workOf(catalog, state, item, [...path, district.id]); return work && !unsure(work) ? sum + work.times * item.production[id] : sum; }, 0);
+    const made = makers.reduce((sum, item) => sum + surely(item) * item.production[id], 0);
     return [id, { plants, made, others: near.reduce((sum, item) => item.id === district.id ? sum : sum + most(item) * (item.processing[id] ?? 0), 0) }];
   }));
   const outputs = Object.keys(district.production), others = near.filter(item => item.id !== district.id);
-  /** Another installation, as the rule of a product needs it. One that asks for this work itself counts with the most that it can do. */
-  const seen = (item: District): Work => path.includes(item.id) ? { times: most(item), lacks: [], fills: [] } : workOf(catalog, state, item, [...path, district.id]);
-  const uses = (id: string, sure?: boolean) => others.filter(item => id in item.processing).reduce((sum, item) => { const work = seen(item); return sure && (path.includes(item.id) || unsure(work)) ? sum : sum + work.times * item.processing[id]; }, 0);
   // With full stores it makes what the others use of its products: it is as sure as they are.
   const closed = inputs.length > 0 && outputs.length > 0 && outputs.every(id => isFull(state, id));
-  const doubts = closed ? others.filter(item => outputs.some(id => id in item.processing || id in item.production)).map(seen).filter(unsure) : [];
+  const doubts = closed ? others.filter(item => outputs.some(id => id in item.processing || id in item.production)).flatMap(item => seen(item) ?? []).filter(unsure) : [];
   // With an empty stock nobody gets more than extractors make of an input. Who comes first among several is a rule of the server.
   const limit = Math.min(most(district), ...inputs.filter(id => stock(id) <= 0 && !supply[id].plants).map(id => supply[id].made / district.processing[id]));
-  const now = closed ? Math.min(limit, pacesNow(catalog, state)[district.id] * (state.speed ?? 1)) : limit;
+  const times = closed && !doubts.length ? Math.min(limit, pacesNow(catalog, state)[district.id] * (state.speed ?? 1)) : limit;
   // What a plant makes for an empty stock depends on its own inputs, and on who comes first: the screen says the most.
-  const lacks = inputs.filter(id => { const { plants, made, others } = supply[id], use = now * district.processing[id] + others; return stock(id) <= 0 && plants || use - made > stock(id) + use * 1e-9; });
-  const times = closed && (doubts.length || lacks.length) ? Math.min(limit, Math.max(...outputs.map(id => uses(id) / district.production[id]))) : now;
+  const lacks = inputs.filter(id => { const { plants, made, others } = supply[id], use = times * district.processing[id] + others; return stock(id) <= 0 && plants || use - made > stock(id) + use * 1e-9; });
   // A store that fills slows it down only when more comes in than the others surely use.
-  const room = (id: string) => (state.storage?.[id] ?? Infinity) - stock(id), gain = (id: string) => near.reduce((sum, item) => sum + most(item) * (item.production[id] ?? 0), 0) - uses(id, true);
-  const stops = !closed && outputs.every(id => { const more = gain(id); return more > 1e-9 && room(id) <= more; });
+  const room = (id: string) => (state.storage?.[id] ?? Infinity) - stock(id), gain = (id: string) => near.reduce((sum, item) => sum + most(item) * (item.production[id] ?? 0), 0) - others.filter(item => id in item.processing).reduce((sum, item) => sum + surely(item) * item.processing[id], 0);
+  const stops = outputs.every(id => { const more = gain(id); return more > 1e-9 && room(id) <= more; });
   const all = (key: 'lacks' | 'fills', own: string[]) => [...new Set([...own, ...doubts.flatMap(work => work[key])])];
   return { times, lacks: all('lacks', lacks), fills: all('fills', stops ? outputs.filter(id => !isFull(state, id)) : []) };
 }
