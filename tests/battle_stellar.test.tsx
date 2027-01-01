@@ -19,3 +19,10 @@ it('reports exceptional before/after integrity separately from empty conventiona
  expect(screen.getByText('Defensor: 7 dano em subsistemas.')).toBeTruthy();
  expect(screen.getByText(/Frota atacante convencional: nenhuma/)).toBeTruthy();
 });
+it('says each subsystem that was aimed at once, with the number of shots',()=>{
+ const side={shots:16,hull_damage:0,shield_absorbed:0,losses:{}},shot=(target_subsystem?:string)=>({redirected:false,target_subsystem});
+ const battle:BattleReport={kind:'fleet',planet_id:'p',at:100,outcome:'draw',defenses_before:[],defenses_after:[],ammunition_after:{},loot:{},rounds:[{round:1,attacker:side,defender:side,targeting:{attacker:{doctrine:'balanced',shots:[...Array(15).fill(shot('weapons')),shot('control'),shot()]},defender:{doctrine:'balanced',shots:[shot()]}}}]};
+ render(<BattleDetails battle={battle} catalog={catalog}/>);fireEvent.click(screen.getByRole('button'));
+ const line=screen.getByText(/^Atacante · doutrina/).textContent!;expect(line).toContain(' · 15 disparos no subsistema Armamentos · 1 disparo no subsistema Controle.');
+ expect(line.match(/Armamentos/g)).toHaveLength(1);expect(screen.getByText(/^Defensor · doutrina/).textContent).not.toContain('subsistema');
+});

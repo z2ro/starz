@@ -312,6 +312,32 @@ class Stargrave(unittest.TestCase):
         self.assertEqual(self.row.payload['active_order_id'], 'new-operation')
         self.assertEqual(order.payload['completion'], 'capability_lost')
 
+    def test_a_battle_without_a_viewer_or_a_place_is_told_without_them(self):
+        battle = {'outcome': 'draw', 'attacker_stellar_after': [{'hp': 0}]}
+        self.store.battle_report(self.a, battle)
+        self.assertEqual(self.a.state.notices[0], 'Batalha em planeta alvo: sem vencedor. Consulte o relatório detalhado.')
+
+    def test_an_order_against_an_extinct_empire_keeps_its_name(self):
+        place = sg._world(self.session, self.a, self.planet.id)
+        for action, lost, end in (
+                ('attack', False, f'ataque orbital em {place} não realizado, porque o império do alvo foi extinto.'),
+                ('attack', True, f'ataque orbital em {place} interrompido, porque a unidade perdeu a contenção, o controle ou a propulsão.'),
+                ('bombard', False, f'bombardeio em {place} não realizado, porque o império do alvo foi extinto.'),
+                ('bombard', True, f'bombardeio em {place} não realizado, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos.')):
+            with self.subTest(action=action, lost=lost):
+                self.setUp(); self.powered(); self.planet.empire_id = self.enemy.id
+                if action == 'bombard': self.row.system_id, self.row.planet_id = self.destination.id, self.planet.id
+                with patch.object(sg, 'load', return_value=self.b.state):
+                    result = self.command(action=action)
+                order = self.session.get(m.UniverseOrder, UUID(result['order_id']))
+                # What the extinction does to it.
+                order.payload, self.planet.empire_id = {**order.payload, 'mission': 'move'}, None
+                if lost and action == 'attack': self.row.payload['subsystems']['propulsion'] = 0
+                elif lost: self.row.payload = {**self.row.payload, 'active_order_id': None, 'cancelled_operations': [str(order.id)]}
+                self.a.state.last_updated = result['arrival_at']
+                sg.complete(self.store, self.session, order, {str(self.owner.id): self.a})
+                self.assertEqual(self.a.state.notices[0], 'Operação Stargrave: ' + end)
+
     def test_superiority_checks_armed_defenses_modes_ammo_and_ships(self):
         self.row.planet_id = self.planet.id
         self.assertTrue(sg._superiority(self.session, self.row, self.b, self.enemy))

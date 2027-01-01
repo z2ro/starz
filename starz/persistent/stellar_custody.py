@@ -14,7 +14,7 @@ from .combat import fleet_units, local_defenders
 from .combat_rules import STELLAR_RULES
 from .lifecycle import may_harm
 from .set_aside import KEY
-from .stellar import MODULE_KINDS, _order, _request, identifier, require
+from .stellar import MODULE_KINDS, _order, _request, identifier, planet_place, require
 
 # Experimental D08 intermediate profile; no production balance claim.
 PROFILE = 'experimental-custody-v1'
@@ -123,7 +123,13 @@ def _hostile_arrival_due(store, session, empire, engine, row):
     return False
 
 
-def _supersede_offer(session, row, now):
+def _told(session, e, op, end):
+    """What the empire that gave this order reads of its end."""
+    return wording.core_order(op.kind, planet_place(session, e.state.seed, e.catalog, op.planet_id), end)
+
+
+def _supersede_offer(store, session, e, row):
+    now = e.state.last_updated
     active_id = session.scalar(select(m.StellarOperation.id).where(
         m.StellarOperation.unit_id == row.id, m.StellarOperation.status.in_(ACTIVE)).limit(1))
     if active_id is not None:
@@ -132,6 +138,7 @@ def _supersede_offer(session, row, now):
                 'Conquista não substitui destino ou reivindicação comprometidos.')
         _terminal(session, active, 'cancelled', now, 'superseded_by_authorized_conquest')
         session.flush()
+        store.tell_each(session, active.universe_id, now, {active.actor_id: _told(session, e, active, wording.CORE_ENDED['superseded'])})
 
 
 def _custodian(row, empire):
@@ -281,6 +288,7 @@ def command(store, session, empire, e, data):
             _peace(store, session, op.actor_id, empire.id)
             require(not contested(store, session, empire, e, row), 'Órbita em disputa.')
             _custody_commit(session, op, row, empire.id, now)
+            store.tell_each(session, empire.universe_id, now, {op.actor_id: _told(session, e, op, f'concluída: {empire.name} aceitou')})
         else:
             require(op.actor_id == empire.id, 'Somente o autor pode cancelar a operação.')
             if op.status in ('transit', 'returning'):
@@ -299,6 +307,7 @@ def command(store, session, empire, e, data):
             if row.state == 'rebuilding':
                 row.state = 'sealed_wreck'
             _terminal(session, op, 'cancelled', now, 'cancelled_before_consumption')
+            store.report(e, _told(session, e, op, wording.CORE_ENDED['cancelled']))
         result = _view(op)
         _order(session, empire, order_id, request, result)
         return result
@@ -320,7 +329,7 @@ def command(store, session, empire, e, data):
             require(may_harm(store, session, empire.id, row.custodian_empire_id, now),
                     'Conquista exige guerra com o custodiante.')
             require(not row.payload.get('active_order_id'), 'Unidade possui operação militar ativa.')
-            _supersede_offer(session, row, now)
+            _supersede_offer(store, session, e, row)
             _free(session, row)
         duration = CLAIM_SECONDS
     elif action == 'offer':
@@ -482,6 +491,8 @@ def complete(store, session, order, engines):
         require(False, 'Tipo de evento de custódia inválido.')
     order.payload = {**order.payload, 'applied': True, 'completion': op.status}
     session.flush()
+    store.tell_each(session, empire.universe_id, now, {
+        empire.id: _told(session, e, op, wording.CORE_COMPLETED[op.kind] if op.status == 'completed' else wording.CORE_ENDED[reason])})
     return True
 
 

@@ -24,8 +24,8 @@ class Diplomacy(lifecycle_fixtures.Universe):
     def act(self, actor, intent):
         """The new lines of the actor and of the other side, the newest first."""
         other = self.b if actor == self.a else self.a
-        before = {empire: self.reports(empire) for empire in (actor, other)}
         self.now[0] += 1
+        before = {empire: self.reports(empire) for empire in (actor, other)}
         self.intent(actor, other, intent)
         lines = []
         for empire, old in before.items():
@@ -38,39 +38,39 @@ class Diplomacy(lifecycle_fixtures.Universe):
         for actor, intent, own, told in acts:
             with self.subTest(actor='ana' if actor == self.a else 'bia', intent=intent, told=told):
                 mine, theirs = self.act(actor, intent)
-                self.assertIn(own, mine[0])
+                self.assertEqual(mine, [own])
                 self.assertEqual(theirs, told)
 
     def test_war_and_the_peace_after_it(self):
         self.play(
-            (self.a, 'war', 'Diplomacia com bia: em guerra.', ['ana declarou guerra a você.']),
-            (self.b, 'neutral', 'Diplomacia com ana: em guerra.', ['bia propôs a paz.']),
-            (self.a, 'war', 'Diplomacia com bia: em guerra.', ['ana recusou a sua proposta de paz. A guerra continua.']),
-            (self.b, 'neutral', 'Diplomacia com ana: em guerra.', ['bia propôs a paz.']),
-            (self.b, 'war', 'Diplomacia com ana: em guerra.', ['bia retirou a proposta de paz. A guerra continua.']),
-            (self.a, 'neutral', 'Diplomacia com bia: em guerra.', ['ana propôs a paz.']),
-            (self.b, 'accept', 'Diplomacia com ana: neutro.', ['bia aceitou a sua proposta de paz. A guerra acabou.']))
+            (self.a, 'war', 'Diplomacia com bia: você declarou guerra.', ['ana declarou guerra a você.']),
+            (self.b, 'neutral', 'Diplomacia com ana: você propôs a paz.', ['bia propôs a paz.']),
+            (self.a, 'war', 'Diplomacia com bia: você recusou a proposta de paz. A guerra continua.', ['ana recusou a sua proposta de paz. A guerra continua.']),
+            (self.b, 'neutral', 'Diplomacia com ana: você propôs a paz.', ['bia propôs a paz.']),
+            (self.b, 'war', 'Diplomacia com ana: você retirou a proposta de paz. A guerra continua.', ['bia retirou a proposta de paz. A guerra continua.']),
+            (self.a, 'neutral', 'Diplomacia com bia: você propôs a paz.', ['ana propôs a paz.']),
+            (self.b, 'accept', 'Diplomacia com ana: você aceitou a proposta de paz. A guerra acabou.', ['bia aceitou a sua proposta de paz. A guerra acabou.']))
 
     def test_an_alliance_from_the_proposal_to_its_end(self):
         self.play(
-            (self.a, 'propose', 'Diplomacia com bia: neutro.', ['ana propôs uma aliança.']),
-            (self.b, 'neutral', 'Diplomacia com ana: neutro.', ['bia propôs a paz, no lugar da sua proposta de aliança.']),
-            (self.a, 'propose', 'Diplomacia com bia: neutro.', ['ana propôs uma aliança, no lugar da sua proposta de paz.']),
-            (self.b, 'accept', 'Diplomacia com ana: aliança.', ['bia aceitou a sua proposta de aliança.']),
-            (self.b, 'neutral', 'Diplomacia com ana: aliança.', ['bia propôs o fim da aliança.']),
-            (self.a, 'accept', 'Diplomacia com bia: neutro.', ['ana aceitou a sua proposta de fim da aliança. A aliança acabou.']),
-            (self.a, 'propose', 'Diplomacia com bia: neutro.', ['ana propôs uma aliança.']),
-            (self.b, 'accept', 'Diplomacia com ana: aliança.', ['bia aceitou a sua proposta de aliança.']),
-            (self.b, 'war', 'Diplomacia com ana: em guerra.', ['bia rompeu a aliança e declarou guerra a você.']),
-            (self.a, 'propose', 'Diplomacia com bia: em guerra.', ['ana propôs uma aliança.']),
-            (self.b, 'accept', 'Diplomacia com ana: aliança.', ['bia aceitou a sua proposta de aliança. A guerra acabou.']))
+            (self.a, 'propose', 'Diplomacia com bia: você propôs uma aliança.', ['ana propôs uma aliança.']),
+            (self.b, 'neutral', 'Diplomacia com ana: você propôs a paz, no lugar da proposta de aliança.', ['bia propôs a paz, no lugar da sua proposta de aliança.']),
+            (self.a, 'propose', 'Diplomacia com bia: você propôs uma aliança, no lugar da proposta de paz.', ['ana propôs uma aliança, no lugar da sua proposta de paz.']),
+            (self.b, 'accept', 'Diplomacia com ana: você aceitou a proposta de aliança.', ['bia aceitou a sua proposta de aliança.']),
+            (self.b, 'neutral', 'Diplomacia com ana: você propôs o fim da aliança.', ['bia propôs o fim da aliança.']),
+            (self.a, 'accept', 'Diplomacia com bia: você aceitou a proposta de fim da aliança. A aliança acabou.', ['ana aceitou a sua proposta de fim da aliança. A aliança acabou.']),
+            (self.a, 'propose', 'Diplomacia com bia: você propôs uma aliança.', ['ana propôs uma aliança.']),
+            (self.b, 'accept', 'Diplomacia com ana: você aceitou a proposta de aliança.', ['bia aceitou a sua proposta de aliança.']),
+            (self.b, 'war', 'Diplomacia com ana: você rompeu a aliança e declarou guerra.', ['bia rompeu a aliança e declarou guerra a você.']),
+            (self.a, 'propose', 'Diplomacia com bia: você propôs uma aliança.', ['ana propôs uma aliança.']),
+            (self.b, 'accept', 'Diplomacia com ana: você aceitou a proposta de aliança. A guerra acabou.', ['bia aceitou a sua proposta de aliança. A guerra acabou.']))
 
     def test_the_same_act_twice_is_told_once(self):
         for intent, told in (('propose', 'ana propôs uma aliança.'), ('neutral', 'ana propôs a paz.'), ('war', 'ana declarou guerra a você.')):
             with self.subTest(intent):
                 self.assertEqual(self.act(self.a, intent)[1], [told])
                 mine, theirs = self.act(self.a, intent)
-                self.assertEqual((len(mine), theirs), (1, []))
+                self.assertEqual((mine, theirs), ([], []))
 
     def test_one_empire_cannot_fill_the_diary_of_another(self):
         self.store.run(self.b, lambda e: self.store.report(e, 'Uma linha antiga.'))
@@ -85,8 +85,8 @@ class Diplomacy(lifecycle_fixtures.Universe):
             notices = session.scalars(select(m.Notice.message).where(m.Notice.empire_id == self.b)).all()
         self.assertEqual(sorted(line for line in notices if line.startswith('ana ')), sorted(told))
         # After an answer the same words are a new act.
-        self.play((self.b, 'war', 'Diplomacia com ana: em guerra.', ['bia declarou guerra a você.']),
-                  (self.a, 'neutral', 'Diplomacia com bia: em guerra.', ['ana propôs a paz.']))
+        self.play((self.b, 'war', 'Diplomacia com ana: você declarou guerra.', ['bia declarou guerra a você.']),
+                  (self.a, 'neutral', 'Diplomacia com bia: você propôs a paz.', ['ana propôs a paz.']))
 
     def test_an_act_while_the_other_side_has_an_order_that_is_due(self):
         """A fleet of each side arrives and a building of the other ends, all before the act and in the same transaction."""
@@ -99,7 +99,7 @@ class Diplomacy(lifecycle_fixtures.Universe):
         self.intent(self.a, self.b, 'war')
         self.assertEqual(epoch(self.empire(self.b).last_updated), self.now[0])
         self.assertEqual(self.reports(self.b)[0], 'ana declarou guerra a você.')
-        for empire, line in ((self.a, 'Diplomacia com bia: em guerra.'), (self.b, 'ana declarou guerra a você.')):
+        for empire, line in ((self.a, 'Diplomacia com bia: você declarou guerra.'), (self.b, 'ana declarou guerra a você.')):
             with Session(self.db) as session:
                 notices = session.scalars(select(m.Notice.message).where(m.Notice.empire_id == empire)).all()
             for diary in (self.reports(empire), notices):
@@ -122,6 +122,9 @@ class Bombardment(many_fixtures.Universe):
         new = self.reports(b)
         self.assertEqual(new, ['Preparação de bombardeio estelar detectada; faltam 18 h para a conclusão.', *old])
         return a, b, unit, order, {empire: self.reports(empire) for empire in (a, b)}
+
+    def place(self, empire):
+        return self.store.run(empire, lambda e: f'{e.system().planet.name} ({e.state.system_x}:{e.state.system_y})')
 
     def finish(self, order, before):
         """The new lines of each side when the bombardment was due."""
@@ -151,14 +154,14 @@ class Bombardment(many_fixtures.Universe):
                         snapshots[0]['subsystems']['weapons'] = 0
                     apply_result([row], snapshots, self.now[0])
                 self.assertEqual(self.finish(order, before), [
-                    ['Operação Stargrave: sem bombardeio, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos.'],
+                    [f'Operação Stargrave: bombardeio em {self.place(b)} não realizado, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos.'],
                     ['O bombardeio estelar detectado não aconteceu, porque a Stargrave perdeu a capacidade de bombardear.']])
 
     def test_a_cannon_that_the_target_finished(self):
         a, b, unit, order, before = self.prepared()
         self.store.run(b, lambda e: build_defense(e, 'point_defense'))
         self.assertEqual(self.finish(order, before), [
-            ['Operação Stargrave: sem bombardeio, porque a superioridade orbital foi perdida.'],
+            [f'Operação Stargrave: bombardeio em {self.place(b)} não realizado, porque a superioridade orbital foi perdida.'],
             ['O bombardeio estelar detectado não aconteceu, porque a Stargrave não tinha mais superioridade orbital.']])
 
     def test_a_peace(self):
@@ -166,16 +169,15 @@ class Bombardment(many_fixtures.Universe):
         self.intent(a, b, 'neutral')
         self.intent(b, a, 'accept')
         self.assertEqual([self.reports(empire)[0] for empire in (a, b)], [
-            'Operação Stargrave: sem bombardeio, porque a guerra acabou.',
+            f'Operação Stargrave: bombardeio em {self.place(b)} não realizado, porque a guerra acabou.',
             'O bombardeio estelar detectado não aconteceu, porque a guerra acabou.'])
         before = {empire: self.reports(empire) for empire in (a, b)}
         self.assertEqual(self.finish(order, before), [[], []])
 
     def test_a_bombardment_that_comes_names_the_planet_and_is_told_once(self):
         a, b, unit, order, before = self.prepared()
-        planet = self.store.run(b, lambda e: e.system().planet.name)
-        battle = f'Batalha em {planet}: salva resolvida. Consulte o relatório detalhado.'
-        self.assertEqual(self.finish(order, before), [['Operação Stargrave: concluída.', battle], [battle]])
+        battle = f'Batalha em {self.place(b)}: salva resolvida. Consulte o relatório detalhado.'
+        self.assertEqual(self.finish(order, before), [[f'Operação Stargrave: bombardeio em {self.place(b)} concluído.', battle], [battle]])
 
 
 if __name__ == '__main__':

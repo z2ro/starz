@@ -10,7 +10,7 @@ from ..db.store import utc, epoch
 from ..data import DataValidationError
 from ..progression import level
 from .. import pace, wording
-from ..universe import star_count
+from ..universe import generate_system, star_count
 from .combat_rules import STELLAR_RULES
 
 # Experimental construction profile; not approved production balance.
@@ -40,6 +40,13 @@ def identifier(value):
         return UUID(str(value))
     except (ValueError, TypeError, AttributeError) as exc:
         raise DataValidationError('Identidade estelar inválida.') from exc
+
+
+def planet_place(session, seed, catalog, planet_id):
+    """The name of a planet and its system, for the diary."""
+    planet = session.get(m.Planet, identifier(planet_id))
+    system = session.get(m.StarSystem, planet.system_id)
+    return wording.place(generate_system(seed, system.x, system.y, catalog).planets[planet.planet_index].name, (system.x, system.y))
 
 
 def canonical_source_id(system_id):
@@ -264,6 +271,8 @@ def complete(store, session, order, engines):
         require(module.manufacture_order_id == order.id and module.status == 'manufacturing',
                 'Fabricação estelar inconsistente.')
         module.status = 'ready'
+        line = (f'Módulo estelar de {wording.MODULES[module.kind]} pronto em '
+                f'{planet_place(session, engine.state.seed, engine.catalog, module.current_planet_id)}.')
     else:
         project = _project(session, empire, order.payload['project_id'])
         phase = order.payload['phase']
@@ -279,6 +288,8 @@ def complete(store, session, order, engines):
         if phase == 5:project.status = 'commissioned'
         module.status, module.consumed_phase = 'consumed', phase
         source, system = _source_system(session, project)
+        line = (f'Projeto estelar {system.x}:{system.y}: fase {phase} de {len(PHASES)} ({wording.MODULES[module.kind]}) concluída.'
+                + (' A Stargrave foi comissionada.' if phase == 5 else ''))
         if phase == 2:
             require(source.removed_at is None, 'Estrela já removida.')
             source.removed_at = now
@@ -296,6 +307,7 @@ def complete(store, session, order, engines):
     module.updated_at = now
     order.payload = {**order.payload, 'applied': True}
     session.flush()
+    store.tell_each(session, empire.universe_id, engine.state.last_updated, {empire.id: line})
     return True
 
 

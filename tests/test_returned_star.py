@@ -423,7 +423,7 @@ class BrokenOrders(Three):
         self.now[0] = back['arrival_at']
         self.store.tick()
         self.assertIn('Ordens postas de lado: 0', self.main()[1])
-        self.assertTrue(any('Frota retornou' in text for text in self.reports(self.a)))
+        self.assertTrue(any('retornou a' in text for text in self.reports(self.a)))
         self.send(self.a, 'MOVE', None, ship, x=1, y=1)
 
     def places(self):
@@ -618,7 +618,7 @@ class ExtinctionAmongFaults(Three):
         self.now[0] = arrival
         self.assertAlmostEqual(self.state(self.a)['stocks']['fusion_fuel'] - before, 100, delta=5)
         self.store.tick()
-        self.assertEqual(self.count(self.a, 'Frota retornou'), 1)
+        self.assertEqual(self.count(self.a, 'retornou a'), 1)
         self.assertIn('Ordens postas de lado: 0', self.main()[1])
         self.assertEqual(self.one(m.UniverseOrder, m.UniverseOrder.kind == 'mission', m.UniverseOrder.resolved == False), None)
         self.now[0] += 60
@@ -699,7 +699,7 @@ class ExtinctionAmongFaults(Three):
         self.assertCountEqual([row.payload['cargo'] for row in self.missions() if row.payload['mission'] == 'RETURN'],
                               [{'components': 7}, {'fusion_fuel': 100}])
         self.now[0] += 2 * (broken['arrival_at'] - broken['departure_at'])
-        self.assertEqual(self.count(self.a, 'Frota retornou'), 2)
+        self.assertEqual(self.count(self.a, 'retornou a'), 2)
 
     def missions(self):
         with Session(self.db) as session:

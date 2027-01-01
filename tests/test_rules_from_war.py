@@ -1,6 +1,7 @@
 """Rules that a played war asked for: the end of a bombardment under preparation, looting in proportion and the last well."""
 import asyncio
 import os
+import re
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
@@ -29,9 +30,10 @@ from test_combat3 import engine, ship, unit
 from tests.universe_state import ROOT
 
 HOUR = 3600
-PEACE = ('Operação Stargrave: sem bombardeio, porque a guerra acabou.',
+# The name of the place is taken out of the line before it is compared.
+PEACE = ('Operação Stargrave: bombardeio não realizado, porque a guerra acabou.',
          'O bombardeio estelar detectado não aconteceu, porque a guerra acabou.')
-CANCELLED = ('Operação Stargrave: sem bombardeio, porque você cancelou a ordem.',
+CANCELLED = ('Operação Stargrave: bombardeio não realizado, porque você cancelou a ordem.',
              'O bombardeio estelar detectado não aconteceu, porque o atacante cancelou a ordem.')
 
 
@@ -58,6 +60,9 @@ class Preparation(many_fixtures.Universe):
         from starz.persistent.stellar import snapshot
         units = self.store.transaction(empire, lambda session, row, e: snapshot(session, row, e))['units']
         return next(u for u in units if u['id'] == unit)
+
+    def reports(self, empire):
+        return [re.sub(r'^(Operação Stargrave: .+?) (?:em|para) \S+ \d+ \(-?\d+:-?\d+\) ', r'\1 ', line) for line in super().reports(empire)]
 
     def since(self, before):
         lines = []
@@ -123,7 +128,7 @@ class Preparation(many_fixtures.Universe):
         move = self.order(a, 'move', unit, self.home(a))
         self.now[0] = max(move['arrival_at'], order['arrival_at'])
         self.store.tick()
-        self.assertEqual(self.since(before), [['Operação Stargrave: concluída.', CANCELLED[0]], [CANCELLED[1]]])
+        self.assertEqual(self.since(before), [['Operação Stargrave: movimento concluído.', CANCELLED[0]], [CANCELLED[1]]])
         self.assertEqual(self.state(b)['districts'], levels)
         self.assertEqual(str(self.unit(unit).planet_id), self.home(a))
 
@@ -160,7 +165,7 @@ class Preparation(many_fixtures.Universe):
                 with self.assertRaisesRegex(DataValidationError, 'não está mais em preparação'):
                     self.cancel(a, unit, order['order_id'])
                 self.assertLess(sum(self.state(b)['districts'].values()), sum(levels.values()))
-                self.assertEqual(self.reports(a)[0], 'Operação Stargrave: concluída.')
+                self.assertEqual(self.reports(a)[0], 'Operação Stargrave: bombardeio concluído.')
                 self.assertNotIn(CANCELLED[0], self.reports(a))
 
     def test_two_cancellations_at_once_count_as_one(self):
