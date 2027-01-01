@@ -2,10 +2,12 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {OperationsView} from '../frontend/src/universe/OperationsView';
-import {battleKeys,battleResult,diplomacyOrders,timeLeft,type Offer,type Player} from '../frontend/src/universe/relations/relations';
+import {lostLevels} from '../frontend/src/universe/BattleDetails';
+import {battleKeys,battleResult,diplomacyOrders,spot,timeLeft,type Offer,type Player} from '../frontend/src/universe/relations/relations';
 import type {BattleReport} from '../frontend/src/universe/defenseTypes';
 import type {IntelligenceReportData} from '../frontend/src/universe/IntelligenceReport';
 import {planetSnapshot} from './fixtures/planetIntegration';
+import type {Catalog} from '../frontend/src/types/game';
 import catalog from './fixtures/fleet-api-catalog.json';
 
 const mock=vi.hoisted(()=>({api:vi.fn(),query:{} as {data?:unknown;error?:Error},refetch:vi.fn(),refreshed:vi.fn()}));
@@ -213,11 +215,12 @@ describe('Relatórios',()=>{
   const stats=()=>screen.getByLabelText('Resultado').textContent;
   expect(stats()).toContain('Naves perdidas3');expect(screen.getByText('Naves perdidas: atacante 2, defensor 1.')).toBeTruthy();expect(screen.queryByText(/^Níveis destruídos:/)).toBeNull();
   fireEvent.click(card(/bombardeio/));expect(stats()).toContain('Níveis destruídos8');expect(stats()).toContain('Defesas perdidas1');expect(stats()).not.toMatch(/Naves|Rodadas/);
-  expect(screen.getByText(/^Níveis destruídos:.* × 7, .* × 1\.$/)).toBeTruthy();expect(screen.queryByText(/^Naves perdidas/)).toBeNull();
+  expect(screen.getByText(/^Níveis destruídos:.* × 7, .* × 1\.$/)).toBeTruthy();expect(screen.queryByText(/^Naves perdidas/)).toBeNull();expect(lostLevels({},{} as Catalog)).toBe('nenhum');
   fireEvent.click(button('Abrir relatório'));const report=within(screen.getByRole('dialog',{name:'Relatório de batalha'}));
   expect(report.getByText(/^Níveis destruídos:.* × 7, .* × 1\.$/)).toBeTruthy();expect(report.queryByText(/naves perdidas/)).toBeNull();
  });
  it('counts the planet of a report from 1',()=>{
+  expect([spot([1,2]),spot([1,2,0])]).toEqual(['1:2','1:2 · P1']);
   mount({intelligence:[observation('a')],battles:[battle({coordinates:[1,2,3]})]},{tab:'reports'});
   expect(screen.getByText('INTELIGÊNCIA · 1:2 · P4')).toBeTruthy();expect(screen.getByText(/^1:2 · P4 · coleta/)).toBeTruthy();fireEvent.click(button('Abrir relatório'));
   expect(within(screen.getByRole('dialog')).getByText(/1:2 · P4 · qualidade/)).toBeTruthy();expect(document.body.textContent).not.toContain('1:2:3');cleanup();
