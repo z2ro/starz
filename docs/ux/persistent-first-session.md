@@ -27,14 +27,62 @@ explicados só por estilo/opacidade e longas listas sem um foco de decisão. Cap
 não comprovam contraste WCAG completo nem uso com leitor de tela; validar teclado,
 labels, foco, mensagens vivas e erros no fluxo implementado.
 
+## O guia da primeira sessão
+
+Meta: uma pessoa aprende a jogar sem ajuda. Para um império novo, o guia abre
+sozinho uma vez em cada navegador, enquanto dura a proteção de novato e o guia não
+terminou. Nesse tempo o botão "Ajuda" diz `Guia 2/6` em toda tela e todo tamanho, e o
+manual geral fica escondido. Depois da proteção, um guia não terminado não abre mais,
+e o botão volta a ser "Ajuda".
+
+| # | Etapa | Está feita quando |
+|---|---|---|
+| 1 | Veja o que você produz | O jogador seguiu "Ver produção" neste navegador, ou uma etapa posterior está feita |
+| 2 | Construa a Horizon | `ship`: a montagem de uma Horizon foi pedida |
+| 3 | Amplie o Processador | `processor`: a obra foi pedida |
+| 4 | Inicie uma pesquisa | `research`: uma pesquisa foi pedida |
+| 5 | Explore um sistema vizinho | `mission`: uma exploração está a caminho, ou chegou ao destino |
+| 6 | Receba a nave de volta | `return`: uma nave que explorou chegou em casa |
+
+- **O servidor lembra.** O império novo nasce com um registro vazio,
+  `state.universe.first_session`. Cada etapa é escrita uma vez, com a hora, na mesma
+  transação da ação. Nada tira uma etapa: nem demolir, nem perder a nave, nem chamar
+  outra frota de volta. `GET /api/state` traz a lista das etapas em `first_session`.
+- **Exploração chamada de volta antes de chegar não conta.** Por isso `mission` é
+  escrita na chegada; na ida, a própria frota marca a etapa.
+- **Império sem o registro não tem guia:** `first_session` é nulo. São os impérios
+  criados antes dele. Um império fundado após uma extinção nasce com o registro.
+- **O navegador guarda só a escolha do jogador,** por ID do império: guia visto, guia
+  fechado no fim, etapas puladas e a etapa 1. Sem armazenamento, o guia funciona até a
+  página fechar.
+- **As esperas dizem o que fazer,** com o relógio do servidor. Sem Horizon, a etapa 5
+  leva ao Estaleiro.
+- **O fim avisa.** Aparece a mensagem "Guia concluído. Veja o que vem depois.", e o
+  botão diz "Guia concluído" até o jogador abrir o fim uma vez.
+- **O fim diz o que vem depois:** Processador, Extrator, Astrofísica colonial, a data
+  da proteção, colônias, alianças, guerras e a Stargrave.
+
+Ao lado de "Faltam N" aparece o tempo até ter o recurso. `timeToPay` refaz a conta de
+`produce` em `starz/economy.py` e conta as obras do
+planeta que terminam antes. Sem produção, com o armazém pequeno demais ou com a matéria-prima no
+fim, o texto diz isso no lugar do tempo. Quando a conta não é segura (por exemplo, uma
+frota que pode trazer carga ou uma pesquisa que muda a produção), não aparece tempo.
+Os casos de `tests/fixtures/production-forecast.json` vêm do motor e prendem as duas
+contas uma à outra.
+
+Teste com um servidor real e descartável em `STARZ_SPEED=60`, só com toques e cliques:
+`node tests/visual-qa/first-session.cjs ORIGEM 390x844 PASTA`. Cada etapa em nove
+tamanhos, com dados preparados e depois de `npm run build`:
+`node tests/visual-qa/guide.cjs PASTA`.
+
 ## Direção implementada
 
 Preservar navy/cyan, tipografia e renderers Imperial Command. O centro de comando
 responde “o que tenho / o que está acontecendo / o que faço agora”. Construção,
 pesquisa, missões e relações passam a ter destinos próprios. Guia contextual
 executa os endpoints atuais, identifica ações no State e permite pular/retomar.
-Progresso e resumo de retorno ficam no navegador, separados por ID real do império;
-não são regras ou dados novos de gameplay e não sincronizam entre dispositivos.
+As escolhas do guia e o resumo de retorno ficam no navegador, separados por ID real do
+império, e não sincronizam entre dispositivos. As etapas feitas ficam no servidor.
 
 ## Fluxo entregue
 
@@ -64,12 +112,7 @@ não são regras ou dados novos de gameplay e não sincronizam entre dispositivo
    nomes em texto e rolagem horizontal controlada; listas e inspectors empilham.
    Estados usam texto, foco visível, controles nativos e regiões de status/alerta.
 
-Guia: recursos → obra real → pesquisa real → nave real → missão real. Detecta
-progresso no State; não credita recursos, não termina jobs e não inventa frotas.
-Cada etapa pode ser pulada (identificada como pulada), o guia pode ser dispensado
-ou retomado. Armazenamento local é separado por UUID real do império. Não salva
-credenciais/tokens e não sincroniza entre dispositivos; limpar o navegador remove
-essas preferências, sem afetar o jogo persistente.
+O guia desta entrega foi substituído: veja "O guia da primeira sessão" acima.
 
 O painel global de operações anterior fica preservado para os modos antigos;
 no universo persistente suas atividades passam a compor as telas relevantes,

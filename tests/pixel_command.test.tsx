@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { PixelShell } from '../frontend/src/pixel-command/PixelShell';
@@ -6,7 +6,6 @@ import { PixelCommand } from '../frontend/src/pixel-command/PixelCommand';
 import { planetSnapshot } from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
 import type { State } from '../frontend/src/types/game';
-import { GUIDE_STEPS, initialGuide } from '../frontend/src/universe/experience';
 vi.mock('../frontend/src/components/planet/PlanetProceduralView',()=>({PlanetProceduralView:({onFailure}:{onFailure:(s:string)=>void})=><button onClick={()=>onFailure('WebGL unavailable')}>Simular perda de WebGL</button>}));
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{empire_id:'pixel-qa',name:'Civilização QA',colony_limit:2}})}));
 afterEach(()=>{cleanup();localStorage.clear();});
@@ -19,16 +18,6 @@ it('shows local resources once, with nominal rates and real planet identity',()=
  expect(screen.getByRole('region',{name:'Planeta atual'}).textContent).toContain(s.system.planet.name);
  fireEvent.click(screen.getByRole('button',{name:'Produção e detalhes dos recursos'}));
  expect(screen.getAllByText(/\/min nominal/).length).toBeGreaterThan(0);
-});
-it('keeps completed tutorial inside help without discarding saved progress',()=>{
- const s=planetSnapshot();const saved={...initialGuide(s),done:GUIDE_STEPS.map(s=>s.id)};
- localStorage.setItem('starz.guide.v1.pixel-qa',JSON.stringify(saved));mount(s);
- expect(screen.queryByRole('region',{name:'Guia de primeiros passos'})).toBeNull();
- fireEvent.click(screen.getByRole('button',{name:'Ajuda'}));
- expect(screen.getByText('Sua civilização está em movimento')).toBeTruthy();
- fireEvent.click(screen.getByRole('button',{name:'Fechar ajuda'}));
- expect(screen.queryByRole('region',{name:'Ajuda de comando'})).toBeNull();
- expect(JSON.parse(localStorage.getItem('starz.guide.v1.pixel-qa')!).done).toEqual(saved.done);
 });
 it('falls back explicitly to image when WebGL fails',()=>{
  mount();fireEvent.click(screen.getByRole('button',{name:'Simular perda de WebGL'}));
@@ -48,4 +37,14 @@ it('recommends capacity repair from the real shortage and exposes actual notices
  expect(screen.getByText(/Restabeleça a produção/)).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:/Registros/}));
  expect(within(screen.getByRole('region',{name:'Registros recentes'})).getByText('Carga entregue.')).toBeTruthy();
+});
+
+describe('the recommendation about the ships',()=>{
+ const busy=(change:object)=>{const s=planetSnapshot();s.observed_at=200;s.research={...s.research,active:'weapons'};s.fleets=[];s.ships=[{...s.ships[0],id:'a',hull_id:'scout_hull',ready_at:100}];Object.assign(s,change);return s;};
+ const fleet=(status:string)=>[{...planetSnapshot().fleets[0],ship_ids:['a'],status}] as State['fleets'];
+ it.each([
+  ['a Horizon is ready',{},'Novos destinos à vista'],['it stands in a fleet',{fleets:fleet('ARRIVED')},'Novos destinos à vista'],
+  ['it is being built',{ships:[{...planetSnapshot().ships[0],id:'a',hull_id:'scout_hull',ready_at:300}]},'Nenhuma exploradora livre agora'],['it is away',{fleets:fleet('TRANSIT')},'Nenhuma exploradora livre agora'],
+  ['there is only a freighter',{ships:[{...planetSnapshot().ships[0],hull_id:'wayfarer_hull',ready_at:100}]},'Prepare a primeira exploradora'],['there is no ship',{ships:[]},'Prepare a primeira exploradora'],
+ ])('when %s',(_,change,title)=>{mount(busy(change));expect(document.querySelector('.strategy-transmission')).toHaveTextContent(`Transmissão · ${title}`);});
 });

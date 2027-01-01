@@ -79,13 +79,27 @@ class Engine:
             stocks={'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 400, 'fusion_fuel': 100},
             districts={'civil_district': 2, 'solar_field': 5, 'ore_extractor': 1, 'research_lab': 1, 'processor': 1, 'volatile_well': 1, 'fuel_refinery': 1, 'orbital_shipyard': 1},
             system_knowledge={f'{x}:{y}': now},
-            universe={'levels': {'orbital_engineering': 1}, 'reports': [], 'mode': 'persistent'},
+            universe={'levels': {'orbital_engineering': 1}, 'reports': [], 'mode': 'persistent', 'first_session': {}},
             research={'active': None, 'complete_at': None, 'completed': ['orbital_engineering'], 'completed_at': {'orbital_engineering': now}},
             notices=['Universo persistente: a produção, pesquisa e frotas continuam enquanto você está offline.'],
         ))
 
     def system(self) -> StarSystem:
         return replace(generate_system(self.state.seed, self.state.system_x, self.state.system_y, self.catalog), selected_planet_index=self.state.planet_index)
+
+    def first(self, step: str) -> None:
+        """Record a step of the first session, once. An empire from before this record has none, and gets none."""
+        record = self.state.universe.get('first_session')
+        if record is not None:
+            record.setdefault(step, self.state.last_updated)
+
+    def first_session(self) -> list[str] | None:
+        """Steps that are done. A survey counts while it is on its way and is written at its arrival: until then it may be called back."""
+        record = self.state.universe.get('first_session')
+        if record is None:
+            return None
+        surveying = any(fleet['status'] == 'TRANSIT' and fleet.get('mission') == 'SURVEY' for fleet in self.state.fleets)
+        return [step for step in ('ship', 'processor', 'research', 'mission', 'return') if step in record or step == 'mission' and surveying]
 
     def advance(self, now: float | None = None) -> None:
         ensure_defenses(self.catalog,self.state)
@@ -170,6 +184,7 @@ class Engine:
                 self.state.notices.insert(0, f"{wording.fleet(fleet['name'])} chegou ao sistema de destino.")
                 if fleet.get('mission', 'MOVE') == 'SURVEY':
                     self._survey(fleet['x'], fleet['y'], fleet['arrival_at'])
+                    self.first('mission')
                 elif fleet.get('mission') == 'COLONIZE':
                     try:
                         self._found_colony(fleet)
@@ -367,6 +382,8 @@ class Engine:
         self._pay(quote['cost'])
         complete_at = self.state.last_updated + quote['duration']
         self.state.construction.append({"id": district_id, "complete_at": complete_at, "job_id": str(uuid4()), "started_at": self.state.last_updated})
+        if district_id == 'processor':
+            self.first('processor')
         return {"id": district_id, "complete_at": complete_at}
 
     def demolish(self, district_id: str, now: float | None = None) -> dict[str, Any]:
@@ -418,6 +435,7 @@ class Engine:
         self._pay(quote['cost'])
         job.update(active=technology_id, remaining_work=quote['work'], total_work=quote['work'], legacy_rate=False)
         self._research_eta()
+        self.first('research')
         return {'id': technology_id, 'domain': technology.domain, 'complete_at': job['complete_at'], 'remaining_work': quote['work']}
 
     def build_ship(self, hull_id: str = "scout_hull", propulsion_id: str = "chemical_drive", fuel_id: str = "ion_fuel", now: float | None = None) -> dict[str, Any]:
@@ -445,6 +463,8 @@ class Engine:
             "system_x": self.state.system_x, "system_y": self.state.system_y,
         }
         self.state.ships.append(ship)
+        if hull_id == 'scout_hull':
+            self.first('ship')
         self._research_eta()
         return ship
 

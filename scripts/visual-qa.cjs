@@ -136,7 +136,7 @@ async function main(){
    if(profile.id==='operations')await page.getByRole('button',{name:/Operações ·/}).click();
    await page.waitForTimeout(150);
    if(profile.id==='galaxy'){const next=page.locator('.system-detail > .content-pages > nav [data-qa-next]');for(let n=0;n<20&&await next.count()&&!await next.isDisabled()&&!await page.locator('.system-detail .travel-planner a.button').isVisible();n++)await next.click();}
-   const reviews=page.getByRole('button',{name:'Revisar',exact:true});for(const review of await reviews.all())if(await review.isVisible())await review.click();
+   const reviews=page.getByRole('button',{name:/^(Revisar|Ver custo e pesquisar)$/});for(const review of await reviews.all())if(await review.isVisible())await review.click();
    const dialogs=page.locator('dialog[open]');const scope=await dialogs.count()?dialogs.last():page;const full=scope.locator('button:visible').filter({hasText:/^Abrir .* em tela cheia/});if(await full.count()&&await full.first().isVisible())await full.first().click();
    await page.waitForTimeout(100);
    const check=await page.evaluate(inspectLayout,{...profile,allowedScroll:['.map-pan']});

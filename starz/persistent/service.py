@@ -626,11 +626,12 @@ class PersistentStore:
                 for r,n in p.get('cargo',{}).items():stocks[r]=stocks.get(r,0)+n
                 if destination['id']==e.state.planet_id:e.state.stocks=stocks
             self.report(e,'Frota retornou ao sistema de origem.')
+            if p.get('explored'):e.first('return')
         if target_engine and target_engine is not e:
             self.save(session,opponent_id,target_engine);session.flush()
         if mission not in {'MOVE','REINFORCE','COLONIZE','RETURN'} and fleet in e.state.fleets:
             fleet.update(status='TRANSIT',mission='MOVE',destination_x=p['origin'][0],destination_y=p['origin'][1],departure_at=e.state.last_updated,arrival_at=e.state.last_updated+p['duration'],fuel_reserve=max(0,fleet.get('fuel_reserve',0)-p['fuel']))
-            session.add(m.UniverseOrder(universe_id=order.universe_id,empire_id=order.empire_id,kind='mission',payload={**p,'mission':'RETURN','cargo':p.get('cargo',{}) if mission in {'ATTACK','EXPEDITION','MODULE_RETURN'} else {}},due_at=utc(fleet['arrival_at']),resolved=False))
+            session.add(m.UniverseOrder(universe_id=order.universe_id,empire_id=order.empire_id,kind='mission',payload={**p,'mission':'RETURN',**({'explored':True} if mission=='SURVEY' else {}),'cargo':p.get('cargo',{}) if mission in {'ATTACK','EXPEDITION','MODULE_RETURN'} else {}},due_at=utc(fleet['arrival_at']),resolved=False))
         self.save(session,order.empire_id,e)
 
     def interdict(self,session,order,attacker,defender,fleet,region=None):
@@ -684,6 +685,8 @@ class PersistentStore:
     def send_home(self,session,universe_id,empire_id,e,fleet,p,duration=None):
         # A fleet that arrived and still has its order waits since then: its order was set aside.
         if duration is None:duration=p['duration'] if fleet['status']=='ARRIVED' else max(1,ceil(e.state.last_updated-fleet['departure_at']))
+        # A survey that arrived has explored, also when its order was set aside.
+        if p.get('mission')=='SURVEY' and fleet['status']=='ARRIVED':p['explored']=True
         p.pop(set_aside.KEY,None);p.pop(lifecycle.EXTINCT,None);p.update(mission='RETURN',target=None,duration=duration)
         # A fleet that founded a colony still carries its target, and only COLONIZE may have one.
         fleet.update(status='TRANSIT',mission='MOVE',target_planet_index=None,colonization_population=None,colonization_origin_planet_id=None,destination_x=p['origin'][0],destination_y=p['origin'][1],departure_at=e.state.last_updated,arrival_at=e.state.last_updated+duration,fuel_reserve=max(0,fleet.get('fuel_reserve',0)-p['fuel']))

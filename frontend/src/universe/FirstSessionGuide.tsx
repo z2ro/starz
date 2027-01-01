@@ -1,14 +1,37 @@
+import {useRef,useState,type ReactNode} from 'react';
+import {Link} from 'react-router-dom';
 import {ContentPages} from '../pixel-command/ContentPages';
-import { useEffect, useState } from 'react';
-import { Link, useSearchParams, useLocation } from 'react-router-dom';
-import type { State } from '../types/game';
-import { GUIDE_STEPS, detectedGuideSteps, initialGuide, readLocal, writeLocal, type GuideProgress } from './experience';
-export function FirstSessionGuide({state,empireId}:{state:State;empireId:string}){const location=useLocation();const key=`starz.guide.v1.${empireId}`;const [p,setP]=useState<GuideProgress>(()=>{const saved=readLocal<GuideProgress|null>(key,null);return saved&&Array.isArray(saved.done)&&typeof saved.ore==='number'&&typeof saved.energy==='number'&&typeof saved.started==='number'?saved:initialGuide(state);});const [params]=useSearchParams();
- const detected=detectedGuideSteps(state,p);const done=new Set([...p.done,...detected]);const current=GUIDE_STEPS.find(s=>!done.has(s.id));
- useEffect(()=>{if(detected.some(id=>!p.done.includes(id)))setP(old=>({...old,done:[...new Set([...old.done,...detected])]}));},[state]);
- useEffect(()=>writeLocal(key,p),[key,p]);
- useEffect(()=>{if(params.get('guide')==='1')setP(old=>({...old,hidden:false}));},[params.get('guide')]);
- const finish=(id:string,skip=false)=>setP(old=>({...old,done:[...new Set([...old.done,id])],skipped:skip?[...(old.skipped??[]),id]:old.skipped}));
- if(p.hidden)return <div className="ux-guide-collapsed"><span>Primeiros passos · {done.size}/{GUIDE_STEPS.length}</span><button onClick={()=>setP({...p,hidden:false})}>Retomar guia</button></div>;
- return <section className="ux-guide" data-compact={location.pathname!=='/universe'} aria-label="Guia de primeiros passos"><div className="ux-section-title"><span className="eyebrow">SEU PRIMEIRO SISTEMA</span><button onClick={()=>setP({...p,hidden:true})}>Explorar por conta própria</button></div><ContentPages label="Guia de primeiros passos"><div className="ux-guide-body"><div><small>{current?`ETAPA ${GUIDE_STEPS.indexOf(current)+1} DE ${GUIDE_STEPS.length}`:'PRIMEIROS PASSOS CONCLUÍDOS'}</small><h2>{current?.title??'Sua civilização está em movimento'}</h2><p>{current?.text??'Continue ampliando sua indústria, desbloqueando tecnologias e explorando sistemas. Você escolhe o ritmo.'}</p></div><div className="ux-guide-actions">{current?<><Link className="button" to={current.path}>{current.cta}</Link>{current.id==='resources'&&<button onClick={()=>finish(current.id)}>Entendi a cadeia de recursos</button>}<button onClick={()=>finish(current.id,true)}>Pular esta etapa</button></>:<button onClick={()=>setP({...p,hidden:true})}>Continuar jogando</button>}</div></div><h3>Etapas do guia</h3>{GUIDE_STEPS.map(s=><p key={s.id} data-done={done.has(s.id)}><Link className="action-link" to={s.path}>{done.has(s.id)&&!p.skipped?.includes(s.id)?'✓ ':''}{s.title}{p.skipped?.includes(s.id)?' (pulada)':''}</Link></p>)}<small>Obras, pesquisas, naves e missões são reconhecidas pelo estado real. Pular só altera o guia. Progresso salvo neste navegador.</small></ContentPages></section>;
+import type {State} from '../types/game';
+import {GUIDE_STEPS,guideAdvice,guideProgress,readLocal,serverNow,useServerNow,writeLocal,type GuideChoice} from './experience';
+import {stamp} from './relations/relations';
+
+/** The guide of one empire: what is done, from the server, and what the player chose, from this browser. */
+export function useGuide(state:State,empireId?:string,protectedUntil?:number|null){
+ const [,redraw]=useState(0),key=`starz.guide.v2.${empireId}`,saved=empireId?readLocal<GuideChoice>(key,{}):{};
+ serverNow(state); // The answer has just come: the clock of the guide starts here.
+ const progress=guideProgress(state,saved,!!protectedUntil);
+ return {...progress,
+  // Read again: two choices may come before the next drawing.
+  choose:(change:GuideChoice)=>{writeLocal(key,{...readLocal<GuideChoice>(key,{}),seen:true,...change});redraw(n=>n+1);},
+  fresh:!!progress.current&&!saved.seen,
+  // The end was reached and not yet opened.
+  ended:!progress.over&&progress.finished,
+  label:progress.over?'Ajuda':progress.finished?'Guia concluído':`Guia ${progress.count}/${GUIDE_STEPS.length}`};
+}
+export function FirstSessionGuide({state,guide,protectedUntil,manual,onClose}:{state:State;guide:ReturnType<typeof useGuide>;protectedUntil?:number|null;manual?:ReactNode;onClose:()=>void}){
+ const {current,done,skipped,finished,choose}=guide,waiting=!!current&&guideAdvice(state,current,serverNow(state)).until!==undefined,now=useServerNow(state,waiting),advice=current&&guideAdvice(state,current,now);
+ const turned=useRef(-Infinity);
+ // A link to the screen that is already open changes no address, so the dialog closes by itself.
+ const go=(path:string,name:string,className:string)=><Link className={className} to={path} onClick={()=>{if(path===GUIDE_STEPS[0].path)choose({resources:true});onClose();}}>{name}</Link>;
+ return <section className="ux-guide" aria-label="Guia de primeiros passos"><ContentPages label="Guia de primeiros passos" resetKey={current?.id??'end'}>
+  <div className="ux-guide-body"><div><small>{current?`ETAPA ${GUIDE_STEPS.indexOf(current)+1} DE ${GUIDE_STEPS.length}`:finished?'PRIMEIROS PASSOS CONCLUÍDOS':'O QUE VEM DEPOIS'}</small><h2>{current?.title??'Seu império anda sozinho'}</h2>
+   <p>{advice?advice.text:<>Agora amplie o Processador sempre que puder, e o Extrator quando faltar ferrita. Para fundar uma colônia, pesquise até Astrofísica colonial.{!!protectedUntil&&` Ninguém pode atacar você até ${stamp(protectedUntil)}, a menos que você declare uma guerra antes.`}</>}</p></div>
+   {/* The second click of a double click falls on the buttons of the next step: it is no choice. */}
+   {current&&advice&&<div className="ux-guide-actions" onClickCapture={e=>{if(performance.now()-turned.current<600){e.preventDefault();e.stopPropagation();}}}>{go(advice.path,advice.cta,'button')}<button onClick={()=>{turned.current=performance.now();choose({skipped:[...skipped,current.id]});}}>Pular esta etapa</button></div>}</div>
+  {/* Apart from the text above: on a low screen it is the next page. */}
+  {!current&&<div className="ux-guide-body" data-page-title="No longo prazo"><p>Funde colônias e faça alianças ou guerras com outros jogadores. A maior obra do jogo é a Stargrave: uma nave de guerra construída em torno de uma estrela.</p>
+   <div className="ux-guide-actions">{go('/development?building=processor','Ver o Processador','button')}<button onClick={onClose}>Continuar jogando</button></div></div>}
+  {!current&&manual}
+  {(current||finished)&&<section className="ux-guide-steps" data-page-title="Etapas do guia"><h3>Etapas do guia</h3><ol>{GUIDE_STEPS.map(s=><li key={s.id} data-done={done.has(s.id)} aria-current={s===current?'step':undefined}>{go(s.path,`${skipped.includes(s.id)?'':done.has(s.id)?'✓ ':''}${s.title}${skipped.includes(s.id)?' (pulada)':''}`,'action-link')}</li>)}</ol></section>}
+ </ContentPages></section>;
 }

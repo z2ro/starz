@@ -15,6 +15,10 @@ const {launch} = require('../../scripts/visual-qa/browser.cjs');
     await page.getByLabel(/Senha/).fill('synthetic-test-password');
     await page.getByRole('button', {name: 'Entrar', exact: true}).click();
     await page.getByRole('navigation', {name: 'Navegação principal'}).waitFor();
+    // The guide of a new empire opens by itself, above the screen.
+    const help = page.locator('.px-header-actions').getByRole('button', {name: /^Guia|^Ajuda$/, includeHidden: true});
+    await help.waitFor();
+    if ((await help.innerText()).startsWith('Guia')) await page.getByRole('dialog', {name: 'Guia de primeiros passos'}).getByRole('button', {name: 'Fechar', exact: true}).click();
     await page.goto(base + '/#/stellar?tab=custody');
     await page.getByRole('tab', {name: 'Custódia', exact: true}).waitFor();
     await page.locator('.stellar-roster').waitFor();

@@ -1,0 +1,292 @@
+"""What the guide of the first session reads from the server, and the production that its screens foresee."""
+import json
+import os
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
+
+from starz import api, pace
+from starz.data import Catalog, DataValidationError
+from starz.simulation import Engine
+import test_empire_lifecycle as sql_fixtures
+
+CASES = Path(__file__).parent / 'fixtures' / 'production-forecast.json'
+START = 1000.0
+MONTH = 30 * 86400
+# What each case changes in a new empire, the speed of its universe, the resource and its price. `works` end after these seconds.
+PLANS = {
+    'the first 392 of alloy at the designed pace': ({}, 1, 'refined_alloy', 4392),
+    'the same in a universe 600 times as fast': ({}, 600, 'refined_alloy', 4392),
+    'ore with an extractor that the processor leaves something': ({}, 1, 'raw_ore', 5100.5),
+    'half of the energy': ({'districts': {'solar_field': 1}}, 1, 'refined_alloy', 4100),
+    'the processor lives on the extractor when the ore ends': ({'districts': {'processor': 4}, 'stocks': {'raw_ore': 90}}, 1, 'refined_alloy', 5000),
+    'the ore ends and nothing brings more': ({'districts': {'ore_extractor': 0}, 'stocks': {'raw_ore': 60}}, 1, 'refined_alloy', 4100),
+    'alloy goes on when the components are full': ({'stocks': {'components': 'limit'}}, 1, 'refined_alloy', 4100),
+    'up to the last place of the store': ({'stocks': {'refined_alloy': 'limit-50'}}, 1, 'refined_alloy', 'limit'),
+    'more than the store holds': ({}, 1, 'refined_alloy', 'limit+1'),
+    'no production': ({'districts': {'processor': 0}}, 1, 'components', 1900),
+    'a stock that falls': ({'districts': {'processor': 3}}, 1, 'raw_ore', 5001),
+    'the ship and the processor that the guide asks for': ({'orders': True}, 1, 'refined_alloy', 4000),
+    'the same orders in a universe 600 times as fast': ({'orders': True}, 600, 'refined_alloy', 4000),
+    'the first processor is being built': ({'districts': {'processor': 0}, 'works': {'processor': [980]}}, 1, 'refined_alloy', 4938),
+    'the first extractor is being built, without ore': ({'districts': {'ore_extractor': 0}, 'stocks': {'raw_ore': 0}, 'works': {'ore_extractor': [700]}}, 1, 'refined_alloy', 5000),
+    'the price is paid before the work is done': ({'works': {'processor': [9000]}}, 1, 'refined_alloy', 4392),
+    'two levels of one installation': ({'works': {'processor': [1000, 3000]}}, 1, 'components', 2600),
+    'a work that takes the energy of the others': ({'districts': {'solar_field': 3}, 'works': {'orbital_shipyard': [600, 900]}}, 1, 'refined_alloy', 4500),
+    'a field that gives the energy back': ({'districts': {'solar_field': 2}, 'works': {'solar_field': [600, 1200]}}, 1, 'refined_alloy', 4500),
+    'a work that takes the workers of the others': ({'population': 46, 'works': {'orbital_shipyard': [600]}}, 1, 'refined_alloy', 4500),
+    'a depot that makes room for the price': ({'stocks': {'refined_alloy': 'limit-50'}, 'works': {'storage_depot': [6000]}}, 1, 'refined_alloy', 'limit+1'),
+    'a work that drains the ore': ({'stocks': {'raw_ore': 600}, 'districts': {'ore_extractor': 0}, 'works': {'processor': [1800]}}, 1, 'refined_alloy', 5000),
+}
+
+
+def engine(catalog, change):
+    e = Engine.new(catalog, 'FIRST-SESSION', 0, 0, START)
+    e.state.districts.update(change.get('districts', {}))
+    limits = e.storage_limits()
+    for key, value in change.get('stocks', {}).items():
+        e.state.stocks[key] = limits[key] - (50 if value == 'limit-50' else 0) if isinstance(value, str) else value
+    e.state.population_total = change.get('population', e.state.population_total)
+    if change.get('orders'):
+        e.build_ship(now=START)
+        e.build('processor', now=START)
+    for key, ends in change.get('works', {}).items():
+        e.state.construction += [{'id': key, 'job_id': f'{key}-{end}', 'started_at': START, 'complete_at': START + end} for end in ends]
+    return e
+
+
+def price(e, resource, value):
+    return {'limit': 0, 'limit+1': 1}[value] + e.storage_limits()[resource] if isinstance(value, str) else value
+
+
+def answer(e):
+    """The part of ``/api/state`` from which the screen foresees a stock."""
+    state = api.state_snapshot(e)
+    return {key: state[key] for key in ('observed_at', 'stocks', 'districts', 'storage', 'speed')} | {
+        'construction': [{key: job[key] for key in ('id', 'complete_at')} for job in state['construction']],
+        'capacities': {key: state['capacities'][key] for key in ('energy_coverage', 'energy_generation', 'energy_consumption', 'workforce_coverage', 'workforce_supply', 'workforce_demand')},
+        'economic_districts': [{key: d[key] for key in ('id', 'production', 'processing', 'energy_generation', 'energy_consumption', 'workforce')}
+                               for d in state['economic_districts'] if state['districts'].get(d['id']) or any(job['id'] == d['id'] for job in state['construction'])]}
+
+
+class ProductionForecast(unittest.TestCase):
+    """tests/first_session.test.tsx asks the screen for the same seconds, from the same answers."""
+    def test_the_seconds_of_the_cases_are_those_of_the_server(self):
+        catalog, cases = Catalog.load('game_data', 'persistent_data'), json.loads(CASES.read_text())
+        self.assertEqual(list(cases), list(PLANS))
+        for name, (change, speed, resource, value) in PLANS.items():
+            with self.subTest(name), patch.object(pace, 'SPEED', float(speed)):
+                e, case = engine(catalog, change), cases[name]
+                self.assertEqual(case['state'], json.loads(json.dumps(answer(e))))
+                self.assertEqual((case['resource'], case['price']), (resource, price(e, resource, value)))
+                if case['seconds'] is None:
+                    for after in range(0, MONTH, 6 * 3600):
+                        e.advance(START + after)
+                        self.assertLess(e.state.stocks[resource], case['price'])
+                    continue
+                before = deepcopy(e)
+                before.advance(START + case['seconds'] * .99)
+                self.assertLess(before.state.stocks[resource], case['price'])
+                e.advance(START + case['seconds'])
+                self.assertAlmostEqual(e.state.stocks[resource], case['price'], delta=case['price'] * 1e-6)
+
+
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated persistent DB required')
+class GuideState(sql_fixtures.Universe):
+    def snapshot(self, empire):
+        return self.store.run(empire, api.state_snapshot)
+
+    def done(self, empire):
+        return self.snapshot(empire)['first_session']
+
+    def survey(self, empire, ship):
+        home = self.snapshot(empire)['system']
+        return self.send(empire, 'SURVEY', ships=[ship], x=home['x'] + 1, y=home['y'])
+
+    def recall(self, empire, fleet):
+        return self.store.transaction(empire, lambda session, row, e: self.store.recall(session, row, e, fleet['id']))
+
+    def until(self, stamp):
+        self.now[0] = stamp
+        self.store.tick()
+
+    def test_each_order_writes_its_step_and_no_other_order_does(self):
+        empire, other = self.player('new'), self.player('neighbour')
+        self.assertEqual(self.done(empire), [])
+        self.store.run(empire, lambda e: e.state.stocks.update(refined_alloy=20000, components=20000))
+        for call, done in ((lambda e: e.build('ore_extractor', now=self.now[0]), []),
+                           (lambda e: e.build('processor', now=self.now[0]), ['processor']),
+                           (lambda e: e.research('energy_engineering', now=self.now[0]), ['processor', 'research']),
+                           (lambda e: e.build_ship(now=self.now[0]), ['ship', 'processor', 'research'])):
+            self.store.run(empire, call)
+            self.assertEqual(self.done(empire), done)
+        self.assertEqual(self.done(other), [])
+
+    def test_another_ship_is_not_the_horizon(self):
+        empire = self.player('trader', rich=True)
+        self.store.run(empire, lambda e: e.build_ship('wayfarer_hull', now=self.now[0]))
+        self.assertEqual(self.done(empire), [])
+
+    def test_a_refused_order_writes_nothing(self):
+        empire = self.player('poor')
+        self.store.run(empire, lambda e: e.state.stocks.update(refined_alloy=0))
+        for call in (lambda e: e.build('processor', now=self.now[0]), lambda e: e.build_ship(now=self.now[0]), lambda e: e.research('energy_engineering', now=self.now[0])):
+            with self.assertRaises(DataValidationError):
+                self.store.run(empire, call)
+        self.assertEqual(self.done(empire), [])
+
+    def test_a_repeated_order_keeps_the_first_time(self):
+        # These orders have no operation id: a request that comes twice is two orders. The second finds the step written.
+        empire = self.player('twice')
+        self.store.run(empire, lambda e: e.state.stocks.update(refined_alloy=20000, components=20000))
+        record = lambda: self.state(empire)['universe']['first_session']
+        self.store.run(empire, lambda e: e.build('processor', now=self.now[0]))
+        first = record()
+        self.assertEqual(first, {'processor': self.now[0]})
+        self.now[0] += 60
+        self.store.run(empire, lambda e: e.build('processor', now=self.now[0]))
+        self.assertEqual(record(), first)
+
+    def test_the_first_survey_from_the_order_to_the_return_and_a_later_recall(self):
+        empire = self.player('explorer')
+        ship, = self.ships(empire, 'scout_hull')
+        sent = self.survey(empire, ship)
+        state = self.snapshot(empire)
+        self.assertEqual((state['first_session'], state['fleets'][0]['operation'], state['fleets'][0]['status']), (['ship', 'mission'], 'SURVEY', 'TRANSIT'))
+        self.until(sent['arrival_at'])
+        state = self.snapshot(empire)
+        self.assertEqual((state['first_session'], state['fleets'][0]['operation'], state['fleets'][0]['status']), (['ship', 'mission'], 'RETURN', 'TRANSIT'))
+        # The guide says the time of the return during the way out: both ways take the same.
+        self.assertAlmostEqual(state['fleets'][0]['arrival_at'] - sent['arrival_at'], sent['arrival_at'] - sent['departure_at'], delta=1)
+        # It tells a fleet that explored from one that was called back by the place where it is.
+        self.assertNotEqual((state['fleets'][0]['x'], state['fleets'][0]['y']), (state['fleets'][0]['destination_x'], state['fleets'][0]['destination_y']))
+        self.until(state['fleets'][0]['arrival_at'])
+        state = self.snapshot(empire)
+        # At home the fleet does nothing: it is not being moved.
+        self.assertEqual((state['first_session'], state['fleets'][0]['operation'], state['fleets'][0]['status']), (['ship', 'mission', 'return'], 'STATIONED', 'ARRIVED'))
+        again = self.survey(empire, ship)
+        self.now[0] += 1
+        self.recall(empire, again)
+        self.assertEqual(self.done(empire), ['ship', 'mission', 'return'])
+
+    def test_a_survey_called_back_on_its_way_explored_nothing(self):
+        empire = self.player('hesitant')
+        ship, = self.ships(empire, 'scout_hull')
+        sent = self.survey(empire, ship)
+        self.now[0] += 2
+        home = self.recall(empire, sent)
+        fleet, = self.snapshot(empire)['fleets']
+        self.assertEqual((fleet['x'], fleet['y']), (fleet['destination_x'], fleet['destination_y']))
+        self.assertEqual(self.done(empire), ['ship'])
+        self.until(home['arrival_at'])
+        self.assertEqual(self.done(empire), ['ship'])
+        sent = self.survey(empire, ship)
+        self.until(sent['arrival_at'])
+        self.assertEqual(self.done(empire), ['ship', 'mission'])
+
+    def test_two_surveys_at_once_tick_the_return_when_the_first_ship_is_home(self):
+        empire = self.player('double')
+        self.store.run(empire, lambda e: e.state.stocks.update(refined_alloy=20000, components=20000))
+        one, = self.ships(empire, 'scout_hull')
+        two, = self.ships(empire, 'scout_hull')
+        home = self.snapshot(empire)['system']
+        near = self.send(empire, 'SURVEY', ships=[one], x=home['x'] + 1, y=home['y'])
+        far = self.send(empire, 'SURVEY', ships=[two], x=home['x'] + 2, y=home['y'])
+        self.assertLess(near['arrival_at'], far['arrival_at'])
+        self.until(near['arrival_at'])
+        state = self.snapshot(empire)
+        self.assertEqual(({fleet['status'] for fleet in state['fleets']}, state['first_session']), ({'TRANSIT'}, ['ship', 'mission']))
+        self.until(2 * near['arrival_at'] - near['departure_at'])
+        self.assertEqual(self.done(empire), ['ship', 'mission', 'return'])
+
+    def test_a_recall_of_one_survey_leaves_the_other(self):
+        empire = self.player('pair')
+        self.store.run(empire, lambda e: e.state.stocks.update(refined_alloy=20000, components=20000))
+        one, = self.ships(empire, 'scout_hull')
+        two, = self.ships(empire, 'scout_hull')
+        self.survey(empire, one)
+        home = self.snapshot(empire)['system']
+        other = self.send(empire, 'SURVEY', ships=[two], x=home['x'], y=home['y'] + 1)
+        self.recall(empire, other)
+        self.assertEqual(self.done(empire), ['ship', 'mission'])
+
+    def test_a_survey_whose_order_was_set_aside_still_explored(self):
+        empire = self.player('unlucky')
+        ship, = self.ships(empire, 'scout_hull')
+        sent = self.survey(empire, ship)
+        self.now[0] = sent['arrival_at']
+        with patch.object(self.store, 'resolve', side_effect=RuntimeError('broken')):
+            self.store.tick()
+        self.assertEqual(self.done(empire), ['ship', 'mission'])
+        home = self.recall(empire, sent)
+        self.until(home['arrival_at'])
+        self.assertEqual(self.done(empire), ['ship', 'mission', 'return'])
+
+    def test_a_demolition_and_a_lost_ship_take_no_step_out(self):
+        empire = self.player('unhappy')
+        ship, = self.ships(empire, 'scout_hull')
+        work = self.store.run(empire, lambda e: e.build('processor', now=self.now[0]))
+        self.until(work['complete_at'])
+        self.store.run(empire, lambda e: e.demolish('processor', now=self.now[0]))
+        self.store.run(empire, lambda e: e.state.ships.clear())
+        state = self.snapshot(empire)
+        self.assertEqual((state['districts']['processor'], state['ships'], state['first_session']), (1, [], ['ship', 'processor']))
+
+    def test_an_empire_without_the_record_gets_none(self):
+        empire = self.player('old')
+        self.store.run(empire, lambda e: e.state.universe.pop('first_session'))
+        ship, = self.ships(empire, 'scout_hull')
+        self.store.run(empire, lambda e: e.build('processor', now=self.now[0]))
+        self.store.run(empire, lambda e: e.research('energy_engineering', now=self.now[0]))
+        sent = self.survey(empire, ship)
+        self.assertIsNone(self.done(empire))
+        self.until(2 * sent['arrival_at'] - sent['departure_at'])
+        self.until(self.now[0] + 5)
+        state = self.state(empire)
+        self.assertEqual((state['fleets'][0]['status'], len(state['system_knowledge'])), ('ARRIVED', 2))
+        self.assertNotIn('first_session', state['universe'])
+        self.assertIsNone(self.done(empire))
+
+    def test_an_order_to_move_keeps_its_name_until_it_arrives(self):
+        empire = self.player('mover')
+        ship, = self.ships(empire, 'scout_hull')
+        home = self.snapshot(empire)['system']
+        sent = self.send(empire, 'MOVE', ships=[ship], x=home['x'] + 1, y=home['y'])
+        self.assertEqual(self.snapshot(empire)['fleets'][0]['operation'], 'MOVE')
+        self.now[0] = sent['arrival_at']
+        self.store.tick()
+        state = self.snapshot(empire)
+        self.assertEqual((state['fleets'][0]['operation'], state['first_session']), ('STATIONED', ['ship']))
+
+    def test_the_empire_after_an_extinction_starts_from_zero(self):
+        empire = self.player('lost')
+        self.store.run(empire, lambda e: e.build('processor', now=self.now[0]))
+        self.assertEqual(self.done(empire), ['processor'])
+        self.extinguish(empire)
+        with sql_fixtures.Session(self.db) as session, session.begin():
+            again = self.store.create_player(session, 'lost').id
+        state = self.snapshot(again)
+        self.assertEqual((state['first_session'], len(state['planets']), sum(state['empire_levels'].values()), state['ships']), ([], 1, 1, []))
+
+
+def write_cases():
+    """Writes the cases again after a change of the economy: python -c 'import sys;sys.path.insert(0,"tests");import test_first_session as t;t.write_cases()'"""
+    catalog, cases = Catalog.load('game_data', 'persistent_data'), {}
+    for name, (change, speed, resource, value) in PLANS.items():
+        with patch.object(pace, 'SPEED', float(speed)):
+            e = engine(catalog, change)
+            case = {'resource': resource, 'price': price(e, resource, value), 'seconds': None, 'state': answer(e)}
+
+            def reached(seconds):
+                later = deepcopy(e)
+                later.advance(START + seconds)
+                return later.state.stocks[resource] >= case['price'] - 1e-9
+            if reached(MONTH):
+                low, high = 0, MONTH
+                for _ in range(60):
+                    middle = (low + high) / 2
+                    low, high = (low, middle) if reached(middle) else (middle, high)
+                case['seconds'] = round(high, 6)
+            cases[name] = case
+    CASES.write_text('{\n' + ',\n'.join(f'{json.dumps(name)}: {json.dumps(case)}' for name, case in cases.items()) + '\n}\n')

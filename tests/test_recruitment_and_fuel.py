@@ -148,7 +148,7 @@ class Prices(unittest.TestCase):
                 cases.append({'levels': {'recruitment': bonus_level}, 'stocks': {r: round(n, 2) for r, n in stocks.items()}, 'step': step, 'paid': paid})
         script = '''import {readFileSync} from 'node:fs';
             import {RECRUIT_PEOPLE, recruitPrice} from './frontend/src/universe/recruitment.ts';
-            import {shortage} from './frontend/src/universe/experience.ts';
+            import {shortage} from './frontend/src/universe/shortage.ts';
             const {technologies, cases} = JSON.parse(readFileSync(0, 'utf8'));
             console.log(JSON.stringify(cases.map(({levels, stocks}) => shortage(stocks, recruitPrice({technologies}, {empire_levels: levels})).length === 0)));'''
         technologies = [t.model_dump() for t in e.catalog.items['technologies'].values()]
