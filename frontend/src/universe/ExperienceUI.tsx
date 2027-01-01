@@ -5,7 +5,10 @@ import { Link } from 'react-router-dom';
 import { duration, fmt, label } from '../app/format';
 import type { Catalog, State } from '../types/game';
 import { Progress } from '../components/ui/Progress';
+import { stamp } from './relations/relations';
 import { lacks, missingText, shortage, missionNames } from './experience';
+/** When something ends. A time of today needs no date. */
+export const clock=(at:number,now:number)=>new Date(at*1000).toDateString()===new Date(now*1000).toDateString()?new Date(at*1000).toLocaleTimeString('pt-BR'):stamp(at);
 /** The screen writes one decimal: what is missing is never written as 0. */
 const LEAST=.1;
 /** The text of what is missing, with at least that much missing. The stock is lowered, not the price raised: a store may hold the price and not a bit more. */
@@ -19,7 +22,7 @@ export function activityJobs(catalog:Catalog,state:State){
 }
 export function Activities({catalog,state,compact=false}:{catalog:Catalog;state:State;compact?:boolean}){
  const now=state.observed_at??Date.now()/1000;const jobs=activityJobs(catalog,state);
- const row=(j:ReturnType<typeof activityJobs>[number])=><Link className="ux-activity" to={j.path} key={j.key}><span><small>{j.kind}</small><strong>{j.name}</strong></span><b>{j.end===null?'Aguardando capacidade':duration(Math.max(0,(j.end??now)-now))}{typeof j.end==='number'&&<small><time dateTime={new Date(j.end*1000).toISOString()}>{new Date(j.end*1000).toLocaleTimeString('pt-BR')}</time></small>}</b>{j.progress!==undefined&&<Progress value={j.progress} text={`Progresso de ${j.name}`} />}</Link>;
+ const row=(j:ReturnType<typeof activityJobs>[number])=><Link className="ux-activity" to={j.path} key={j.key}><span><small>{j.kind}</small><strong>{j.name}</strong></span><b>{j.end===null?'Aguardando capacidade':duration(Math.max(0,(j.end??now)-now))}{typeof j.end==='number'&&<small><time dateTime={new Date(j.end*1000).toISOString()}>{clock(j.end,now)}</time></small>}</b>{j.progress!==undefined&&<Progress value={j.progress} text={`Progresso de ${j.name}`} />}</Link>;
  return <section className={`ux-activities ${compact?'strategy-operations':''}`} aria-label="Atividades em andamento" data-active={jobs.length>0}>
  <div className="ux-section-title"><h2>{compact?'Operações':'Em andamento'}</h2><span>{jobs.length?`${jobs.length} em andamento`:'Nenhuma ordem em andamento'}</span>{!jobs.length&&<Link className="action-link" to="/development">Construir instalação →</Link>}</div>
  <ContentPages label="Operações" className="strategy-job-list">{jobs.map(row)}</ContentPages>
