@@ -41,14 +41,16 @@ it('keeps an open review attached to its stable identity while another message i
  const view=render(content(20,false));await waitFor(()=>expect(screen.getByRole('button',{name:/Abrir stable review/})).toBeTruthy());fireEvent.click(screen.getByRole('button',{name:/Abrir stable review/}));
  view.rerender(content(30,true));const dialog=screen.getByRole('dialog');expect(within(dialog).getByText('Cost 30')).toBeTruthy();fireEvent.click(within(dialog).getByRole('button',{name:'Confirm current'}));expect(confirm).toHaveBeenCalledWith(30);
 });
-it('closes the window of a part when its pages go out of sight, and not before',async()=>{
- let height=40;const seen:(()=>void)[]=[];vi.stubGlobal('ResizeObserver',class{constructor(next:()=>void){seen.push(next);}observe(){}disconnect(){}unobserve(){}});
+it('closes the window of a part when its pages go out of sight, and not when a keyboard leaves them no height',async()=>{
+ let height=40,rects=1;const seen:(()=>void)[]=[];vi.stubGlobal('ResizeObserver',class{constructor(next:()=>void){seen.push(next);}observe(){}disconnect(){}unobserve(){}});
  try{
   vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockImplementation(()=>height);
   vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(()=>({height:100,width:300,top:0,left:0,right:300,bottom:100,x:0,y:0,toJSON:()=>({})}));
   render(<ContentPages label="Upgrade"><p>Cost 20</p></ContentPages>);fireEvent.click(await screen.findByRole('button',{name:/Abrir upgrade em tela cheia/}));
+  vi.spyOn(HTMLElement.prototype,'getClientRects').mockImplementation(()=>({length:rects}) as DOMRectList);
   const measured=()=>act(async()=>{seen.forEach(next=>next());await new Promise(done=>requestAnimationFrame(()=>done(undefined)));});
   await measured();expect(screen.getByRole('dialog',{name:'Upgrade'})).toBeInTheDocument();
-  height=0;await measured();expect(screen.queryByRole('dialog',{hidden:true})).toBeNull();
+  height=0;await measured();expect(screen.getByRole('dialog',{name:'Upgrade'})).toBeInTheDocument();
+  rects=0;await measured();expect(screen.queryByRole('dialog',{hidden:true})).toBeNull();
  }finally{vi.unstubAllGlobals();}
 });
