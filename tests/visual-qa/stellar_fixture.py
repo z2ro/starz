@@ -1,6 +1,7 @@
 """Explicit synthetic UI snapshots. Never persisted or presented as live gameplay evidence."""
 from starz.persistent import stellar, stellar_custody
 from starz.persistent.combat_rules import STELLAR_RULES
+from starz.persistent.stargrave import repair_price
 
 
 def stellar_fixture(populated, state, empire_id, now):
@@ -38,8 +39,25 @@ def stellar_fixture(populated, state, empire_id, now):
             'payload':{**units[0]['payload'],'energy':STELLAR_RULES['energy_capacity']-STELLAR_RULES['bombard_energy'],
                 'active_order_id':order_id,'active_action':'bombard'},
             'cancellable':{'order_id':order_id,'target_planet_id':'40000000-0000-4000-8000-000000000001','until':now+7200}})
+        # Two damaged ones in the shape of `repair_view`: one that can be repaired, and one under repair.
+        full={'hp':STELLAR_RULES['structural_hp'],'shield':STELLAR_RULES['shield_capacity'],'subsystem':STELLAR_RULES['subsystem_hp']}
+        units[0]['repair']=units[2]['repair']={'full':full,'cost':{'refined_alloy':0,'components':0},'seconds':1,
+            'reason':'A Stargrave está inteira: não há o que consertar.'}
+        broken={**units[0]['payload'],'hp':91234.5,'shield':0,'subsystems':{**dict.fromkeys(stellar.MODULE_KINDS,4321),'weapons':0}}
+        # The third has nothing left but its hull, and has just begun the dearest repair.
+        last={**units[0]['payload'],'hp':1,'shield':0,'subsystems':dict.fromkeys(stellar.MODULE_KINDS,0)}
+        cost,seconds=repair_price(broken)
+        for number,repair in ((2,{'seconds':seconds,'reason':None}),
+                              (3,{'order_id':'88000000-0000-4000-8000-000000000002','planet_id':planet_id,'started_at':now-3600,'until':now+7200})):
+            units.append({**units[0],'id':f'8{number+6}100000-0000-4000-8000-000000000001','source_id':f'82000000-0000-4000-8000-{number+8:012d}',
+                'state':'damaged','payload':{**broken,**({'active_order_id':repair['order_id'],'active_action':'repair'} if number==3 else {})},
+                'repair':{'full':full,'cost':cost,**repair}})
+        cost,seconds=repair_price(last);order_id='88000000-0000-4000-8000-000000000003'
+        units.append({**units[-1],'id':'8a100000-0000-4000-8000-000000000001','source_id':'82000000-0000-4000-8000-000000000012',
+            'state':'incapacitated','payload':{**last,'active_order_id':order_id,'active_action':'repair'},
+            'repair':{'full':full,'cost':cost,'order_id':order_id,'planet_id':planet_id,'started_at':now,'until':now+seconds}})
     for unit in units:
-        unit['roles']={'operational_owner':unit['state']=='operational','historical_owner':True,
+        unit['roles']={'operational_owner':unit['state'] in ('operational','damaged','incapacitated'),'historical_owner':True,
                        'custodian':unit['state']=='sealed_wreck','controller':True}
         unit['requires_server_validation']=True
     data={'projects':projects,'modules':modules,'units':units,'contacts':[],

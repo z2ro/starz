@@ -2,7 +2,8 @@
 
 Usage: python scripts/balance/stargrave.py [minutes between battles]
 Budgets are refined alloy + components in Dominion (35,700 each). A campaign repeats six-round battles with what is left
-of both sides, an hour apart unless another gap is given: energy comes back, nothing repairs hull, shield or subsystems.
+of both sides, an hour apart unless another gap is given: energy comes back. After each battle the owner orders a repair at its
+planet, which restores the Stargrave only when it ends before the next battle. The table of the repaired set B gives it all the time it needs.
 ``*``: more than the 100 ships of one mission, so in the game these are several battles in a row. The game reads combat_rules.py only.
 """
 import sys
@@ -14,7 +15,7 @@ from starz.db import models as m
 from starz.db.store import utc
 from starz.persistent.combat import resolve_battle, strategic_damage
 from starz.persistent.combat_rules import BOMBARD_PREPARATION, STELLAR_RULES, SUBSYSTEMS
-from starz.persistent.stargrave import apply_result, combat_units
+from starz.persistent.stargrave import apply_result, combat_units, repair_price, restore
 from warfare import BASTION, CATALOG, DEVELOPED, FLEETS, MISSION_LIMIT, SHIELDS_BEFORE, build, charge, edit, lost, military, price, worth
 
 DOMINION = price(CATALOG.get('ships', 'dominion_hull'))
@@ -29,6 +30,7 @@ HULLS = {'só Dominion': {'dominion_hull': 1}, 'mista': FLEETS['mista'], 'até t
 UNLOCKS = {'fire_control_doctrine': 1, 'shield_disruption': 1, 'fleet_coordination': 1, 'containment_warfare': 1}
 UNIT = str(UUID(int=1))
 GAP = 3600  # Seconds between battles.
+REPAIRED = 3 * 86400  # Enough for any repair: the time of one phase of the construction.
 
 
 def stargrave():
@@ -52,7 +54,36 @@ def campaign(fleet, budget, prepared=False, battles=20, levels=None):
         rounds += len(report['rounds'])
         gone += lost(report, 'attacker')
         if row.state in ('sealed_wreck', 'incapacitated') or not a.state.ships: break
+        repair(row, now, GAP)
     return rounds, gone / value, row.state, row, crowded
+
+
+def repair(row, now, gap):
+    """The owner orders a repair as soon as the battle ends. The next battle ends one that is not done. Returns its price and seconds."""
+    cost, seconds = repair_price(row.payload)
+    if any(cost.values()) and seconds <= gap: restore(row, now + seconds)
+    return sum(cost.values()), seconds
+
+
+def repaired_cell(fleet, budget, prepared):
+    """One battle against a whole Stargrave, as each one is when the pause is long enough: what it costs each side."""
+    a, value = build('attacker', HULLS[fleet], budget * DOMINION, UNLOCKS if prepared else {})
+    d, _ = build('defender', {}, 0)
+    row, now, gone, paid, hours = stargrave(), 1000, [], [], []
+    for _ in range(3):
+        ships, health = list(a.state.ships), dict(a.state.universe.get('ship_health', {}))
+        now += REPAIRED
+        units = combat_units([row], d, now)
+        config = {'target_stellar_id': UNIT, 'target_subsystem': 'weapons'} if prepared else None
+        report = resolve_battle(a, list(a.state.ships), d, 'defender', config=config, stellar_defenders=units, planet_defenses=False, allow_loot=False)
+        apply_result([row], units, now)
+        if row.state == 'sealed_wreck': return f'destruída em 1 batalha, frota -{lost(report, "attacker") / DOMINION:.1f}'
+        price, seconds = repair(row, now, REPAIRED)
+        gone.append(lost(report, 'attacker')); paid.append(price); hours.append(seconds / 3600)
+        a.state.ships = ships  # A fleet of the same size comes again.
+        a.state.universe['ship_health'] = health
+    assert len(set(paid)) == len(set(gone)) == 1, 'A repaired Stargrave must meet the same fleet in the same way.'
+    return f'frota -{gone[0] / DOMINION:.1f}, conserto {paid[0] / DOMINION:.1f} em {hours[0]:.0f} h{"*" if len(ships) > MISSION_LIMIT else ""}'
 
 
 def duel_cell(name, fleet, budget, prepared):
@@ -92,6 +123,7 @@ def siege(name, budget):
             apply_result([row], units, now)
             rounds += len(report['rounds'])
             gone += lost(report, 'defender')
+            repair(row, now, GAP)
             charge(d)  # Ten minutes refill the planetary shield.
             if report['outcome'] != 'draw': break
         end = {'attacker': 'planeta cai', 'defender': 'destruída'}.get(report['outcome'], 'sem fim')
@@ -133,6 +165,11 @@ def main():
         cells = pool.starmap(science, [(f, p, level, keys, before) for f, p, before in rows for level, keys in columns], chunksize=1)
         show('Menor orçamento, em Dominion, que para o conjunto B em até 20 batalhas, com a tecnologia da frota', [f'{"Escudos" if len(k) == 1 else "as três"} {n}' for n, k in columns],
              [(f'{f}{" + contramed." if p else ""}, {"7%" if before else "25%"}', cells[i * 8:i * 8 + 8]) for i, (f, p, before) in enumerate(rows)], 25)
+        cases = [(fleet, prepared) for name, fleet, prepared in cases if name == 'B fortaleza']
+        sizes = (*budgets, 100, 150)
+        cells = pool.starmap(repaired_cell, [(f, b, p) for f, p in cases for b in sizes], chunksize=1)
+        show('Conjunto B consertado por inteiro entre as batalhas: o que cada batalha custa a cada lado, em Dominion', [f'{b} Dominion' for b in sizes],
+             [(f'{f}{" + contramed." if p else ""}', cells[i * 6:i * 6 + 6]) for i, (f, p) in enumerate(cases)])
         cells = pool.starmap(siege, [(n, b) for n in SETS for b in budgets], chunksize=1)
         show('Stargrave ataca um planeta com defesa mista', [f'{b} Dominion' for b in budgets], [(n, cells[i * 4:i * 4 + 4]) for i, n in enumerate(SETS)], 46)
         show('Bombardeio de um planeta de 94 níveis, sem defesas, e energia', ['níveis perdidos', 'valor perdido', 'bombardeios', 'energia', 'recarga'], list(zip(SETS, map(bombardment, SETS))))
