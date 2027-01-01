@@ -79,7 +79,7 @@ describe('what a planet makes in a minute is what the server adds',()=>{
  it('counts nothing for a processor that stands still',()=>{const {state}=planet('no ore, no extractor');expect(flow(state,'refined_alloy')).toMatchObject({made:0,used:0,net:0,madeMost:false,usedMost:false});});
  it.each([[1,'full'],[60,'full'],[1,'full, two depots'],[60,'full, two depots']])('adds nothing to a full store, and says it at each place: speed %s, %s',(speed,name)=>{
   const {state}=planet(name,speed);open(state);
-  const plant=document.querySelector('[data-tech-id="district:processor"]')!;expect(plant).toHaveTextContent('Armazém cheio');expect(plant).toHaveAttribute('data-starved','true');
+  expect(document.querySelector('[data-tech-id="district:ore_extractor"]')).toHaveTextContent('Extraindo');const plant=document.querySelector('[data-tech-id="district:processor"]')!;expect(plant).toHaveTextContent('Armazém cheio');expect(plant).toHaveAttribute('data-starved','true');
   const stocks=[...document.querySelectorAll('.economy-resource')];expect(stocks).toHaveLength(6);for(const node of stocks){expect(node).toHaveAttribute('data-full','true');expect(node.querySelector('.economy-net')).toHaveTextContent('armazém cheio');expect(node).not.toHaveTextContent('/min');}
   fireEvent.click(screen.getByRole('button',{name:'Selecionar recurso Liga refinada'}));const detail=screen.getByLabelText('Detalhe do recurso');
   expect(detail).toHaveTextContent('Armazém cheio: o estoque não aumenta mais');expect(detail).toHaveTextContent('Saldo+0/minProdução—Consumo—');expect(within(detail).getByText('Produtores').closest('section')).toHaveTextContent(/Processador de materiaisarmazém cheio$/);
@@ -90,6 +90,8 @@ describe('what a planet makes in a minute is what the server adds',()=>{
   for(const name of ['Liga refinada','Componentes'])expect(screen.getByLabelText(`Saldo de ${name}`)).toHaveTextContent(/^falta Liga refinada$/);
   expect(screen.getByLabelText('Saldo de Ferrita bruta')).toHaveTextContent('/min');
   const alloy=screen.getByRole('button',{name:'Selecionar recurso Liga refinada'}),[made,used]=[...alloy.querySelectorAll('em')].map(e=>e.textContent);expect(made).toMatch(/^\+/);expect(used).toMatch(/^até −/);
+  expect(screen.getByRole('button',{name:'Selecionar recurso Componentes'}).querySelector('em')!.textContent).toMatch(/^até \+/);
+  fireEvent.click(alloy);const input=screen.getByLabelText('Detalhe do recurso');expect(input).toHaveTextContent(/Consumoaté −/);expect(within(input).getByText('Processadores').closest('section')).toHaveTextContent(/até −/);
   fireEvent.click(screen.getByRole('button',{name:'Selecionar recurso Componentes'}));const detail=screen.getByLabelText('Detalhe do recurso');
   expect(detail).toHaveTextContent(/Saldo—Produçãoaté \+/);expect(within(detail).getByText('Produtores').closest('section')).toHaveTextContent(/Manufatura.*até \+/);
   fireEvent.click(document.querySelector('[data-tech-id="district:manufacturing"]')!);const plant=screen.getByLabelText('Detalhe da infraestrutura');
@@ -115,10 +117,10 @@ describe('what a planet makes in a minute is what the server adds',()=>{
 });
 describe('a number without "até" holds for a minute',()=>{
  // Each level moves 10 a minute. `turn` and `back` feed each other.
- const recipes:Record<string,[Record<string,number>,Record<string,number>]>={mine:[{},{raw_ore:10}],smelter:[{raw_ore:10},{refined_alloy:10}],works:[{refined_alloy:10},{components:10}],kiln:[{raw_ore:10},{ion_fuel:10}],blend:[{raw_ore:10,volatiles:10},{ion_fuel:10}],twin:[{raw_ore:10},{refined_alloy:10,components:10}],turn:[{x:10},{y:10}],back:[{y:10},{x:10}],burner:[{raw_ore:10},{}]};
+ const recipes:Record<string,[Record<string,number>,Record<string,number>]>={mine:[{},{raw_ore:10}],smelter:[{raw_ore:10},{refined_alloy:10}],works:[{refined_alloy:10},{components:10}],kiln:[{raw_ore:10},{ion_fuel:10}],blend:[{raw_ore:10,volatiles:10},{ion_fuel:10}],twin:[{raw_ore:10},{refined_alloy:10,components:10}],turn:[{x:10},{y:10}],back:[{y:10},{x:10}],burner:[{raw_ore:10},{}],pit:[{},{raw_ore:7}],crusher:[{raw_ore:6},{refined_alloy:6}],vein:[{},{raw_ore:11}],mill:[{raw_ore:7},{refined_alloy:7}]};
  const ids=['raw_ore','volatiles','refined_alloy','components','ion_fuel','x','y'];
- const flow=(districts:Record<string,number>,stocks:Record<string,number>,id:string,storage:Record<string,number>={})=>flowOf({...catalog,districts:Object.entries(recipes).map(([key,[processing,production]])=>({id:key,name:key,processing,production})) as unknown as Catalog['districts']},
-  {districts,stocks:{...Object.fromEntries(ids.map(key=>[key,500])),...stocks},storage:{...Object.fromEntries(ids.map(key=>[key,1000])),...storage},capacities:{energy_coverage:1,workforce_coverage:1}} as unknown as State,id);
+ const flow=(districts:Record<string,number>,stocks:Record<string,number>,id:string,speed=1)=>flowOf({...catalog,districts:Object.entries(recipes).map(([key,[processing,production]])=>({id:key,name:key,processing,production})) as unknown as Catalog['districts']},
+  {districts,stocks:{...Object.fromEntries(ids.map(key=>[key,500])),...stocks},speed,storage:Object.fromEntries(ids.map(key=>[key,1000])),capacities:{energy_coverage:1,workforce_coverage:1}} as unknown as State,id);
  const sure=(made:number,used:number,net:number)=>({made,used,net,madeMost:false,usedMost:false,full:false,lacks:[],fills:[]});
  it('knows who gets an input without stock only while one takes it or there is enough',()=>{
   expect(flow({mine:1,smelter:2},{raw_ore:0},'refined_alloy')).toEqual(sure(10,0,10));
@@ -128,6 +130,11 @@ describe('a number without "até" holds for a minute',()=>{
   expect(flow({mine:1,smelter:2},{},'raw_ore')).toEqual(sure(10,20,-10));
   // The smelter stands still with a full store, so the kiln is alone.
   expect(flow({mine:1,smelter:2,kiln:2},{raw_ore:0,refined_alloy:1000},'ion_fuel')).toEqual(sure(10,0,10));
+ });
+ it('takes no rounding of the computer for a lack or a gain',()=>{
+  // 0.9 × 7 / 6 × 6 is a little more than 0.9 × 7, and 5.3 × 11 / 7 × 7 a little less than 5.3 × 11.
+  expect(flow({pit:1,crusher:2},{raw_ore:0},'refined_alloy',.9)).toMatchObject({madeMost:false,lacks:[]});
+  expect(flow({vein:1,mill:2},{raw_ore:0},'raw_ore',5.3).net).toBe(0);
  });
  it('doubts the whole chain behind a stock that runs out',()=>{
   expect(flow({smelter:1,works:1},{raw_ore:5,refined_alloy:5},'components')).toMatchObject({made:10,madeMost:true,lacks:['refined_alloy']});
@@ -147,7 +154,7 @@ describe('a number without "até" holds for a minute',()=>{
   expect(flow({smelter:1},{refined_alloy:985},'raw_ore')).toEqual(sure(0,10,-10));
   expect(flow({mine:1,smelter:2},{raw_ore:0,refined_alloy:995},'raw_ore')).toMatchObject({usedMost:true,fills:['refined_alloy']});
   // A plant goes on while one of its products has room or is used here.
-  expect(flow({twin:1},{refined_alloy:995},'raw_ore')).toEqual(sure(0,10,-10));expect(flow({smelter:1,works:1},{refined_alloy:995},'raw_ore')).toEqual(sure(0,10,-10));
+  expect(flow({twin:1},{refined_alloy:995},'raw_ore')).toEqual(sure(0,10,-10));expect(flow({smelter:1,works:1},{refined_alloy:995},'raw_ore')).toEqual(sure(0,10,-10));expect(flow({smelter:1,works:1},{refined_alloy:1000},'raw_ore')).toEqual(sure(0,10,-10));
   // A plant without a product has no store to fill.
   expect(flow({burner:1},{},'raw_ore')).toEqual(sure(0,10,-10));
  });

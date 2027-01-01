@@ -82,7 +82,7 @@ function workOf(catalog: ShellContext['catalog'], state: ShellContext['state'], 
   // A plant that empties the small stock of another plant waits for its next delivery, again and again: an empty stock says nothing there.
   const lacks = inputs.filter(id => { const { plants, made, others } = supply[id], use = times * district.processing[id] + others; return stock(id) <= 0 && plants || use - made > stock(id) + use * 1e-9; });
   const outputs = Object.keys(district.production), room = (id: string) => (state.storage?.[id] ?? Infinity) - stock(id);
-  const stops = outputs.length > 0 && outputs.every(id => !near.some(item => id in item.processing) && room(id) <= near.reduce((sum, item) => sum + most(item) * (item.production[id] ?? 0), 0));
+  const stops = outputs.every(id => !near.some(item => id in item.processing) && room(id) <= near.reduce((sum, item) => sum + most(item) * (item.production[id] ?? 0), 0));
   return { times, lacks, fills: stops ? outputs : [] };
 }
 

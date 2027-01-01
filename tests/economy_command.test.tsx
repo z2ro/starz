@@ -102,6 +102,15 @@ describe('Industrial Command Network', () => {
     expect(processorOf({ ...state, capacities: { ...state.capacities, energy_coverage: 0 } }).panel).toHaveTextContent('Parado: sem energia neste planeta.');
   });
 
+  it('lets an extractor work with a full store, and counts nothing for it', () => {
+    renderEconomy({ ...state, districts: { ore_extractor: 2 }, storage: { raw_ore: 32 } });
+    const node = screen.getByRole('button', { name: 'Selecionar infraestrutura Extrator de ferrita' });
+    expect(node).toHaveTextContent('Extraindo');
+    expect(node).toHaveAttribute('data-starved', 'false');
+    fireEvent.click(node);
+    expect(screen.getByText('Fluxo').closest('section')).toHaveTextContent(/armazém cheio$/);
+  });
+
   // jsdom measures no pages: that both fit on the first one at 1440x900 and 390x844 was checked in Chromium.
   it('puts the cost of the next level right after the summary, for a resource and a processor', () => {
     const quote = { next_level: 3, cost: { refined_alloy: 9 } };
