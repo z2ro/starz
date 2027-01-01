@@ -105,3 +105,5 @@ describe('the news of an empire with two planets',()=>{
   shown.rerender(summary(at(75,'home',{districts:{ore_extractor:2},ships:[ship(70)]})));expect(lines()).toEqual([`Nave pronta: ${horizon}.`]);
  });
 });
+
+it('shows no internal name of something that the catalogue does not have',()=>{expect(label(catalog,'scout_hull')).toBe('Horizon');expect(label(catalog,'secret_thing')).toBe('Item não identificado');});

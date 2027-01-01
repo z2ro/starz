@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from starz import wording
+from starz import api, wording
 from starz.data import DataValidationError
 from starz.defenses import defense_quote
 from starz.effects import require_available
@@ -29,6 +29,20 @@ class Wording(unittest.TestCase):
         self.assertEqual(wording.fleet('TRANSPORT · 1 naves'), 'Frota de transporte (1 nave)')
         self.assertEqual(wording.fleet('ATTACK · 12 naves'), 'Frota de ataque (12 naves)')
         self.assertEqual(wording.fleet('Alfa'), 'Alfa')
+
+    def test_an_own_fleet_is_called_by_its_mission_and_the_ships_that_it_has_now(self):
+        for name, ships, text in (('TRANSPORT · 1 naves', 1, 'Frota de transporte (1 nave)'), ('ATTACK · 12 naves', 9, 'Frota de ataque (9 naves)'),
+                                  ('CORE_PICKUP · 2 naves', 1, 'Frota de transporte de núcleo (1 nave)'), ('Alfa', 3, 'Alfa')):
+            with self.subTest(name):
+                self.assertEqual(wording.own_fleet({'name': name, 'ship_ids': ['s'] * ships}), text)
+
+    def test_the_state_sends_no_stored_name_of_a_fleet(self):
+        e = new_engine(self.catalog)
+        fleet = {'id': 'f', 'name': 'ATTACK · 3 naves', 'ship_ids': ['a', 'b'], 'status': 'TRANSIT', 'mission': 'MOVE', 'x': 0, 'y': 0,
+                 'destination_x': 1, 'destination_y': 0, 'arrival_at': e.state.last_updated + 60}
+        e.state.fleets = [fleet]
+        self.assertEqual([f['name'] for f in api.state_snapshot(e)['fleets']], ['Frota de ataque (2 naves)'])
+        self.assertEqual(fleet['name'], 'ATTACK · 3 naves')
 
     def test_a_refusal_names_what_is_missing(self):
         e = new_engine(self.catalog)

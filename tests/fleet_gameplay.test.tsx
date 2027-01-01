@@ -12,6 +12,8 @@ import captured from './fixtures/fleet-api-catalog.json';
 import { duration } from '../frontend/src/app/format';
 import { ApiError } from '../frontend/src/api/client';
 import type { Catalog } from '../frontend/src/types/game';
+// jsdom has no WebGL: a small picture would log that after its test, and vitest then ends with an error now and then.
+vi.mock('../frontend/src/components/ships/ShipThumb', () => ({ ShipThumb: () => null }));
 vi.mock('../frontend/src/components/ships/ShipPreview', () => ({ ShipPreview: ({ hull, action }: { hull?: { name: string }; action?: React.ReactNode }) => <><div data-testid="preview">{hull?.name}</div>{action}</> }));
 const desktop = [window.innerWidth, window.innerHeight], media = window.matchMedia;
 function phone(width: number, height: number) { Object.assign(window, { innerWidth: width, innerHeight: height }); window.matchMedia = query => ({ ...media(query), matches: /max-width: 700px/.test(query) }); }

@@ -1,6 +1,8 @@
 import copy
+import json
 import unittest
 import tempfile
+import warnings
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -22,6 +24,21 @@ class CapacityTests(unittest.TestCase):
 
     def job(self, e):
         return e.state.universe['research_domains']['fundamental']
+
+    def test_the_part_of_the_workers_that_a_research_saves_is_sent_without_a_warning(self):
+        levels = {t.id: 1 for t in self.catalog.items['technologies'].values() if 'workforce' in t.effects}
+        self.assertTrue(levels)
+        self.e.state.universe['levels'] = levels
+        districts = self.e.economic_catalog().items['districts'].values()
+        self.assertTrue(any(district.workforce % 1 for district in districts))
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            for district in districts:
+                self.assertEqual(json.loads(district.model_dump_json())['workforce'], district.workforce)
+        whole = next(district for district in self.catalog.items['districts'].values() if district.workforce)
+        self.assertIsInstance(District(**whole.model_dump()).workforce, int)
+        with self.assertRaises(ValidationError):
+            District(**{**whole.model_dump(), 'workforce': -1})
 
     def test_industry_is_not_slots(self):
         self.assertEqual(self.e.capacities()['industrial_capacity'], 2)

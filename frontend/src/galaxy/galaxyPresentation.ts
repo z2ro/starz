@@ -1,5 +1,5 @@
 import {stellarAppearance,visualOrbitRadius} from './galaxyVisuals';
-import type { Catalog, Fleet, GalaxySystem, State } from '../types/game';
+import type { Catalog, Fleet, GalaxySystem, Stargrave, State } from '../types/game';
 import {seededRandom} from '../planet3d/planetVisual';
 import { seedNumber } from '../planetlab/planetGenerator';
 import { derivePlanetVisual } from '../visual-state/planetVisualMapping';
@@ -20,7 +20,11 @@ export function authorizedSystem(system: GalaxySystem): GalaxySystem {
 }
 /** Main star first; empty while the system is not surveyed. */
 export const systemStars=(system:Pick<GalaxySystem,'star'|'companions'>)=>system.star?[system.star,...(system.companions??[])]:[];
-export function fleetVisualPosition(fleet: Fleet, observedAt: number | undefined) {
+/** What the map needs of a fleet or of a Stargrave. */
+export type Mover = Pick<Fleet, 'id' | 'status' | 'x' | 'y' | 'destination_x' | 'destination_y' | 'departure_at' | 'arrival_at'>;
+/** A Stargrave in the words of a fleet. One that stands has no destination. */
+export const stargraveMover = (unit: Stargrave): Mover => ({ id: unit.id, status: unit.state === 'transit' ? 'TRANSIT' : 'ARRIVED', x: unit.x, y: unit.y, destination_x: unit.destination_x ?? unit.x, destination_y: unit.destination_y ?? unit.y, departure_at: unit.departure_at ?? 0, arrival_at: unit.arrival_at ?? 0 });
+export function fleetVisualPosition(fleet: Mover, observedAt: number | undefined) {
   const from = visualPosition(fleet);
   if (fleet.status !== 'TRANSIT') return from;
   const to = visualPosition({ x: fleet.destination_x, y: fleet.destination_y });
@@ -76,8 +80,8 @@ export function galaxyCenter(state: State, requested?: [number, number]): [numbe
   return home ? [home.x, home.y] : undefined;
 }
 
-export function fleetMapMarkers(fleets: Fleet[], observedAt: number | undefined) {
-  const groups = new Map<string, { key: string; x: number; y: number; fleets: Fleet[] }>(), seen = new Set<string>();
+export function fleetMapMarkers<T extends Mover>(fleets: T[], observedAt: number | undefined) {
+  const groups = new Map<string, { key: string; x: number; y: number; fleets: T[] }>(), seen = new Set<string>();
   for (const fleet of fleets) {
     if (seen.has(fleet.id)) continue; seen.add(fleet.id);
     const point = fleetVisualPosition(fleet, observedAt); if (!point) continue;

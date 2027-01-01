@@ -34,6 +34,7 @@ const posts=(path:string)=>fetcher.mock.calls.filter(([url])=>url===path).map(([
 /** Nothing outside the page itself holds a code or a password. */
 const kept=()=>[JSON.stringify({...localStorage}),JSON.stringify({...sessionStorage}),window.location.href,document.cookie,JSON.stringify(said),JSON.stringify(client.getQueryCache().getAll().map(q=>q.state)),JSON.stringify(client.getMutationCache().getAll().map(m=>m.state)),fetcher.mock.calls.map(([url])=>url).join()].join('\n');
 
+it('greets in Portuguese before an account is there',async()=>{open();expect(await screen.findByText('UNIVERSO PERSISTENTE')).toBeVisible();expect(screen.queryByText(/PERSISTENT UNIVERSE/i)).toBeNull();});
 it('shows the code of a new account once and opens the game only after it is kept',async()=>{
  answers['/api/auth/register']=()=>{answers['/api/auth/me']=()=>[200,account];return [200,{...account,recovery_code:CODE}];};
  open();await screen.findByRole('button',{name:'Entrar'});press('Criar uma conta independente');

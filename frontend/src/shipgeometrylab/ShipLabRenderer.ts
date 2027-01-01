@@ -145,6 +145,8 @@ export class ShipLabRenderer {
     this.pipeline.dispose();
     this.scene.clear();
     this.renderer.dispose();
+    // The browser keeps few contexts and frees them late by itself.
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 }
