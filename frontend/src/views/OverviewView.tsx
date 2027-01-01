@@ -29,9 +29,11 @@ export function OverviewView() {
   const transit = state.fleets.filter(fleet => fleet.status === 'TRANSIT').length;
   const assembling = state.ships.filter(ship => ship.ready_at > (state.observed_at ?? Date.now() / 1000)).length;
   const selectedWorldId = activePlanetId ?? state.active_planet?.id;
-  const actions: StrategicAction[] = [];
-  if (!state.research.active) actions.push({ title: 'Pesquisa inativa', detail: 'Nenhum programa científico está em andamento.', to: '/research', icon: 'research', tone: 'research' });
-  if (state.capacities.construction_slots_available > 0) actions.push({ title: 'Capacidade de construção disponível', detail: `${fmt(state.capacities.construction_slots_available)} equipe(s) de construção livre(s) no planeta atual.`, to: '/development', icon: 'operations', tone: 'active' });
+  const actions: StrategicAction[] = [], empty = !Object.values(state.districts).some(level => level > 0);
+  if (empty && state.capacities.construction_slots_available > 0) actions.push({ title: 'Construa o Campo solar', detail: 'O planeta ainda não tem nada. A energia vem primeiro.', to: '/development?building=solar_field', icon: 'energy', tone: 'active' });
+  else if (!state.districts.research_lab && worlds.length < 2) actions.push({ title: 'Sem Centro de Pesquisa', detail: 'Construa um em Instalações para começar a pesquisar.', to: '/development?building=research_lab', icon: 'research', tone: 'research' });
+  else if (!state.research.active) actions.push({ title: 'Pesquisa inativa', detail: 'Nenhum programa científico está em andamento.', to: '/research', icon: 'research', tone: 'research' });
+  if (!empty && state.capacities.construction_slots_available > 0) actions.push({ title: 'Capacidade de construção disponível', detail: `${fmt(state.capacities.construction_slots_available)} equipe(s) de construção livre(s) no planeta atual.`, to: '/development', icon: 'operations', tone: 'active' });
   if (state.capacities.shipyard_slots_available > 0) actions.push({ title: 'Estaleiro disponível', detail: `${fmt(state.capacities.shipyard_slots_available)} vaga(s) de montagem livre(s).`, to: '/shipyard', icon: 'shipyard', tone: 'active' });
   if (transit > 0) actions.push({ title: 'Movimento em andamento', detail: `${fmt(transit)} frota(s) em trânsito.`, to: '/fleets', icon: 'fleets', tone: 'warning' });
   else if (arrived > 0) actions.push({ title: 'Frota disponível para ordens', detail: `${fmt(arrived)} frota(s) estacionada(s).`, to: '/fleets', icon: 'fleets', tone: 'active' });

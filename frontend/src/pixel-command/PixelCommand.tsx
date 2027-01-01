@@ -20,9 +20,13 @@ export function PixelCommand() {
  useEffect(()=>setSituation(false),[activePlanetId]);
  const p=state.system.planet,c=state.capacities;
  const now=state.observed_at??Date.now()/1000,away=new Set(state.fleets.filter(f=>f.status==='TRANSIT').flatMap(f=>f.ship_ids)),explorers=state.ships.filter(s=>['exploration','science'].includes(catalog.ships.find(h=>h.id===s.hull_id)?.role??''));
- const mission=c.energy_coverage<1||c.workforce_coverage<1
+ const level=(id:string)=>state.districts[id]??0,empty=!Object.values(state.districts).some(n=>n>0),alone=(state.planets?.length??1)<2;
+ const mission=empty?state.construction.length?{title:'Primeira obra em andamento',text:'O planeta ainda não tem nada. Veja quanto falta e escolha o que vem depois.',path:'/development',cta:'Ver instalações'}:{title:'Comece pelo Campo solar',text:'O planeta ainda não tem nada. A energia vem primeiro.',path:'/development?building=solar_field',cta:'Ver o Campo solar'}
+ : c.energy_coverage<1||c.workforce_coverage<1
  ? {title:'Restabeleça a produção',text:'Verifique energia e trabalhadores antes de expandir.',path:'/development',cta:'Desenvolver planeta'}
+ : alone&&!level('research_lab')?{title:'Falta o Centro de Pesquisa',text:'Construa um em Instalações para começar a pesquisar.',path:'/development?building=research_lab',cta:'Ver o Centro de Pesquisa'}
  : !state.research.active?{title:'Laboratório disponível',text:'O próximo nível de pesquisa pode melhorar a produção, as viagens ou a expansão.',path:'/research',cta:'Escolher pesquisa'}
+ : alone&&!explorers.length&&!level('orbital_shipyard')?{title:'Falta o Estaleiro',text:'Construa o Estaleiro orbital para montar a primeira Horizon.',path:'/development?building=orbital_shipyard',cta:'Ver o Estaleiro orbital'}
  : !explorers.length?{title:'Prepare a primeira exploradora',text:'Uma Horizon permite explorar os sistemas vizinhos.',path:'/shipyard',cta:'Abrir estaleiro'}
  : !explorers.some(s=>s.ready_at<=now&&!away.has(s.id))?{title:'Nenhuma exploradora livre agora',text:'Ela está em montagem ou em viagem. O botão Operações mostra quanto falta.',path:'/fleets',cta:'Ver frotas'}
  : {title:'Novos destinos à vista',text:'Compare os sistemas conhecidos e planeje sua próxima missão.',path:'/galaxy',cta:'Explorar mapa'};

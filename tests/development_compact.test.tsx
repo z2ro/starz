@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
-import {MemoryRouter,Route,Routes} from 'react-router-dom';
+import {Link,MemoryRouter,Route,Routes} from 'react-router-dom';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
 import type {Catalog,State} from '../frontend/src/types/game';
@@ -314,5 +314,29 @@ describe('what the next level adds, against the server',()=>{
   for(const [r,n]of Object.entries(uses))close(said.find(text=>text.startsWith('Consome mais')&&text.includes(` ${label(live,r)}/min`)),n);
   expect(said).toHaveLength(Object.keys(gives).length+Object.keys(uses).length);expect(said.join()).not.toContain('nominal');
   const tile=within(screen.getByRole('region',{name:'Instalações disponíveis'})).getByRole('button',{pressed:true});expect(tile).toHaveTextContent(said[0]);
+ });
+});
+describe('a planet with nothing built',()=>{
+ /** Two installations of an empty home planet: the field is free, the yard asks for energy. */
+ const empty=(districts:Record<string,number>={})=>{
+  const state=planetSnapshot();state.districts=districts;state.population.available=100;state.stocks={refined_alloy:4000,components:1800};Object.assign(state.capacities,{energy_generation:0,energy_consumption:0,construction_slots:1,construction_slots_available:1});
+  const list=(rawCatalog as Catalog).districts.filter(d=>['solar_field','orbital_shipyard','processor'].includes(d.id)).map(d=>({...d,requires:[]}));
+  const free={cost:{},duration:32,level:0,next_level:1};state.building_quotes={solar_field:{...free,asks_free_capacity:false},processor:{...free,asks_free_capacity:false},orbital_shipyard:free};
+  mocks.context={state,catalog:{...rawCatalog,districts:list,technologies:[]},activePlanetId:'planet-test',execute:vi.fn().mockResolvedValue({}),busy:false,setFeedback:vi.fn()};mocks.universe={data:undefined,isFetching:false};
+ };
+ const detail=()=>screen.getByRole('region',{name:'Detalhe da instalação'});
+ it('begins with the solar field, says that it is free and takes the order',()=>{
+  empty();render(<MemoryRouter><DevelopmentView/></MemoryRouter>);expect(within(detail()).getByRole('heading',{name:'Campo solar'})).toBeTruthy();
+  expect(detail()).toHaveTextContent('Não custa nada: as peças vieram com a nave que pousou.');expect(screen.getByRole('button',{name:'Construir Campo solar'})).toBeEnabled();
+ });
+ it('goes to the installation of a link that is followed from this screen',()=>{
+  empty({solar_field:1});render(<MemoryRouter initialEntries={['/development?building=solar_field']}><Link to="/development?building=orbital_shipyard">Ver o Estaleiro</Link><DevelopmentView/></MemoryRouter>);
+  const follow=()=>fireEvent.click(screen.getByRole('link',{name:'Ver o Estaleiro'}));follow();expect(within(detail()).getByRole('heading',{name:/Estaleiro/})).toBeTruthy();
+  // The same link works again after another choice.
+  fireEvent.click(within(screen.getByRole('region',{name:'Instalações disponíveis'})).getByRole('button',{name:/Campo solar/}));expect(within(detail()).getByRole('heading',{name:'Campo solar'})).toBeTruthy();follow();expect(within(detail()).getByRole('heading',{name:/Estaleiro/})).toBeTruthy();
+ });
+ it('asks for energy only where the server does',()=>{
+  empty();render(<MemoryRouter initialEntries={['/development?building=orbital_shipyard']}><DevelopmentView/></MemoryRouter>);expect(detail()).toHaveTextContent('de energia livre. Construa um Campo solar.');expect(screen.getByRole('button',{name:/^Construir Estaleiro/})).toBeDisabled();cleanup();
+  render(<MemoryRouter initialEntries={['/development?building=processor']}><DevelopmentView/></MemoryRouter>);expect(screen.getByRole('button',{name:/^Construir Processador/})).toBeEnabled();
  });
 });

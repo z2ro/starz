@@ -17,7 +17,8 @@ function mode(): 'image' | '3d' { return typeof window !== 'undefined' && /(^|[?
 
 export function PlanetHero({ catalog, state, onNavigate, snapshotReady = true }: { catalog: Catalog; state: State; onNavigate: (path: string) => void; snapshotReady?: boolean }) {
   const [failed, setFailed] = useState(false);
-  const [preference, setPreference] = useState<PlanetVisualMode>(readPlanetVisualPreference);
+  // The image has a station in orbit: a planet with nothing built begins with its own globe.
+  const [preference, setPreference] = useState<PlanetVisualMode>(() => readPlanetVisualPreference(Object.values(state.districts).some(level => level > 0) ? 'image' : 'procedural'));
   const [proceduralReady, setProceduralReady] = useState(false), [proceduralError, setProceduralError] = useState<string>();
   const [legacy, setLegacy] = useState(() => mode() === '3d');
   const ready = useCallback(() => setProceduralReady(true), []);

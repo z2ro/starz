@@ -61,13 +61,23 @@ describe('Imperial Command Overview', () => {
   });
 
   it('derives strategic actions from live state and routes them to real flows', () => {
-    renderOverview({ ...state, research: { ...state.research, active: null } });
+    renderOverview({ ...state, districts: { research_lab: 1 }, research: { ...state.research, active: null } });
     expect(screen.getAllByText('Pesquisa inativa')).toHaveLength(2);
     fireEvent.click(screen.getByRole('tab', { name: 'Ordens' }));
     expect(screen.getByText('Capacidade de construção disponível')).toBeInTheDocument();
     expect(screen.getByText('Movimento em andamento')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Pesquisa inativa/ }));
     expect(screen.getByText('Pesquisa aberta')).toBeInTheDocument();
+  });
+
+  it('says what to do first on a planet with nothing, and what a research needs', () => {
+    const alone = { planets: state.planets!.slice(0, 1), construction: [], research: { ...state.research, active: null } };
+    renderOverview({ ...state, ...alone });
+    expect(screen.getAllByText('Construa o Campo solar').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Nenhum programa científico está em andamento.')).toBeNull();
+    cleanup();
+    renderOverview({ ...state, ...alone, districts: { solar_field: 1 } });
+    expect(screen.getAllByText('Sem Centro de Pesquisa').length).toBeGreaterThan(0);
   });
 
   it('opens the current planet from its panel', () => {

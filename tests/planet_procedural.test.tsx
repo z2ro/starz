@@ -42,6 +42,15 @@ it('starts with IMAGE, switches accessibly, persists preference and disposes whe
   expect(document.querySelector('canvas')).toBeNull(); expect(localStorage.getItem(PLANET_VISUAL_PREFERENCE_KEY)).toBe('image');
 });
 
+it('starts with PROCEDURAL on a planet with nothing built, whose image would show a station, unless the player chose the image', () => {
+  const empty = () => ({ ...props(), state: { ...planetSnapshot(), districts: {} } });
+  const first = render(<PlanetHero {...empty()} />);
+  expect(screen.getByRole('button', { name: 'PROCEDURAL' })).toHaveAttribute('aria-pressed', 'true');
+  first.unmount(); localStorage.setItem(PLANET_VISUAL_PREFERENCE_KEY, 'image');
+  render(<PlanetHero {...empty()} />);
+  expect(screen.getByRole('button', { name: 'IMAGE' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 it('updates population/fleets and planet selection on the same renderer and clears suspended snapshots', async () => {
   localStorage.setItem(PLANET_VISUAL_PREFERENCE_KEY, 'procedural');
   const value = props(), view = render(<PlanetHero {...value} />);

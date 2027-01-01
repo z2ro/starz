@@ -5,6 +5,7 @@ export const missionNames: Record<string,string> = { STELLAR_DELIVERY:'Entregar 
 export const categoryNames: Record<string,string> = {all:'Todas',energy:'Energia',industry:'Indústria',expansion:'Expansão',science:'Ciência',military:'Defesa e combate'};
 export const effectNames: Record<string,string> = {energy:'Geração de energia',mining:'Extração',processing:'Rendimento industrial',components:'Componentes',fleet_slots:'Frotas simultâneas',sensors:'Sensores',espionage:'Espionagem',counter_intelligence:'Proteção contra espionagem',speed:'Velocidade de viagem',weapons:'Poder militar',shields:'Escudos',armor:'Blindagem',cargo:'Carga',fuel:'Eficiência de combustível',colonies:'Mundos adicionais',workforce:'Eficiência dos trabalhadores',research:'Velocidade de pesquisa',ship_speed:'Velocidade de montagem',defense:'Defesa planetária',carrier:'Alas embarcadas',transport:'Eficiência de transporte',build_speed:'Velocidade de construção',alloy:'Produção de ligas',population:'Capacidade habitacional',expedition:'Coleta científica',storage:'Armazenamento',recruitment:'Acolhimento populacional'};
 import {shortage} from './shortage';
+import {RECRUIT_PEOPLE,recruitPrice} from './recruitment';
 export {lacks,shortage} from './shortage';
 // What the level of an installation adds: `economic_catalog` and `ENERGY_GROWTH` in starz/simulation.py, `GROWTH` in starz/storage.py.
 const OUTPUT_GROWTH=1.08,ENERGY_GROWTH=1.15,DEPOT_GROWTH=1.6;
@@ -122,39 +123,123 @@ export function useSingleOrder(state:State,{also=[],freeOnRefusal=false}:{also?:
  return {resting:typeof resting==='boolean'?resting:resting.some((old,i)=>old===answers[i]),give};
 }
 
-export const GUIDE_STEPS = [
- {id:'resources',title:'Veja o que você produz',text:'Ligas e componentes pagam obras, pesquisas e naves. O Processador de materiais faz os dois.',path:'/economy',cta:'Ver produção'},
- {id:'ship',title:'Construa a Horizon',text:'A Horizon é a nave que explora. A montagem demora: peça agora e siga o guia enquanto espera.',path:'/shipyard',cta:'Ir ao Estaleiro'},
- {id:'processor',title:'Amplie o Processador',text:'O nível 2 faz mais que o dobro de ligas e componentes. Você paga agora e ganha quando a obra terminar.',path:'/development?building=processor',cta:'Ver o Processador'},
- {id:'research',title:'Inicie uma pesquisa',text:'Ela continua com o jogo fechado. Engenharia energética dá energia para as próximas obras.',path:'/research?tech=energy_engineering',cta:'Ver a pesquisa'},
- {id:'mission',title:'Explore um sistema vizinho',text:'Toque em um sistema apagado perto do seu, planeje a missão com 1 Horizon, calcule e confirme. O combustível da ida e da volta é pago no envio.',path:'/galaxy',cta:'Abrir o mapa'},
- {id:'return',title:'Receba a nave de volta',text:'Depois de explorar, a Horizon volta sozinha, e o sistema visitado mostra seus planetas no mapa.',path:'/fleets',cta:'Ver a viagem'},
-] as const;
-export type GuideStep = typeof GUIDE_STEPS[number];
-/** What the player chose in this browser. What is done comes from the server, but for the first step, which only looks at a screen. */
-export type GuideChoice = {seen?:boolean;resources?:boolean;closed?:boolean;skipped?:string[]};
+/** `builds` are the installations of a step, in the order to build them: `FIRST_BUILDINGS` in starz/simulation.py. `needs` is the one that its order needs. */
+export type GuideStep = {id:string;title:string;text:string;path:string;cta:string;builds?:readonly string[];order?:string;needs?:string};
+// The research comes before the shipyard: one solar field feeds the laboratory, and the research runs while the second field is built.
+export const GUIDE_STEPS:readonly GuideStep[] = [
+ {id:'energy',title:'Ligue a energia',text:'',path:'/development?building=solar_field',cta:'Ver o Campo solar',builds:['solar_field']},
+ {id:'base',title:'Tire ferrita e abrigue gente',text:'',path:'/development?building=ore_extractor',cta:'Ver o Extrator',builds:['ore_extractor','civil_district']},
+ {id:'research',title:'Comece a pesquisar',text:'A pesquisa continua com o jogo fechado. Engenharia energética dá energia para as próximas obras.',path:'/research?tech=energy_engineering',cta:'Ver a pesquisa',builds:['research_lab'],order:'research',needs:'research_lab'},
+ {id:'industry',title:'Monte o Estaleiro e faça liga',text:'',path:'/development?building=orbital_shipyard',cta:'Ver o Estaleiro orbital',builds:['orbital_shipyard','processor']},
+ {id:'ship',title:'Construa a Horizon',text:'A Horizon é a nave que explora. A montagem demora: peça agora e siga o guia enquanto espera.',path:'/shipyard',cta:'Ir ao Estaleiro',order:'ship',needs:'orbital_shipyard'},
+ {id:'mission',title:'Explore um sistema vizinho',text:'Toque em um sistema apagado perto do seu, planeje a missão com 1 Horizon, calcule e confirme. O combustível da ida e da volta é pago no envio.',path:'/galaxy',cta:'Abrir o mapa',order:'mission'},
+ {id:'return',title:'Receba a nave de volta',text:'Depois de explorar, a Horizon volta sozinha, e o sistema visitado mostra seus planetas no mapa.',path:'/fleets',cta:'Ver a viagem',order:'return'},
+];
+/** Why each installation of the base is built. */
+const WHY:Record<string,string>={
+ solar_field:'O Campo solar dá a energia que as outras instalações usam.',
+ ore_extractor:'O Extrator tira ferrita do chão. Da ferrita se faz a liga.',
+ civil_district:'O Distrito civil dá casa a mais 80 pessoas. São elas que trabalham nas instalações e nas naves.',
+ research_lab:'O Centro de Pesquisa trabalha em três domínios ao mesmo tempo.',
+ orbital_shipyard:'O Estaleiro monta naves na órbita do planeta.',
+ processor:'O Processador faz liga e componentes, que pagam obras, pesquisas e naves.',
+ fuel_refinery:'A Refinaria faz de voláteis o combustível das naves, e ele acabou.',
+};
+/** What the player chose in this browser. What is done comes from the server. */
+export type GuideChoice = {seen?:boolean;closed?:boolean;skipped?:string[]};
 const operation=(f:Fleet)=>f.operation??f.mission;
 const horizons=(state:State)=>state.ships.filter(s=>s.hull_id==='scout_hull');
 const withHorizon=(state:State)=>{const ids=new Set(horizons(state).map(s=>s.id));return state.fleets.filter(f=>f.ship_ids.some(id=>ids.has(id)));};
 /** The guide lives while the empire has a record of its first session and is still protected as a new one. `finished` says that every step is done or skipped. */
 export function guideProgress(state:State,choice:GuideChoice,isProtected:boolean){
- const record=state.first_session??[],skipped=Array.isArray(choice.skipped)?choice.skipped:[];
- // Who is further in another browser does not go back to the first step.
- const done=new Set<string>([...(choice.resources||record.length?['resources']:[]),...record,...skipped]),next=GUIDE_STEPS.find(s=>!done.has(s.id));
+ const record=new Set(state.first_session??[]),skipped=Array.isArray(choice.skipped)?choice.skipped:[];
+ const done=new Set(GUIDE_STEPS.filter(s=>skipped.includes(s.id)||[...(s.builds??[]),...(s.order?[s.order]:[])].every(part=>record.has(part))).map(s=>s.id)),next=GUIDE_STEPS.find(s=>!done.has(s.id));
  const over=!state.first_session||!isProtected||!!choice.closed;
- return {done,skipped,over,finished:!next,current:over?undefined:next,count:GUIDE_STEPS.filter(s=>done.has(s.id)).length};
+ return {done,skipped,over,finished:!next,current:over?undefined:next,count:done.size};
+}
+/** The energy that no installation uses. */
+export const freeEnergy=(state:State)=>state.capacities.energy_generation-state.capacities.energy_consumption;
+/**
+ * What `build` in starz/simulation.py refuses for this planet, in its order: no workers, no energy, no team, no resources. Undefined when it takes the order.
+ * Free energy is asked for also where the server does not (`asks_free_capacity`): short of it, all installations slow down.
+ */
+export function refusedWork(state:State,d:District):'workers'|'energy'|'team'|'cost'|undefined{
+ const quote=state.building_quotes?.[d.id],asks=quote?.asks_free_capacity!==false;
+ if(asks&&!d.builds_without_free_workers&&state.population.available<d.workforce)return 'workers';
+ if(d.energy_consumption>0&&freeEnergy(state)<d.energy_consumption)return 'energy';
+ if(state.capacities.construction_slots_available<1)return 'team';
+ return quote&&!shortage(state.stocks,quote.cost).length?undefined:'cost';
+}
+export type Advice={text:string;path:string;cta:string;until?:number};
+const building=(id:string,cta:string)=>({path:`/development?building=${id}`,cta}),SOLAR=building('solar_field','Ver o Campo solar'),PEOPLE={path:'/development?section=population',cta:'Ver a população'},STOCKS={path:'/economy',cta:'Ver produção'};
+/** What a price lacks, in words. */
+const lacking=(catalog:Catalog,state:State,cost:Record<string,number>)=>shortage(state.stocks,cost).map(({id})=>`${label(catalog,id)}: ${missingText(catalog,state,id,cost[id]).replace(/^F/,'f')}`).join('. ');
+/** A research that the server takes now and that leaves `keep`, in a domain that rests. The same test as `research` in starz/simulation.py, for the first tier: there `energy_engineering` asks for nothing but its price. */
+const studies=(catalog:Catalog,state:State,keep:Record<string,number>)=>(state.districts.research_lab??0)>0&&state.capacities.energy_coverage>0?catalog.technologies.find(t=>{
+ const level=state.empire_levels?.[t.id]??0,price=Object.fromEntries(Object.entries(t.cost).map(([r,n])=>[r,Math.ceil(n*(t.level_cost_growth??1.7)**level)+(keep[r]??0)]));
+ return (t.tier??1)===1&&t.kind!=='breakthrough'&&!state.research_domains?.[t.domain!]?.active&&t.requires.every(id=>state.research.completed.includes(id))&&Object.entries(t.level_requires??{}).every(([id,n])=>(state.empire_levels?.[id]??0)>=n)&&Object.entries(t.infrastructure??{}).every(([id,n])=>(state.districts[id]??0)>=n)&&!shortage(state.stocks,price).length;
+}):undefined;
+/** What else the server takes while the player waits. What the Horizon costs is kept until it is ordered. */
+function meanwhile(catalog:Catalog,state:State):Omit<Advice,'until'>|undefined{
+ const keep=state.first_session?.includes('ship')?{}:catalog.ships.find(h=>h.id==='scout_hull')?.cost??{},level=(id:string)=>(state.districts[id]??0)+state.construction.filter(j=>j.id===id).length;
+ const takes=(id:string)=>{const d=catalog.districts.find(item=>item.id===id),price=state.building_quotes?.[id]?.cost;return !!d&&!!price&&!refusedWork(state,d)&&!shortage(state.stocks,Object.fromEntries(Object.entries(price).map(([r,n])=>[r,n+(keep[r]??0)]))).length;};
+ if(level('processor')>1&&level('ore_extractor')===1&&takes('ore_extractor'))return {text:'Enquanto isso, amplie o Extrator: o Processador vai gastar mais ferrita.',...building('ore_extractor','Ver o Extrator')};
+ if(!level('volatile_well')&&takes('volatile_well'))return {text:'Enquanto isso, abra o Poço de voláteis: o Processador e quem chega gastam voláteis.',...building('volatile_well','Ver o Poço')};
+ if(level('volatile_well')&&!level('fuel_refinery')&&takes('fuel_refinery'))return {text:'Enquanto isso, monte a Refinaria: ela faz o combustível das naves.',...building('fuel_refinery','Ver a Refinaria')};
+ const tech=studies(catalog,state,keep);if(tech)return {text:`Enquanto isso, pesquise ${tech.name}, em outro domínio.`,path:`/research?tech=${tech.id}`,cta:'Ver a pesquisa'};
+ if((!level('volatile_well')||!level('fuel_refinery'))&&takes('solar_field'))return {text:'Enquanto isso, amplie o Campo solar: o Poço de voláteis e a Refinaria precisam de energia.',...SOLAR};
+ const people=recruitPrice(catalog,state);
+ if(state.population.total<120&&state.population.total+RECRUIT_PEOPLE<=state.population.capacity&&!shortage(state.stocks,Object.fromEntries(Object.entries(people).map(([r,n])=>[r,n+(keep[r]??0)]))).length)return {text:`Enquanto isso, acolha ${RECRUIT_PEOPLE} habitantes: há casa para eles.`,...PEOPLE};
+}
+const waiting=(catalog:Catalog,state:State,words:string,until:number,home:Pick<Advice,'path'|'cta'>):Advice=>{const more=meanwhile(catalog,state);return more?{...more,until,text:`${words} ${more.text}`}:{...home,until,text:`${words} Pode fechar o jogo: tudo continua.`};};
+/** How to get an installation built, by an order that the server takes now. */
+function construct(catalog:Catalog,state:State,id:string,now:number):Advice{
+ const d=catalog.districts.find(item=>item.id===id),path=building(id,`Ver ${id==='fuel_refinery'?'a':'o'} ${({solar_field:'Campo solar',ore_extractor:'Extrator',civil_district:'Distrito civil',research_lab:'Centro de Pesquisa',orbital_shipyard:'Estaleiro orbital',processor:'Processador',fuel_refinery:'Refinaria'} as Record<string,string>)[id]}`),why=WHY[id],left=(until:number)=>duration(until-now);
+ if(!d)return {text:why,...path};
+ if(state.active_planet&&!state.active_planet.home)return {text:`${why} Selecione o planeta natal: lá o primeiro nível não custa nada.`,path:'/overview',cta:'Ver os planetas'};
+ const own=state.construction.find(j=>j.id===id),works=[...state.construction.map(j=>({name:label(catalog,j.id),end:j.complete_at})),...(state.defenses?.queue??[]).map(j=>({name:label(catalog,j.type),end:j.complete_at}))].sort((a,b)=>a.end-b.end);
+ if(own)return waiting(catalog,state,own.complete_at>now?`${d.name} em obra: pronto em ${left(own.complete_at)}.`:`${d.name}: a obra está terminando.`,own.complete_at,path);
+ if(state.capacities.construction_slots_available<1&&works.length){
+  // The guide wants the order as soon as the team is free.
+  const {name,end}=works[0];return waiting(catalog,state,`${end>now?`A equipe de construção termina ${name} em ${left(end)}.`:`A equipe de construção está terminando ${name}.`} Depois vem: ${d.name}.`,end,path);
+ }
+ const refused=refusedWork(state,d),solar=catalog.districts.find(item=>item.id==='solar_field'),cost=state.building_quotes?.[id]?.cost;
+ // A planet that cannot pay for the next field is better off with a slow installation than with none, where the server takes it.
+ if(refused==='energy'&&solar&&!(state.building_quotes?.[id]?.asks_free_capacity===false&&refusedWork(state,solar)==='cost')){
+  const price=state.building_quotes?.solar_field?.cost,need=`${d.name} usa ${fmt(d.energy_consumption)} de energia e há ${fmt(Math.max(0,freeEnergy(state)),1)} livre.`;
+  return refusedWork(state,solar)==='cost'&&price?{text:`${need} O próximo Campo solar espera por recursos. ${lacking(catalog,state,price)}.`,...STOCKS}:{text:`${need} ${state.districts.solar_field?'Amplie':'Construa'} o Campo solar primeiro.`,...SOLAR};
+ }
+ if(refused==='workers')return state.population.total+RECRUIT_PEOPLE<=state.population.capacity?{text:`${d.name} precisa de ${fmt(d.workforce)} trabalhadores livres. Acolha habitantes.`,...PEOPLE}:{text:`${d.name} precisa de ${fmt(d.workforce)} trabalhadores livres, e não há casa para mais gente. Amplie o Distrito civil.`,...building('civil_district','Ver o Distrito civil')};
+ if(refused==='cost'&&cost)return {text:`${why} Faltam recursos. ${lacking(catalog,state,cost)}.`,...STOCKS};
+ return {text:`${id==='solar_field'&&!Object.values(state.districts).some(n=>n>0)?'O planeta ainda não tem nada. ':''}${why}${cost&&!Object.keys(cost).length?' As peças vieram com a nave que pousou: não custa nada.':''}`,...path};
 }
 /** What a step says now and where it leads. `until` is the end of a wait, on the clock of the server. */
-export function guideAdvice(state:State,step:GuideStep,now:number):{text:string;path:string;cta:string;until?:number}{
+export function guideAdvice(catalog:Catalog,state:State,step:GuideStep,now:number):Advice{
+ const record=state.first_session??[],missing=step.builds?.find(id=>!record.includes(id));
+ if(missing)return construct(catalog,state,missing,now);
+ // It was ordered once, and it is not there: still being built, demolished or destroyed.
+ if(step.needs&&(state.districts[step.needs]??0)<1)return construct(catalog,state,step.needs,now);
  const fleets=withHorizon(state).filter(f=>f.status==='TRANSIT'),back=fleets.filter(f=>operation(f)==='RETURN'),soonest=(stamps:number[])=>Math.min(...stamps),left=(until:number)=>duration(until-now);
+ if(step.id==='research'){
+  // A laboratory without energy does not research: the fields were demolished.
+  if(state.capacities.energy_coverage<=0)return construct(catalog,state,'solar_field',now);
+  const cost=catalog.technologies.find(t=>t.id==='energy_engineering')?.cost;
+  if(cost&&shortage(state.stocks,cost).length)return {text:`Faltam recursos para a pesquisa. ${lacking(catalog,state,cost)}.`,...STOCKS};
+ }
+ if(step.id==='ship'){
+  const hull=catalog.ships.find(h=>h.id==='scout_hull'),busy=state.ships.filter(s=>s.ready_at>now).map(s=>s.ready_at);
+  if(hull&&shortage(state.stocks,hull.cost).length)return {text:`Faltam recursos para a Horizon. ${lacking(catalog,state,hull.cost)}.`,...STOCKS};
+  if(hull&&state.population.available<hull.crew)return {text:`A Horizon leva ${fmt(hull.crew)} tripulantes, e não há gente livre. Acolha habitantes.`,...PEOPLE};
+  // A ship leaves the yard with fuel.
+  if((state.stocks.ion_fuel??0)<1)return state.districts.fuel_refinery?{text:'Falta combustível iônico para a Horizon. A Refinaria faz mais.',...STOCKS}:construct(catalog,state,'fuel_refinery',now);
+  if(state.capacities.shipyard_slots_available<1&&busy.length)return waiting(catalog,state,`O Estaleiro está ocupado por mais ${left(soonest(busy))}. Depois, peça a Horizon.`,soonest(busy),{path:step.path,cta:step.cta});
+ }
  if(step.id==='mission'){
   if(!horizons(state).length)return {text:'Falta a Horizon. Construa uma no Estaleiro.',path:'/shipyard',cta:'Ir ao Estaleiro'};
   const flying=new Set(fleets.flatMap(f=>f.ship_ids)),home=horizons(state).filter(s=>!flying.has(s.id));
   if(home.length&&home.every(s=>s.ready_at>now)){
-   const until=soonest(home.map(s=>s.ready_at)),price=state.building_quotes?.ore_extractor?.cost;
-   const extractor=(state.districts.ore_extractor??0)===1&&((state.districts.processor??0)>1||state.construction.some(j=>j.id==='processor'))&&!state.construction.some(j=>j.id==='ore_extractor')&&state.capacities.construction_slots_available>0&&!!price&&!shortage(state.stocks,price).length;
-   return extractor?{until,text:`Sua Horizon fica pronta em ${left(until)}. Enquanto isso, amplie o Extrator: o Processador vai gastar mais ferrita.`,path:'/development?building=ore_extractor',cta:'Ver o Extrator'}
-    :{...step,until,text:`Sua Horizon fica pronta em ${left(until)}. Pode fechar o jogo: tudo continua.`};
+   const until=soonest(home.map(s=>s.ready_at));
+   return waiting(catalog,state,`Sua Horizon fica pronta em ${left(until)}.`,until,{path:step.path,cta:step.cta});
   }
   if(!home.length&&back.length){const until=soonest(back.map(f=>f.arrival_at));return {...step,until,text:until>now?`Sua Horizon volta em ${left(until)}. Depois, explore com ela.`:'A Horizon está chegando em casa.'};}
  }

@@ -51,8 +51,10 @@ const sites:Record<string,readonly [number,number]> = {
 export const DEFENSE_SITES=['point_defense','heavy_em_cannon','orbital_missile_battery','missile_interceptor','planetary_shield','orbital_platform'] as const;
 /** Operational defence structures of each type, for the defence scene. Installations are shown separately. */
 export function defenseLevels(state:Pick<State,'defenses'>):Record<string,number> {
-  const levels:Record<string,number>={};
-  for(const unit of state.defenses?.units??[])if(unit.hp>0)levels[unit.type]=(levels[unit.type]??0)+1;
+  const levels:Record<string,number>={};
+
+  for(const unit of state.defenses?.units??[])if(unit.hp>0)levels[unit.type]=(levels[unit.type]??0)+1;
+
   return levels;
 }
 /** Seed, family and parameters of the planet globe, so the surface is generated from the same planet. */
@@ -337,5 +339,5 @@ export function PlanetDiorama({planetId,planet,generation=null,levels,selected,o
   useEffect(()=>{if(!host.current)return;try{scene.current=createScene(host.current,planetId,planet,generation,orbit,id=>select.current(id),()=>fallback.current());}catch{fallback.current();return;}return()=>{scene.current?.dispose();scene.current=null;};},[planetId,generation?.seed,generation?.family,orbit]);
   // Re-applied whenever the scene itself is rebuilt, so a new scene never starts empty.
   useEffect(()=>{scene.current?.update(list,selected);},[list,selected,planetId,generation?.seed,generation?.family,orbit]);
-  return <section className="planet-diorama" aria-label={orbit?'Superfície e órbita do planeta':'Superfície planetária'}><div ref={host} className="planet-diorama-canvas"/><div className="planet-diorama-controls"><button onClick={()=>scene.current?.reset()}>Restaurar visão</button>{name&&<strong>{name}</strong>}<span>Arraste: mover · roda ou pinça: zoom · clique: selecionar</span>{!list.length&&<span>{planetId.endsWith(':defense')?'Nenhuma defesa instalada neste planeta.':'Nenhuma instalação construída neste planeta ainda.'}</span>}</div></section>;
+  return <section className="planet-diorama" aria-label={orbit?'Superfície e órbita do planeta':'Superfície planetária'}><div ref={host} className="planet-diorama-canvas"/><div className="planet-diorama-controls"><button onClick={()=>scene.current?.reset()}>Restaurar visão</button>{name&&<strong>{name}</strong>}<span>Arraste: mover · roda ou pinça: zoom · clique: selecionar</span>{!list.length&&<span>{planetId.endsWith(':defense')?'Nenhuma defesa instalada neste planeta.':'Nada construído ainda. Comece pelo Campo solar.'}</span>}</div></section>;
 }
