@@ -61,6 +61,7 @@ def research_quote(catalog, state, key):
     if current >= maximum:
         reasons.append('Projeto único já concluído.' if tech.kind == 'breakthrough' else 'Nível máximo: 50.')
     for ref in tech.requires:
+        if ref in tech.level_requires: continue  # Said below, with its level.
         if ref in catalog.items['technologies'] and level(state, ref) < 1:
             reasons.append(f'{catalog.get("technologies", ref).name}: nível 1')
         elif ref in catalog.items['districts'] and state.districts.get(ref, 0) < 1:
@@ -72,13 +73,16 @@ def research_quote(catalog, state, key):
         if state.districts.get(ref, 0) < required:
             reasons.append(f'{catalog.get("districts", ref).name}: nível {required} no planeta selecionado')
     science = state.science_global or {}
-    capacity = science.get(tech.domain, {}).get('capacity', state.districts.get('research_lab', 0) + state.districts.get(f'{tech.domain}_lab', 0))
+    own, districts = f'{tech.domain}_lab', catalog.items['districts']
+    # What the player can do first comes first: the screens show only the first reason beside the button.
+    if tech.tier > 1 and science.get(tech.domain, {}).get('specialized', state.districts.get(own, 0)) < 1:
+        reasons.append(f'Construa o {catalog.get("districts", own).name}, em Instalações.')
+    capacity = science.get(tech.domain, {}).get('capacity', state.districts.get('research_lab', 0) + state.districts.get(own, 0))
     if capacity < TIER_CAPACITY[tech.tier - 1]:
-        reasons.append(f'Capacidade científica {DOMAIN_LABELS[tech.domain]}: {capacity:g}/{TIER_CAPACITY[tech.tier - 1]}')
+        makers = ' ou do '.join(districts[key].name for key in (own, 'research_lab') if key in districts)
+        reasons.append(f'Capacidade científica {DOMAIN_LABELS[tech.domain]}: {capacity:g}/{TIER_CAPACITY[tech.tier - 1]}' + (f' (cada nível do {makers} soma 1)' if makers else ''))
     if tech.tier > 1 and not tech.advances_tier and level(state, f'{tech.domain}_tier_{tech.tier}') < 1:
-        reasons.append(f'Concluir avanço {DOMAIN_LABELS[tech.domain]} tier {tech.tier}')
-    if tech.tier > 1 and science.get(tech.domain, {}).get('specialized', state.districts.get(f'{tech.domain}_lab', 0)) < 1:
-        reasons.append(f'Construir instalação especializada: {DOMAIN_LABELS[tech.domain]}')
+        reasons.append(f'{catalog.get("technologies", f"{tech.domain}_tier_{tech.tier}").name}: nível 1')
     costs = {r: ceil(v * tech.level_cost_growth ** current) for r, v in tech.cost.items()}
     work = ceil(tech.duration * tech.level_work_growth ** current)
     return {'id': key, 'level': current, 'next_level': target, 'cost': costs, 'work': work, 'requirements': reasons, 'domain': tech.domain, 'tier': tech.tier, 'kind': tech.kind, 'max_level': 1 if tech.kind == 'breakthrough' else 50, 'milestones': tech.milestones, 'effects': {k: {'current': technology_effects(tech,current).get(k,0), 'next': technology_effects(tech,target).get(k,0)} for k in set(technology_effects(tech,current)) | set(technology_effects(tech,target))}, 'cost_growth': tech.level_cost_growth, 'work_growth': tech.level_work_growth}

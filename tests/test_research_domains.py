@@ -20,6 +20,20 @@ class ResearchDomains(unittest.TestCase):
         with self.assertRaises(DataValidationError):e.research('computing',now=1000)
         self.assertEqual(e.state.stocks['components'],spent);e.advance(10**6);levels=copy.deepcopy(e.state.universe['levels']);e.advance(10**6);self.assertEqual(e.state.universe['levels'],levels)
         for key in ['energy_engineering','extraction','naval_doctrine']:self.assertEqual(levels[key],1)
+    def test_a_requirement_names_what_the_player_can_build_or_research(self):
+        e=self.engine();names={d:self.catalog.get('districts',f'{d}_lab').name for d in DOMAINS}
+        self.assertEqual(names,{'civil':'Laboratório de Engenharia Civil','military':'Complexo de Pesquisa Militar','fundamental':'Instituto de Ciência Fundamental'})
+        asks=lambda key:research_quote(self.catalog,e.state,key)['requirements']
+        for domain,name in names.items():self.assertIn(f'Construa o {name}, em Instalações.',asks(f'{domain}_tier_2'))
+        # What the player can do first stands first among the three rules of a tier.
+        self.assertEqual(asks('industrial_automation')[-3:],['Construa o Laboratório de Engenharia Civil, em Instalações.','Capacidade científica Civil: 1/3 (cada nível do Laboratório de Engenharia Civil ou do Centro de Pesquisa Planetário soma 1)','Avanço Civil 2: nível 1'])
+        e.state.districts['civil_lab']=1;self.assertFalse([r for r in asks('civil_tier_2') if 'Construa' in r]);self.assertTrue([r for r in asks('civil_tier_2') if 'Civil: 2/3' in r])
+        e.state.districts['research_lab']=2;self.assertEqual(asks('civil_tier_2'),['Engenharia de construção: nível 1'])
+    def test_the_end_of_the_guide_begins_with_the_civil_laboratory(self):
+        # The guide sends a new empire to this laboratory first: nothing stands before it, and Astrofísica colonial needs it.
+        e=new_engine(self.catalog,now=1000);self.assertEqual(e.state.districts.get('civil_lab',0),0);self.assertEqual(self.catalog.get('technologies','astrophysics').name,'Astrofísica colonial')
+        self.assertIn('Construa o Laboratório de Engenharia Civil, em Instalações.',research_quote(self.catalog,e.state,'astrophysics')['requirements'])
+        job=e.build('civil_lab',now=1000);e.advance(job['complete_at']);self.assertEqual(e.state.districts['civil_lab'],1)
     def test_tier_capacity_project_and_building_unlocks(self):
         e=self.engine();self.assertTrue(research_quote(self.catalog,e.state,'industrial_automation')['requirements'])
         self.finish(e,'construction_engineering')
