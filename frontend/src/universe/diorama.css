@@ -25,8 +25,8 @@
  .pixel-game .surface-switch button[aria-pressed=true]{border-color:#83e5e5;background:#12303a}
  .pixel-game .ux-development .ux-surface[data-short-panel=scene]>.installation-strip.installation-strip,.pixel-game .ux-development .ux-surface[data-short-panel=list]>.planet-diorama{display:none}
 }
-/* Phones and low windows: no room for the pictures beside the scene, which shows them. Each tile is the whole name of an installation and its level. */
-@media(max-width:700px),(max-height:500px),(min-width:701px) and (max-height:740px),(min-width:701px) and (max-width:1100px) and (max-height:800px){
+/* Phones, upright tablets and low windows: no room for the pictures beside the scene, which shows them. Each tile is the whole name of an installation and its level. */
+@media(max-width:700px),(max-height:500px),(min-width:701px) and (max-height:740px),(min-width:701px) and (max-width:1100px) and (max-height:800px),(min-width:701px) and (max-width:900px){
  .pixel-game .ux-development .ux-surface>.installation-strip.installation-strip{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:3px}
  .pixel-game .ux-development .ux-surface>.installation-strip button{justify-content:center;min-height:44px!important}
  .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-art{display:none}
@@ -45,16 +45,13 @@
  .px-page-development .px-view[data-panel=main] .ux-development>.compact-filter>select{flex:1;min-width:0;width:auto;margin:0}
 }
 /* Where the pictures stay, the whole name stands under each. */
-@media(min-width:1101px) and (min-height:741px),(min-width:701px) and (min-height:801px){
+@media(min-width:1101px) and (min-height:741px),(min-width:901px) and (min-height:801px){
  .pixel-game .ux-development .ux-surface>.installation-strip.installation-strip{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
  .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-label{padding:3px 0}
  .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-label>b{-webkit-line-clamp:3}
 }
 @media(min-width:701px) and (max-width:900px) and (min-height:801px){
- .pixel-game .ux-development .ux-surface>.installation-strip.installation-strip{grid-template-columns:repeat(2,minmax(0,1fr));padding:6px}
- .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-art{height:46px}
- .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-art :is(img,.px-icon){width:44px;height:44px}
- .pixel-game .ux-development .ux-surface>.installation-strip .installation-tile-label>em{top:29px}
+ .pixel-game .ux-development .ux-surface>.installation-strip.installation-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 /* On a low phone, upright or on its side, the detail keeps only the name of the installation above its pages, so that the order stays in reach. */
 @media(max-width:700px) and (max-height:800px),(max-height:500px){

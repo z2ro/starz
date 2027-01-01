@@ -11,8 +11,8 @@ import rawCatalog from './fixtures/fleet-api-catalog.json';
 import type {Catalog} from '../frontend/src/types/game';
 
 // jsdom has no WebGL: the renderer and the pixel pipeline are stand-ins, and the scene graph, the camera and the pointer code are the real ones.
-const gpu=vi.hoisted(()=>({scene:null as unknown,camera:null as unknown,renders:0,universe:{} as Record<string,unknown>}));
-vi.mock('three',async original=>({...await original<typeof import('three')>(),WebGLRenderer:class{domElement=document.createElement('canvas');shadowMap={};setPixelRatio(){}setSize(){}dispose(){}}}));
+const gpu=vi.hoisted(()=>({scene:null as unknown,camera:null as unknown,renders:0,lost:0,universe:{} as Record<string,unknown>}));
+vi.mock('three',async original=>({...await original<typeof import('three')>(),WebGLRenderer:class{domElement=document.createElement('canvas');shadowMap={};setPixelRatio(){}setSize(){}dispose(){}forceContextLoss(){gpu.lost++;}}}));
 vi.mock('../frontend/src/shipgeometrylab/ShipPixelPipeline',()=>({ShipPixelPipeline:class{render(_:unknown,scene:unknown,camera:unknown){gpu.scene=scene;gpu.camera=camera;gpu.renders++;}resize(){}dispose(){}}}));
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:gpu.universe,isFetching:false})}));
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn()})}));
@@ -129,7 +129,8 @@ describe('life of the scene',()=>{
     const sky=()=>meshes(mesh=>mesh.renderOrder===-1);
     const {unmount}=mount();expect(sky()).toHaveLength(1);
     const freed=vi.fn();sky()[0].geometry.addEventListener('dispose',freed);(sky()[0].material as THREE.Material).addEventListener('dispose',freed);
-    expect(freed).not.toHaveBeenCalled();unmount();expect(freed).toHaveBeenCalledTimes(2);
+    // The context goes back too: a browser keeps only some of them.
+    const lost=gpu.lost;expect(freed).not.toHaveBeenCalled();unmount();expect(freed).toHaveBeenCalledTimes(2);expect(gpu.lost).toBe(lost+1);
     mount(levels(DEFENSES),null,false);expect(sky()).toHaveLength(0);
   });
 });
