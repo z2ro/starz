@@ -89,8 +89,8 @@ describe('the guide of the first session',()=>{
   view.unmount();localStorage.clear();render(shell(s));expect(header()).toContain('Guia 5/6');
  });
  it('leaves alone an account with a second planet, and a server that does not count the systems',()=>{
-  const s=newEmpire(),view=render(shell({...s,planets:[...s.planets!,{...s.planets![0],id:'second',home:false}]}));expect(guide()).toBeNull();expect(header()).toContain('Ajuda');
-  view.unmount();render(shell({...s,surveyed_systems:undefined}));expect(guide()).toBeNull();expect(header()).toContain('Ajuda');
+  const s=newEmpire(),view=render(shell({...s,planets:[...s.planets!,{...s.planets![0],id:'second',home:false}]}));expect(screen.queryByRole('dialog')).toBeNull();expect(header()).toContain('Ajuda');
+  view.unmount();render(shell({...s,surveyed_systems:undefined}));expect(screen.queryByRole('dialog')).toBeNull();expect(header()).toContain('Ajuda');
  });
  it('starts from zero for the empire after an extinction',()=>{
   const view=render(shell(explored(finish)));open();press('Continuar jogando');expect(header()).toContain('Ajuda');
@@ -108,7 +108,7 @@ describe('the guide of the first session',()=>{
   view.unmount();render(shell(newEmpire()));expect(guide()).toBeNull();expect(header()).toContain('Guia 1/6');
  });
  it('takes what it cannot read in the storage for nothing',()=>{
-  for(const broken of ['{','7','{"skipped":"ship"}']){localStorage.setItem('starz.guide.v2.new-empire',broken);const view=render(shell(newEmpire()));expect(header()).toContain('Guia 0/6');view.unmount();}
+  for(const broken of ['{','7','{"skipped":7}']){localStorage.setItem('starz.guide.v2.new-empire',broken);const view=render(shell(newEmpire()));expect(header()).toContain('Guia 0/6');view.unmount();}
  });
  it('hides the manual until the end',()=>{
   const view=render(shell(newEmpire()));expect(screen.queryAllByText('Manual de bordo')).toEqual([]);
@@ -177,6 +177,7 @@ describe('around the guide',()=>{
  });
  it.each([['RETURN','Em viagem: volta em 2min'],['SURVEY','Em viagem: chega ao destino em 2min']])('says where a Horizon is during %s',(operation,words)=>{planner(newEmpire({ships:[horizon()],fleets:[flight(operation)]}));expect(screen.getByText(words)).toBeTruthy();});
  it('asks for the ships before the calculation',()=>{planner(newEmpire({ships:[horizon()]}));fireEvent.click(screen.getByRole('tab',{name:'3 · Lançamento'}));expect(screen.getByText('Escolha as naves na etapa 1 para calcular a missão.')).toBeVisible();});
+ it('takes no state of a fleet for a mission',()=>{for(const word of ['STATIONED','RETURN']){planner(newEmpire({ships:[horizon()]}),`/missions?mission=${word}`);expect(screen.getByLabelText(/^Missão/)).toHaveValue('SURVEY');cleanup();sessionStorage.clear();}});
  it('shows the result first, with both orders outside its pages',async()=>{
   vi.useRealTimers();server.answer.mockResolvedValue({eta_seconds:360,launch_fuel:40,fuel_id:'ion_fuel',cargo_capacity:5,origin:[9,9],destination:[1,0],departure_at:NOW,arrival_at:NOW+360,return_at:NOW+720,threat:{message:'Sem ameaças.'}});
   sessionStorage.setItem(`starz.mission.${planetSnapshot().active_planet!.id}`,'{"ids":["horizon"]}');planner(newEmpire({ships:[horizon()]}));fireEvent.click(screen.getByRole('tab',{name:'3 · Lançamento'}));
