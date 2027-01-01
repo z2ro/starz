@@ -62,6 +62,31 @@ export const freeToGo = (state: State, held: string[], now: number) => (ship: Sh
 /** The free ships that stand on the selected planet, alone or in a fleet that is parked there. Frotas and "Planejar missão" count the same. */
 export const readyHere = (state: State, free: (ship: Ship) => boolean) => state.ships.filter(ship => free(ship) && inSelectedSystem(state, ship) && !staysBehind(state, ship, [], free));
 
+/** A stellar unit that may be a target. `seen` only where it is known by a report: the place and the time of that. */
+export type KnownUnit = { id: string; planet_id: string; state: string; owner_id?: string; seen?: { at: number; expires_at: number; name: string; x: number; y: number; index: number } };
+type Sighting = { planet_id: string; planet_name: string; coordinates: number[]; at: number; expires_at: number; status: string; quality: number; stellar_units?: { status: string; value: Record<string, { state: string; hp: number }> | null } };
+/**
+ * The units of other empires that the player knows: those in the orbit of an own planet, which the server lists, and those that a
+ * valid report confirms, by the rule of `authorize_aim` in starz/persistent/stargrave.py. The newest report of a unit says where it is.
+ */
+export function knownUnits(stellar: { contacts?: KnownUnit[]; units?: { id: string }[] } | undefined, reports: Sighting[], now: number): KnownUnit[] {
+  const contacts = stellar?.contacts ?? [], units = new Map(contacts.map(unit => [unit.id, unit])), own = new Set(stellar?.units?.map(unit => unit.id));
+  for (const report of [...reports].sort((a, b) => b.at - a.at)) {
+    if (report.status !== 'CURRENT' || report.quality !== 3 || report.at > now || now >= report.expires_at || report.stellar_units?.status !== 'CONFIRMED') continue;
+    const [x, y, index] = report.coordinates;
+    for (const [id, unit] of Object.entries(report.stellar_units.value ?? {})) if (!units.has(id) && !own.has(id)) units.set(id, { id, planet_id: report.planet_id, state: unit.state, seen: { at: report.at, expires_at: report.expires_at, name: report.planet_name, x, y, index } });
+  }
+  return [...units.values()];
+}
+
+/**
+ * What a colony on a free planet still lacks, from the selected planet, which pays for it: `colonization_status` in starz/simulation.py.
+ * The map asks the server for the home planet, so people and resources are counted here. `reason`: what neither of them changes.
+ */
+export function colonyLacks(state: State, { reason, population }: { reason: string | null; population: number }) {
+  return { reason: reason && !/^(População|Recursos|Nenhuma)/.test(reason) ? reason : undefined, people: Math.max(0, population - state.population.available) };
+}
+
 /** The most ships that one mission takes: `dispatch` in starz/persistent/service.py. */
 const MISSION_SHIPS = 100;
 
