@@ -72,7 +72,7 @@ Uma eventual desmontagem da estrutura externa converte o núcleo em objeto estel
 
 Critérios conjuntos: o sistema é descoberto, possui **uma única estrela com identidade canônica**, não é natal, não contém colônia existente ou missão de colonização comprometida, e nenhuma estrela ou projeto de captura conflitante já está reservado. Reserva da captura e bloqueio de colonização devem ser transacionais.
 
-**Sistemas binários/múltiplos ficam excluídos** inicialmente, mesmo que a D07 admita identidade estelar generalizável. Não remover ou renumerar coordenadas/IDs dos sistemas e planetas durante retirada/repatriação. Sistema privado de estrela pode continuar no mapa mas fica indisponível à colonização convencional enquanto não houver contrato explícito de habitabilidade; repatriação não cria colônia ou estoque por analogia.
+**Sistemas binários/múltiplos ficam excluídos** inicialmente, mesmo que a D07 admita identidade estelar generalizável. Não remover ou renumerar coordenadas/IDs dos sistemas e planetas durante retirada/repatriação. Sistema privado de estrela pode continuar no mapa mas fica indisponível à colonização convencional enquanto ela estiver fora; com a estrela de volta o sistema conta como qualquer outro. Repatriação não cria colônia ou estoque por analogia.
 
 `IMPLEMENTED`: `star_count` em [universe.py](../../starz/universe.py) conta as estrelas de um sistema, e `generate_system` usa a mesma conta. Um sistema tem uma, duas ou três, conforme [multiplicity.yaml](../../game_data/star_systems/multiplicity.yaml). `reserve` recusa um sistema com mais de uma, sem reserva, ordem ou linha nova (T28). O ID canônico `star:0` é o da estrela principal, a mais luminosa; as companheiras ainda não têm ID persistente.
 

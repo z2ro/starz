@@ -123,8 +123,8 @@ Mudanças de tripulação na montagem também atualizam o ETA. Sem cobertura, tr
 
 ## Contrato HTTP
 
-Fora `/api/catalog`, `/api/auth/login` e `/api/auth/register`, toda rota `/api/` responde
-401 sem sessão. `/api/universe/mission` recebe `ship_ids`, missão e destino;
+Fora `/api/catalog`, `/api/auth/login`, `/api/auth/register` e `/api/auth/recover`, toda rota
+`/api/` responde 401 sem sessão. `/api/universe/mission` recebe `ship_ids`, missão e destino;
 `/api/universe/mission-preview` valida a mesma ordem e não debita combustível. IDs
 inválidos, frota em trânsito e motor incompatível dão 400. Coordenadas fora dos limites
 dão 422.

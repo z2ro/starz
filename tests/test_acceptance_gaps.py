@@ -434,9 +434,13 @@ class CoresAndOrders(Cores):
         self.assertEqual((final.state, final.system_id, final.planet_id, final.stocks), ('reinstalled', origin.id, None, core.stocks))
         self.assertEqual(place(), before)
         present = sky()
-        self.assertEqual({**present['star'], 'lifecycle': None}, {**absent['star'], 'present': True, 'lifecycle': None})
+        self.assertEqual({**present['star'], 'lifecycle': None}, {**absent['star'], 'present': True, 'reserved': False, 'lifecycle': None})
+        # A colony can be founded there again: the galaxy tells how viable each planet is, and did not without the star.
+        rules = next(iter(self.catalog.items['colonization'].values()))
+        worlds = generate_system(self.store.run(a, lambda e: e.state.seed), origin.x, origin.y, self.catalog).planets
         self.assertEqual([{**planet, 'colonization': None} for planet in present['planets']],
-                         [{**planet, 'colonization': None} for planet in absent['planets']])
+                         [{**planet, 'colonization': None, 'viability': colonization_viability(world, rules)}
+                          for planet, world in zip(absent['planets'], worlds, strict=True)])
         self.assertEqual(len(self.rows(m.StellarSource, m.StellarSource.origin_system_id == origin.id)), 1)
         # T60: the arrival comes a second time, as a new order.
         with Session(self.db) as session, session.begin():
@@ -446,7 +450,16 @@ class CoresAndOrders(Cores):
             session.add(m.UniverseOrder(id=(again := uuid4()), universe_id=arrival.universe_id, empire_id=a, kind='mission',
                                         payload=payload, due_at=arrival.due_at, resolved=False))
         try:
-            self.refused(self.store.tick, 'não está ativa')
+            kept = self.dump()
+            # What a heartbeat does with the orders. It also brings an empire forward, that may be one of another test.
+            with self.assertLogs('starz.orders', 'ERROR'), Session(self.db) as session, session.begin():
+                self.store.lock(session)
+                self.store.settle(session, self.store.universe(session), self.now[0])
+            after = self.dump()
+            self.assertIn('não está ativa', self.row(m.UniverseOrder, again).payload['set_aside']['error'])
+            for tables in (kept, after):  # Only the mark of this order is new.
+                tables['universe_order'] = [row for row in tables['universe_order'] if str(again) not in row]
+            self.assertEqual(after, kept)
             with self.assertRaises(IntegrityError), Session(self.db) as session, session.begin():
                 session.get(m.StellarUnit, UUID(unit)).planet_id = UUID(home)  # The system stays the one of the star.
         finally:
