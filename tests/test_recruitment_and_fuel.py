@@ -17,7 +17,7 @@ from starz.persistent.service import PersistentStore
 from starz.progression import effect, level
 from starz.universe import colonization_viability, generate_system
 from tests import test_persistent_universe as sql_fixtures
-from tests.universe_state import ROOT, dispatch, new_engine, universe_catalog
+from tests.universe_state import ROOT, SettledStore, dispatch, new_engine, universe_catalog
 
 DAY = 86400
 # The numbers of 16/11/2026, before this pass.
@@ -195,7 +195,7 @@ class OrdersFromBefore(unittest.TestCase):
         now = [1000.0]
         old = universe_catalog()
         old.get('districts', 'fuel_refinery').production = dict(OLD_REFINERY)
-        before, after = (PersistentStore(self.db, c, clock=lambda: now[0]) for c in (old, universe_catalog()))
+        before, after = (SettledStore(self.db, c, clock=lambda: now[0]) for c in (old, universe_catalog()))
         with Session(self.db) as session, session.begin():
             account = before.create_player(session, 'veteran').id
         before.run(account, lambda e: e.state.stocks.update(refined_alloy=10 ** 5, components=10 ** 5, ion_fuel=4000))

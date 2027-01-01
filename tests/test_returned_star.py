@@ -21,7 +21,7 @@ from starz.data import DataValidationError
 from starz.db import models as m
 from starz.db.store import epoch, utc
 from starz.persistent import lifecycle, routes, stellar
-from starz.persistent.service import PersistentStore
+from tests.universe_state import SettledStore
 from starz.persistent.set_aside import KEY
 from starz.progression import effect
 from starz.universe import colonization_viability, generate_system, star_count
@@ -39,7 +39,7 @@ class Universe(fixtures.Universe):
             call(config, revision)
 
     def restart(self):
-        self.store = PersistentStore(self.db, self.catalog, clock=lambda: self.now[0])
+        self.store = SettledStore(self.db, self.catalog, clock=lambda: self.now[0])
 
 
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')

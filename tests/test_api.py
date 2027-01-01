@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from starz import api
 from starz.db import models as m
 from starz.persistent import routes
-from starz.persistent.service import PersistentStore
+from tests.universe_state import SettledStore
 from tests import test_persistent_universe as sql_fixtures
 
 PUBLIC = {'/api/catalog', '/api/auth/login', '/api/auth/register', '/api/auth/recover'}
@@ -42,7 +42,7 @@ class ApiTests(unittest.TestCase):
 
     def setUp(self):
         self.now = 1000
-        store = PersistentStore(self.db, api.catalog, 'STARZ-ALPHA', clock=lambda: self.now)
+        store = SettledStore(self.db, api.catalog, 'STARZ-ALPHA', clock=lambda: self.now)
         override = patch.object(api.app.state, 'store', store, create=True)
         override.start()
         self.addCleanup(override.stop)

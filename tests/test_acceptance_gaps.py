@@ -41,7 +41,7 @@ from starz.persistent import stellar, stellar_custody as custody
 from starz.persistent.combat import ESCORTS, resolve_battle
 from starz.persistent.combat_rules import STELLAR_RULES, SUBSYSTEMS
 from starz.persistent.security import password_hash
-from starz.persistent.service import PersistentStore
+from tests.universe_state import SettledStore
 from starz.persistent.stargrave import combat_units, command as stargrave_command
 from starz.universe import colonization_viability, generate_system, star_count
 import test_combat3 as combat
@@ -80,7 +80,7 @@ class Cores(unittest.TestCase):
     def setUpClass(cls):
         sql_fixtures.SharedUniverse.setUpClass.__func__(cls)
         cls.now = [cls.start]
-        cls.store = PersistentStore(cls.db, cls.catalog, clock=lambda: cls.now[0])
+        cls.store = SettledStore(cls.db, cls.catalog, clock=lambda: cls.now[0])
 
     @classmethod
     def tearDownClass(cls):
@@ -865,7 +865,7 @@ class ServerProcess(Cores):
             The transaction is given up, so each mission starts from the same rows.
             """
             with self.db.connect() as connection, connection.begin() as given_up:
-                store = PersistentStore(connection, self.catalog, clock=lambda: self.now[0])
+                store = SettledStore(connection, self.catalog, clock=lambda: self.now[0])
                 with patch.object(app.state, 'store', store, create=True):
                     store.run(b, lambda e: e.state.universe['levels'].update(electronic_warfare=warfare, counter_intelligence=counter,
                                                                              sensor_array=9))

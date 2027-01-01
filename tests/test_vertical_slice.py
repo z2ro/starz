@@ -82,7 +82,8 @@ class SimulationTests(unittest.TestCase):
         # Level 1 extractor, 12 per minute, for ten minutes.
         self.assertAlmostEqual(engine.state.stocks["raw_ore"], before + 120)
         build = engine.build("processor", now=1600)
-        self.assertEqual(build["complete_at"], 1600 + 980)
+        # The first one on the home planet came with the ship: a twentieth of 980 seconds.
+        self.assertEqual(build["complete_at"], 1600 + 49)
         engine.advance(build["complete_at"])
         self.assertEqual(engine.state.districts["processor"], 1)
         with self.assertRaises(DataValidationError):

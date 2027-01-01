@@ -2,7 +2,7 @@ import copy
 import unittest
 from uuid import uuid4
 from starz.data import Catalog,DataValidationError
-from tests.universe_state import new_engine
+from tests.universe_state import SettledStore, new_engine
 from starz.defenses import build_defense,defense_quote,ensure_defenses
 from starz.persistent.combat import resolve_battle,resolve_missiles,local_defenders
 from starz.persistent.research_planning import plan_research
@@ -81,7 +81,7 @@ class DefensePersistence(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):sql_fixtures.SharedUniverse.tearDownClass.__func__(cls)
     def prepare(self):
-        now=[1000.0];store=PersistentStore(self.db,self.catalog,clock=lambda:now[0])
+        now=[1000.0];store=SettledStore(self.db,self.catalog,clock=lambda:now[0])
         with Session(self.db) as session,session.begin():
             a=store.create_player(session,'defense-a-'+uuid4().hex[:6]);b=store.create_player(session,'defense-b-'+uuid4().hex[:6]);aid,bid=a.id,b.id
         def ready(e):

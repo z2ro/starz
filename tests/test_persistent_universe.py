@@ -12,11 +12,11 @@ from starz import wording
 from starz.data import Catalog,DataValidationError
 from starz.db import models as m
 from starz.db.store import load
-from starz.persistent.service import PersistentStore,power
+from starz.persistent.service import power
 from starz.persistent.security import password_hash,verify_password
 from starz.simulation import Engine
 from starz.progression import research_quote,effect,building_quote,EFFECTS
-from tests.universe_state import new_engine
+from tests.universe_state import SettledStore, new_engine
 
 def raw_lines(db,catalog):
     """Lines of the diary with an id of the catalog, a word of the program, a brace or a timestamp."""
@@ -78,7 +78,7 @@ class SharedUniverse(unittest.TestCase):
         if raw:raise AssertionError(f'The diary shows words or data of the program: {raw}')
 
     def test_two_empires_offline_levels_missions_combat_trade_concurrency(self):
-        now=[1000.0];store=PersistentStore(self.db,self.catalog,clock=lambda:now[0])
+        now=[1000.0];store=SettledStore(self.db,self.catalog,clock=lambda:now[0])
         with Session(self.db) as session,session.begin():
             a=store.create_player(session,'alpha');b=store.create_player(session,'beta');aid,bid=a.id,b.id
             self.assertEqual(a.universe_id,b.universe_id)
@@ -187,7 +187,7 @@ class SharedUniverse(unittest.TestCase):
 
 
     def test_domain_concurrency_offline_and_owned_persistence(self):
-        now=[20000.0];store=PersistentStore(self.db,self.catalog,clock=lambda:now[0])
+        now=[20000.0];store=SettledStore(self.db,self.catalog,clock=lambda:now[0])
         with Session(self.db) as session,session.begin():
             a=store.create_player(session,'science-a');b=store.create_player(session,'science-b');aid,bid=a.id,b.id;bp=str(b.home_planet_id)
         def start(id):
@@ -203,7 +203,7 @@ class SharedUniverse(unittest.TestCase):
         store.tick();self.assertEqual(store.run(aid,lambda e:e.state.universe['levels']),levels)
 
     def test_legacy_relational_research_is_promoted_without_losing_paid_work(self):
-        now=[50000.0];store=PersistentStore(self.db,self.catalog,clock=lambda:now[0])
+        now=[50000.0];store=SettledStore(self.db,self.catalog,clock=lambda:now[0])
         with Session(self.db) as session,session.begin():
             empire=store.create_player(session,'legacy-science');aid=empire.id
         def legacy(e):

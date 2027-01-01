@@ -20,7 +20,7 @@ from starz.db.store import epoch, utc
 from starz.defenses import build_defense
 from starz.persistent import lifecycle, routes, stellar, stellar_custody as custody
 from starz.persistent.security import password_hash
-from starz.persistent.service import PersistentStore
+from tests.universe_state import SettledStore
 from starz.persistent.stargrave import command as stargrave_command
 import test_persistent_universe as sql_fixtures
 import test_stellar_custody as stellar_fixtures
@@ -38,7 +38,7 @@ class Universe(unittest.TestCase):
         sql_fixtures.SharedUniverse.setUpClass.__func__(type(self))
         self.addCleanup(sql_fixtures.SharedUniverse.tearDownClass.__func__, type(self))
         self.now = [1000.0]
-        self.store = PersistentStore(self.db, self.catalog, clock=lambda: self.now[0])
+        self.store = SettledStore(self.db, self.catalog, clock=lambda: self.now[0])
 
     def player(self, name, rich=False):
         with Session(self.db) as session, session.begin():
@@ -471,7 +471,7 @@ class Extinction(Universe):
         with patch.object(lifecycle, '_seal_stars', side_effect=RuntimeError('broken')), self.assertLogs('starz.orders', 'ERROR'):
             self.store.tick()
         self.assertEqual(self.dump(), before)
-        self.store = PersistentStore(self.db, self.catalog, clock=lambda: self.now[0])
+        self.store = SettledStore(self.db, self.catalog, clock=lambda: self.now[0])
         self.store.tick()
         self.assertIsNotNone(self.empire(gone).extinct_at)
 
@@ -610,7 +610,7 @@ class Access(Universe):
             self.assertIsNone(response.json()['extinction_notice_at'])
             self.assertEqual(self.enter('someone')[1]['empire_id'], str(empire))
         self.assertEqual(self.last_access('someone'), self.now[0] + 3600)
-        self.store = api.app.state.store = PersistentStore(self.db, self.catalog, clock=lambda: self.now[0])
+        self.store = api.app.state.store = SettledStore(self.db, self.catalog, clock=lambda: self.now[0])
         self.store.tick()
         self.assertIsNone(self.empire(empire).extinct_at)
         self.assertEqual(visitor.get('/api/universe').status_code, 200)
@@ -621,7 +621,7 @@ class Access(Universe):
     def test_an_access_just_before_the_limit_loses_to_a_tick_that_ended_the_empire_first(self):
         visitor, account = self.enter('someone', 'register')
         limit, written = self.now[0] + 365 * DAY, self.last_access('someone')
-        ticker = PersistentStore(self.db, self.catalog, clock=lambda: limit)
+        ticker = SettledStore(self.db, self.catalog, clock=lambda: limit)
         def clock():
             # The request reads its time once; the tick commits before the request writes.
             self.store.clock = lambda: limit - 1

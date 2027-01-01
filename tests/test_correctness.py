@@ -10,7 +10,7 @@ from starz.data import Catalog, DataValidationError
 from starz.simulation import Engine, GameState
 from starz.travel import preview_travel
 from tests.json_fixture import load_or_create, save
-from tests.universe_state import dispatch, new_engine, universe_catalog
+from tests.universe_state import dispatch, new_engine, settle, universe_catalog
 from starz.effects import require_available, unlocked_content
 from starz.universe import generate_system
 
@@ -333,7 +333,7 @@ class DataDrivenTests(unittest.TestCase):
                     next(t for t in entries if t['id'] == 'orbital_engineering')['unlocks'].append('new_well')
                 path.write_text(yaml.safe_dump(entries))
             changed = Catalog.load(directory)
-        e = Engine.new(changed, 'STARZ-ALPHA', 0, 0, 0)
+        e = settle(Engine.new(changed, 'STARZ-ALPHA', 0, 0, 0))
         e.state.districts = {'civil_district': 2, 'solar_field': 5, 'research_lab': 1}
         e.state.research['completed'] = []
         e.state.universe['levels'] = {}
