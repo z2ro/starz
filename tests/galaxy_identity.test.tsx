@@ -8,9 +8,10 @@ import {GalaxyView} from '../frontend/src/views/GalaxyView';
 import type {GalaxySystem} from '../frontend/src/types/game';
 const query=vi.hoisted(()=>({data:undefined as unknown,isPending:false,isError:false}));
 vi.mock('../frontend/src/api/queries',()=>({useGalaxyQuery:()=>query}));
-vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{players:[]}})}));
+const universe=vi.hoisted(()=>({players:[] as object[]}));
+vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:universe})}));
 vi.mock('../frontend/src/galaxy/OrbitalSystemScene',()=>({OrbitalSystemScene:()=>null}));
-afterEach(cleanup);
+afterEach(()=>{cleanup();universe.players=[];});
 it('uses the exact coordinates/index roster entry for home, never system.home or planet zero',()=>{
  expect(planetIdentity(fixtures.two,fixtures.two.planets![0],roster).kind).toBe('unclaimed');
  expect(planetIdentity(fixtures.two,fixtures.two.planets![1],roster)).toMatchObject({kind:'home',index:1,ordinal:2,ownedId:roster[0].id});
@@ -48,7 +49,7 @@ it('exposes only read-only colonization requirements and preserves the real dest
  const {execute}=mount(fixtures.one);fireEvent.click(screen.getByRole('button',{name:/P1 · Pelagos/}));
  expect(screen.getByRole('link',{name:'Planejar missão para -2:-1'})).toHaveAttribute('href','#/fleets?plan=1&x=-2&y=-1&mission=COLONIZE&planet_index=0');
  fireEvent.click(screen.getByRole('button',{name:'Ver requisitos de colonização'}));
- expect(screen.getByRole('dialog',{name:'Colonização · Pelagos'})).toBeTruthy();expect(execute).not.toHaveBeenCalled();
+ expect(within(screen.getByRole('dialog',{name:'Colonização · Pelagos'})).getByText(/^Elegibilidade confirmada nesta consulta\./)).toBeVisible();expect(execute).not.toHaveBeenCalled();
 });
 const short=(reason:string,more={})=>({...fixtures.one,planets:[{...fixtures.one.planets![0],viability:'VIABLE',...more,colonization:{eligible:false,reason,population:20,cost:{}}}]}) as GalaxySystem,mission=()=>screen.getByRole('link',{name:'Planejar missão para -2:-1'}).getAttribute('href');
 it('opens the colony also while something is missing for it, and gives the way to more people',()=>{
@@ -70,6 +71,15 @@ it.each(['occupied','unknown'] as const)('never offers colonization for %s',kind
  expect(screen.getByRole('link',{name:'Planejar missão para -2:-1'})).toHaveAttribute('href','#/fleets?plan=1&x=-2&y=-1&mission=MOVE&planet_index=0');
 });
 
+it('offers to look at the planet of another empire, by the name that the server has for it',()=>{
+ universe.players=[{id:'rival',name:'Rival',self:false,planets:[{id:'deles',x:-2,y:-1,index:0}]}];mount(fixtures.occupied);fireEvent.click(screen.getByRole('button',{name:/P1 · Fortaleza/}));expect(mission()).toBe('#/fleets?plan=1&x=-2&y=-1&mission=RECON&target=deles');
+});
+it('says nothing about a colony on a planet with an owner',()=>{mount(fixtures.occupied);fireEvent.click(screen.getByRole('button',{name:/P1 · Fortaleza/}));expect(screen.getByText('Gravidade')).toBeVisible();expect(screen.queryByText(/Elegibilidade/)).toBeNull();});
+it('asks for a planet on the tab of the planet while none is selected',()=>{mount(fixtures.two);expect(screen.queryByText('Selecione um planeta no sistema ou na lista.')).toBeNull();fireEvent.click(screen.getByRole('tab',{name:'Planeta'}));expect(screen.getByText('Selecione um planeta no sistema ou na lista.')).toBeVisible();});
+it.each([['has an owner now',[{...fixtures.one.planets![0],ownership:'OCCUPIED'}]],['is not on the map any more',[]]])('closes the requirements of a colony when the planet %s',(_,planets)=>{
+ mount(fixtures.one);fireEvent.click(screen.getByRole('button',{name:/P1 · Pelagos/}));fireEvent.click(screen.getByRole('button',{name:'Ver requisitos de colonização'}));expect(screen.getByRole('dialog',{name:'Colonização · Pelagos'})).toBeTruthy();
+ query.data={...query.data as object,systems:[{...fixtures.one,planets}]};fireEvent.click(screen.getByRole('tab',{name:'Sistema'}));expect(screen.queryByRole('dialog')).toBeNull();
+});
 it('never formats missing physical properties as measured zero',()=>{expect(knownPlanetValue(undefined,'K')).toBe('Não informado');expect(knownPlanetValue(null,'%')).toBe('Não informado');expect(knownPlanetValue(NaN,'g')).toBe('Não informado');expect(knownPlanetValue(0,'%')).toBe('0 %');});
 
 it('labels a known absent star without an ordinary-star marker or live luminosity',()=>{
