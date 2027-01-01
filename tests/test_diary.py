@@ -241,6 +241,16 @@ class Homecoming(Diaries, lifecycle_fixtures.Universe):
                 self.come_home(self.send(a, 'SURVEY', None, ships, x=1, y=0), ships[:lost])
                 self.assertEqual(self.since(before), [[f'Frota de exploração retornou a {self.place(a)} com {text}.']])
 
+    def test_the_notices_of_a_fleet_that_returns_have_only_the_place_where_it_came_home(self):
+        a = self.player('ana', rich=True)
+        self.store.run(a, lambda e: e.state.system_knowledge.update({'1:0': self.now[0]}))
+        sent = self.send(a, 'SURVEY', None, self.ships(a, 'scout_hull'), x=1, y=0)
+        seen = len(self.state(a)['notices'])
+        self.come_home(sent)
+        notices = self.state(a)['notices']
+        self.assertEqual(notices[:len(notices) - seen], [f'Frota de exploração retornou a {self.place(a)} com 1 nave.',
+                                                         'Frota de exploração (1 nave) chegou ao sistema de destino.'])
+
     def test_a_fleet_and_a_module_of_a_colony_name_the_colony(self):
         a = self.player('ana', rich=True)
         colony = self.colony(a)
@@ -403,14 +413,14 @@ class Cores(Diaries, lifecycle_fixtures.Universe):
     def test_an_order_about_a_core_that_the_end_of_an_empire_ends(self):
         store, now, a, b, _, unit, _ = self.wreck()
         self.adopt(store, now, a, b)
-        c, d, place, name = self.player('carla'), self.player('davi'), self.place(a), self.empire(b).name
+        c, d, place = self.player('carla'), self.player('davi'), self.place(a)
         with Session(self.db) as session, session.begin():
             session.get(m.StellarUnit, UUID(unit)).custodian_empire_id = b
         self.war_in_database(a, b)
         self.act(store, a, unit, 'conquer')
         before = self.diaries(a, c, d)
         self.extinguish(b)
-        self.assertEqual(self.since(before), [[f'Conquista do núcleo em {place} encerrada, porque o império {name} foi extinto.'], [], []])
+        self.assertEqual(self.since(before), [[f'Conquista do núcleo em {place} encerrada, porque o império que tinha a custódia foi extinto.'], [], []])
         now[0] = self.act(store, a, unit, 'claim')['complete_at']
         store.tick()
         self.act(store, a, unit, 'offer', recipient_id=str(c))
