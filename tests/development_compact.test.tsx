@@ -11,6 +11,7 @@ vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>mocks.unive
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn()})}));
 vi.mock('../frontend/src/pixel-command/ContentPages',()=>({ContentPages:({children}:{children:React.ReactNode})=><div>{children}</div>}));
 import {shortage} from '../frontend/src/universe/experience';
+import {Costs} from '../frontend/src/universe/ExperienceUI';
 import {DevelopmentView} from '../frontend/src/universe/DevelopmentView';
 
 afterEach(cleanup);
@@ -155,4 +156,10 @@ it('lets an order go when the rounded stock may pay the price, and refuses it a 
  const price={volatiles:400/1.24};// 322,5806…
  expect(shortage({volatiles:322.58},price)).toEqual([]);expect(shortage({volatiles:322.57},price)).toHaveLength(1);
  expect(shortage({volatiles:400},{volatiles:400})).toEqual([]);expect(shortage({volatiles:399.99},{volatiles:400})).toHaveLength(1);
+});
+it.each([[322.58,false],[322.57,true]])('says in the costs that a resource is missing only when the rounded stock cannot pay: %s',(stock,missing)=>{
+ const state=planetSnapshot();state.stocks={volatiles:stock};
+ render(<Costs catalog={rawCatalog as unknown as Catalog} state={state} values={{volatiles:400/1.24}}/>);// 322,5806…
+ const row=screen.getByRole('listitem');expect(row.classList.contains('ux-missing')).toBe(missing);
+ if(missing)expect(row).toHaveTextContent(/Faltam/);else{expect(row).not.toHaveTextContent(/Faltam/);expect(row).toHaveTextContent('322,6 disponíveis');}
 });
