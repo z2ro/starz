@@ -61,22 +61,26 @@ function strandedFleets({state,universe:u}){
  };
  // The planet farthest away sends many ships, and has too little fuel for them: the longest text.
  far.stocks.ion_fuel=1234.5;add(1,-80,-95,0);
+ // The fleet of the shared data already returns. A second one on its way comes next to it: two cards with a bar on one page.
+ Object.assign(state.fleets[0],{status:'TRANSIT',operation:'RETURN',eta:900});add(6,at.x,at.y,900,1,{status:'TRANSIT',destination_x:-9,destination_y:8,eta:4000});
  // It reaches a planet by itself; two that reach one together; one that waits for another; one that nothing helps; one on a planet that cannot pay; one at its origin.
- add(2,2,1,10);add(3,5,-2,0);add(4,5,-2,900);add(5,-9,8,0);add(6,at.x,at.y,900,1,{status:'TRANSIT',destination_x:-9,destination_y:8,eta:4000});add(7,60,70,18000,45);
+ add(2,2,1,10);add(3,5,-2,0);add(4,5,-2,900);add(5,-9,8,0);add(7,60,70,18000,45);
  berth.stocks.ion_fuel=12.5;u.defenses.ships.push(...[...add(8,berth.x,berth.y,0),...add(9,at.x,at.y,0)].map(id=>({id,hull_id:scout.hull_id,hp:100})));
 }
 /** The first words of each kind of advice. */
-const adviceKinds=[/^Selecione .+ em Planeta atual/,/^Reposicione \d+/,/^A partida gasta .+ faltam /,/^Depois reforce/,/^O combustível dá/,/^Reforce .+ frotas juntas/,/^Espere/,/^Nenhuma frota/,/^O que muda isso: .+ ou uma colônia/,/^Reforçar .+ faltam /,/^A nova missão usa/];
+const adviceKinds=[/^Selecione .+ em Planeta atual/,/^Reposicione \d+/,/^A partida gasta .+ faltam /,/^Se faltarem naves em .+, reforce antes/,/^Depois reforce/,/^O combustível dá/,/^Reforce .+ frotas juntas/,/^Espere/,/^Nenhuma frota/,/^Uma colônia em outro sistema/,/^Reforçar .+ faltam /,/^A nova missão usa/];
 /** Runs in the browser: what of a refused return is covered, cut or only in the full screen. */
 function strandedPanel(){
  const panel=document.querySelector('.fleet-inspector'),why=panel?.querySelector('.fleet-actions>p');if(!why?.checkVisibility()||document.querySelector('dialog[open]'))return {problems:[],steps:[]};
- const problems=[],area=panel.querySelector('.page-items').getBoundingClientRect(),shown=[...panel.querySelectorAll('[data-page-title=Volta]')].filter(el=>el.checkVisibility());
+ const problems=[],heading=panel.querySelector('.px-building-heading .eyebrow'),area=panel.querySelector('.page-items').getBoundingClientRect(),shown=[...panel.querySelectorAll('[data-page-title=Volta]')].filter(el=>el.checkVisibility());
  for(const [name,el]of [['refusal',why],['route',panel.querySelector('.fleet-route')],...shown.map(el=>['advice',el]),...[...panel.querySelectorAll('.fleet-actions>:is(a,button)')].map(el=>[el.textContent,el])]){
   const box=el?.getBoundingClientRect();if(!box||box.width<1||box.height<1){problems.push(`not shown: ${name}`);continue;}
   let free=0;for(let y=1;y<6;y++)for(let x=1;x<10;x++){const top=document.elementFromPoint(box.left+box.width*x/10,box.top+box.height*y/6);if(top&&(top===el||el.contains(top)))free++;}
   if(free<45)problems.push(`${Math.round(100-free/.45)}% covered: ${name}`);
   if(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)problems.push(`text is cut: ${name}`);
  }
+ if(!heading.checkVisibility())problems.push('no heading, not even for a screen reader');
+ if(heading.textContent.startsWith('EM VIAGEM')&&innerWidth<=700&&innerHeight>760&&heading.getBoundingClientRect().width<100)problems.push('not shown: the state and the number of ships');
  for(const el of shown)if(el.getBoundingClientRect().bottom>area.bottom+1)problems.push('the advice is higher than its page');
  if([...panel.querySelectorAll('.page-item')].some(el=>el.checkVisibility()&&el.querySelector(':scope>button')&&el.querySelector('[data-page-title=Volta]')))problems.push('only in the full screen: the advice');
  return {problems,steps:shown.map(el=>el.textContent)};
