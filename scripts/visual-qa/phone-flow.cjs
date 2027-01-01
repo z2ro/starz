@@ -24,7 +24,9 @@ const phoneScreens=[
 // The fields of step 2 of "Planejar missão" for each mission of the list, besides the four that every mission has.
 const missionFields={MOVE:[],REINFORCE:[],SURVEY:[],COLONIZE:['Índice'],TRANSPORT:['Recurso','Quantidade'],RECON:['Unidade estelar alvo'],ESPIONAGE:['Unidade estelar alvo','Inspecionar Inteligência →'],ATTACK:['Doutrina de ataque','Perfil de armamento','Unidade estelar alvo','Subsistema','Consultar relações e guerra →'],EXPEDITION:[],STELLAR_DELIVERY:['Recurso','Quantidade','Projeto de destino','Projeto, fabricação e manifesto →']};
 // Who plays: an empire with everything, one that is short of everything, and an account of the first minute without orders. The value is the shared data under it.
-const phoneStates={populated:'populated',poor:'populated',new:'empty'};
+const phoneStates={populated:'populated',poor:'populated',new:'empty',visited:'populated'};
+// What a state shows on one screen alone: three Stargraves in the orbit, of empires with the widest names, also on the lowest phone.
+const phoneOnly={visited:{view:'overview',sizes:[...phoneSizes,[320,568]]}};
 /** States that the shared data has not: names of 24 letters that differ at the end, a proposal under protection, high costs, a battle, the news of a return. */
 function phoneData(source,view,who='populated'){
  const f=structuredClone(source),{universe:u,state}=f,now=state.observed_at;
@@ -47,6 +49,7 @@ function phoneData(source,view,who='populated'){
   u.intelligence.unshift({...report,scope:'stellar',stellar_units:known({[unit]:{state:'operational',hp:90000,shield:40000,subsystems:{containment:1,shielding:1,control:1,propulsion:1,weapons:1}}})});
   f.preview=mission=>({eta_seconds:1234.5,fuel_id:'ion_fuel',launch_fuel:82.4,cargo_capacity:1200,origin:[state.system.x,state.system.y],destination:[1,0],departure_at:now,arrival_at:now+1234,return_at:['MOVE','REINFORCE','COLONIZE'].includes(mission)?null:now+2468,threat:{status:'OUTDATED',message:'Observação histórica; reforços podem ter chegado desde a coleta.',at:now-60,expires_at:now-1,ships:known({scout_hull:12,vanguard_hull:4,dominion_hull:1}),defenses:known({point_defense:8,planetary_shield:1,orbital_platform:3})}});
  }
+ if(who==='visited')f.stellar.contacts=[a,b,c].map((owner,i)=>{owner.name=(i?'m':'w').repeat(23)+'mmw'[i];return {id:`84000000-0000-4000-8000-00000000001${i}`,planet_id:state.active_planet.id,system_id:'81000000-0000-4000-8000-000000000001',owner_id:owner.id,state:'operational'};});
  if(view==='fleets')strandedFleets(f);
  if(view==='first-mission'){state.ships=[];state.fleets=[];}
  state.notices=[...state.notices??[],'STAGED NOTICE: a produção de Combustível de fusão parou porque o armazém está cheio.'];
@@ -87,6 +90,17 @@ function strandedPanel(){
  if([...panel.querySelectorAll('.page-item')].some(el=>el.checkVisibility()&&el.querySelector(':scope>button')&&el.querySelector('[data-page-title=Volta]')))problems.push('only in the full screen: the advice');
  return {problems,steps:shown.map(el=>el.textContent)};
 }
+/** Runs in the browser: whether a line about the orbit says so in sight and keeps its text in its box. Only the names at its end may be cut. */
+function orbitLines(){
+ const problems=[],lines=[...document.querySelectorAll('.strategy-orbit')].filter(el=>el.checkVisibility());
+ for(const el of lines){
+  const box=el.getBoundingClientRect(),walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),range=document.createRange();let words=0;
+  for(let node;(node=walker.nextNode());)for(const {0:word,index}of node.data.matchAll(/na(?= sua)|sua|órbita/g)){range.setStart(node,index);range.setEnd(node,index+word.length);const r=range.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);if(hit&&!hit.closest('button,a')&&r.left>=box.left&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)words++;}
+  if(words!==3)problems.push('cannot be read: na sua órbita');
+  if(getComputedStyle(el).overflowX==='visible'&&el.scrollWidth>el.clientWidth+1)problems.push('the name of an empire leaves its box');
+ }
+ return {problems,shown:lines.length};
+}
 /** The last visit as the browser keeps it, without the staged notice: every screen then carries the button with the news. */
 function phoneVisit({universe,state}){
  return ['starz.last-visit.v1.'+universe.empire_id,JSON.stringify({at:state.observed_at-3600,planet:state.active_planet.id,stocks:{},levels:state.empire_levels,districts:state.districts,fleets:{},ships:{},notices:state.notices.slice(0,-1),unlocks:state.unlocked_content})];
@@ -109,18 +123,21 @@ function wrappedLists(){
 const longRefusal='STAGED: Há naves neste sistema fora dos seus planetas e sem reserva para retornar à origem. Traga de um planeta seu em outro sistema uma frota com o mesmo motor e combustível e com reserva para todas as naves. Depois, com aquele planeta selecionado, mande todas juntas reforçar um planeta seu deste sistema.';
 
 async function phoneFlow(page,{view,who='populated',onPage,refuse}){
- const screen=phoneScreens.find(s=>s.view===view),read=[],found=[],small=[],walked=[],advice=new Set(),seen=new Set(),known=new Set();let screens=0,near=new Set();
+ const screen=phoneScreens.find(s=>s.view===view),read=[],found=[],small=[],walked=[],advice=new Set(),seen=new Set(),known=new Set();let screens=0,orbit=0,near=new Set();
  // The clock of the page stands still and moves by hand: the 3D scenes draw only the frames that a step needs.
  const pause=async(ms=40)=>{await page.clock.runFor(ms);await page.waitForTimeout(16);await page.clock.runFor(40);};
  // The answer to an order comes later on a busy machine.
  const answered=async()=>{for(let n=0;n<40&&!await page.locator('.toast').count();n++){await page.waitForTimeout(50);await pause();}};
  const look=async (where,part)=>{
-  const inspect=async()=>{const r=await page.evaluate(inspectReach,{whole:true,pans,part}),lists=await page.evaluate(wrappedLists);return {...r,problems:r.problems.filter(p=>!(p.startsWith('option "')&&lists.wraps.some(name=>p.endsWith(` does not fit in ${name}`)))).concat(lists.cut)};};screens++;let r=await inspect();
+  // The frame of the game was never fitted to 320 px: there only the screen itself is looked at.
+  if(page.viewportSize().width<360)part??='.strategy-command';
+  const inspect=async()=>{const r=await page.evaluate(inspectReach,{whole:true,pans,part}),lists=await page.evaluate(wrappedLists);return {...r,problems:r.problems.filter(p=>!/^text "(\d )?Stargraves? na sua órbita.*: (ellipsis|cut by .*strategy-orbit)$/.test(p)&&!(p.startsWith('option "')&&lists.wraps.some(name=>p.endsWith(` does not fit in ${name}`)))).concat(lists.cut)};};screens++;let r=await inspect();
   // The pages are measured again after a change; only what stays is a problem.
   for(let n=0;n<4&&[...r.problems,...r.small].some(p=>!known.has(p));n++){await page.waitForTimeout(n*80);await pause(200);r=await inspect();}
   for(const p of [...r.problems,...r.small])known.add(p);
   found.push(...r.problems.map(p=>`${where} · ${p}`));small.push(...r.small.map(p=>`${where} · ${p}`));for(const c of r.controls)if(c.ok){seen.add(c.name);near.add(c.name);}read.push(...r.texts);
   if(view==='fleets'){const panel=await page.evaluate(strandedPanel);found.push(...panel.problems.map(p=>`${where} · ${p}`));for(const step of panel.steps)advice.add(step);}
+  if(who==='visited'){const lines=await page.evaluate(orbitLines);orbit+=lines.shown;found.push(...lines.problems.map(p=>`${where} · ${p}`));}
   if(onPage)await onPage(where);
  };
  const press=async(at,where)=>{
@@ -295,6 +312,7 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
    for(const name of ['comandante_galactico_01','comandante_galactico_02'])if(!names.has(name))found.push(`império · the name cannot be read: ${name}`);}}
  else{if(view==='defense')await typedInReview();await tabs('');if(screen.list&&!(who==='new'&&view==='fleets'))await items();if(view==='shipyard'){await must(tab('Nave'),'comparação','Nave');if(await must(button(page.locator('.px-page'),'Comparar classes'),'comparação','Comparar classes')){await look('comparação');await close('comparação');}}if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await must(button(page,/Mostrar seleção/),'seleção','Mostrar seleção');await tabs('seleção');}}
  if(view==='fleets'&&who!=='new')for(const kind of adviceKinds)if(![...advice].some(step=>kind.test(step)))found.push(`no such advice on the page: ${kind}`);
+ if(who==='visited'&&!orbit)found.push('no line about the orbit');
  const names=[...seen];
  for(const wanted of screen.read??[])if(!read.some(t=>wanted.test(t)))found.push(`cannot be read: ${wanted}`);
  for(const wanted of who==='new'&&screen.fresh||screen.need)if(!(wanted instanceof RegExp?names.some(n=>wanted.test(n)):wanted.split('|').some(w=>names.some(n=>n===w||n.startsWith(w+' ·')))))found.push(`not in reach: ${wanted}`);
@@ -302,4 +320,4 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
  const once=all=>[...new Map(all.map(p=>[p.split(' · ').slice(1).join(' · ')||p,p]).reverse()).values()].reverse(),problems=once(found),tiny=once(small);
  return {kind:'phone-reach',view,who,screens,...(view==='missions'?{missions:walked}:{}),problems,small:tiny,passed:!problems.length&&!tiny.length};
 }
-module.exports={phoneFlow,phoneStates,phoneScreens,phoneSizes,phoneData,phoneVisit};
+module.exports={phoneFlow,phoneStates,phoneOnly,phoneScreens,phoneSizes,phoneData,phoneVisit};

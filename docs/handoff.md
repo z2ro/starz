@@ -216,7 +216,7 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 
 - Celular deitado é a janela com até 500 px de altura. Ele segue as regras do celular em pé (uma área por vez, em abas) e tem a barra de setores à esquerda. As regras que valem para o jogo inteiro no celular estão em [phone.css](../frontend/src/pixel-command/master/phone.css), importado por último.
 - Um link sozinho em uma linha usa a classe `action-link`, que dá 44 px de altura ao toque.
-- `STARZ_QA_VIEWS=phone node scripts/visual-qa.cjs` percorre as telas por toques em 390×844, 390×650, 360×640, 844×390, 667×375 e 640×360 ([phone-flow.cjs](../scripts/visual-qa/phone-flow.cjs)). `phone-<tela>` escolhe uma tela e `STARZ_QA_SHARD=k/n` divide os casos entre processos, cada um com a sua pasta em `STARZ_QA_OUTPUT`. `phone-fleets` inclui uma frota parada para cada tipo de conselho sobre a volta.
+- `STARZ_QA_VIEWS=phone node scripts/visual-qa.cjs` percorre as telas por toques em 390×844, 390×650, 360×640, 844×390, 667×375 e 640×360 ([phone-flow.cjs](../scripts/visual-qa/phone-flow.cjs)). O estado `visited` põe três Stargraves na órbita, só na Visão geral, e olha também 320×568. `phone-<tela>` escolhe uma tela e `STARZ_QA_SHARD=k/n` divide os casos entre processos, cada um com a sua pasta em `STARZ_QA_OUTPUT`. `phone-fleets` inclui uma frota parada para cada tipo de conselho sobre a volta.
 - Na etapa 2 de Planejar missão, a lista fechada de planetas quebra um nome longo em duas linhas em um celular em pé, para mostrar as coordenadas. Isso foi visto no Chromium; o Safari do iPhone não foi testado.
 
 ## 6. Validação recente e evidências locais
