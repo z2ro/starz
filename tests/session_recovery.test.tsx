@@ -4,6 +4,7 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
 import {SessionGate} from '../frontend/src/universe/SessionGate';
 import {PixelShell} from '../frontend/src/pixel-command/PixelShell';
+import {queryClient as ofTheGame} from '../frontend/src/app/queryClient';
 import {codeProblem,nameProblem,passwordProblem} from '../frontend/src/universe/session';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
@@ -24,7 +25,8 @@ beforeEach(()=>{
  reloads=0;page.on('jsdomError',reloaded);
 });
 afterEach(()=>{page.off('jsdomError',reloaded);cleanup();client.clear();vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks();Reflect.deleteProperty(navigator,'clipboard');Reflect.deleteProperty(document,'execCommand');});
-const open=(game=<p>PRIVATE EMPIRE</p>)=>{client=new QueryClient({defaultOptions:{queries:{retry:false}}});return render(<QueryClientProvider client={client}><SessionGate>{game}</SessionGate></QueryClientProvider>);};
+/** The options of the game, because a guard may stand only against one of them. */
+const open=(game=<p>PRIVATE EMPIRE</p>)=>{client=new QueryClient({defaultOptions:ofTheGame.getDefaultOptions()});return render(<QueryClientProvider client={client}><SessionGate>{game}</SessionGate></QueryClientProvider>);};
 const shell=(path='/universe')=><MemoryRouter initialEntries={[path]}><PixelShell state={planetSnapshot()} catalog={rawCatalog}><p>PRIVATE EMPIRE</p></PixelShell></MemoryRouter>;
 const type=(label:string|RegExp,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
 const press=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
@@ -202,8 +204,8 @@ it('leaves the code when a check from before the registration answers late',asyn
  press('Criar uma conta independente');type('Comandante','zara');type(/^Senha/,SECRET);press('Criar conta e império');await screen.findByRole('heading',{name:'Seu código de recuperação'});
  await old.answer(noSession());await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(document.querySelector('code')).toHaveTextContent(CODE);
 });
-it('checks at once when the player comes back to a page of one account',async()=>{
- await openCode(false);answers['/api/auth/me']=is(other);act(()=>{document.dispatchEvent(new Event('visibilitychange',{bubbles:true}));});await screen.findByText('PRIVATE EMPIRE');noCode();
+it.each([['a code',()=>openCode(false)],['a form',openForm]])('checks at once when the player comes back to %s of one account',async(_,show)=>{
+ await show();answers['/api/auth/me']=is(other);act(()=>{document.dispatchEvent(new Event('visibilitychange',{bubbles:true}));});await screen.findByText('PRIVATE EMPIRE');noCode();noForm();
 });
 it('keeps the login form, what was typed and what it says through the checks, until an account is in',async()=>{
  vi.useFakeTimers({shouldAdvanceTime:true});answers['/api/auth/register']=lost[0][1];open();await screen.findByRole('button',{name:'Entrar'});
