@@ -78,7 +78,7 @@ it('keeps ships in assembly out of the available count and guides an empty hanga
   const state = ready(); state.observed_at = 1000; state.fleets = [];
   const ship = { id: 'a', hull_id: 'scout_hull', propulsion_id: 'chemical_drive', fuel_id: 'ion_fuel', crew: 3, mass: 1, ready_at: 0 };
   state.ships = [ship, { ...ship, id: 'b', ready_at: 1120 }] as typeof state.ships; view(<FleetsView />, state);
-  expect(screen.getByRole('button', { name: 'Naves disponíveis, 1 nave, Mais 1 em montagem' })).toBeInTheDocument(); expect(screen.getByText(/Em montagem · 2min/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Naves sem frota, 1 nave, Mais 1 em montagem' })).toBeInTheDocument(); expect(screen.getByText(/Em montagem · 2min/)).toBeInTheDocument();
   cleanup(); view(<FleetsView />, { ...state, ships: [] });
   expect(screen.getByRole('link', { name: 'Construir minha primeira nave' })).toHaveAttribute('href', '/shipyard'); expect(screen.getByTestId('preview')).toHaveTextContent('Horizon');
 });

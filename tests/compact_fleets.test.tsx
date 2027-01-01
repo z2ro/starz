@@ -6,7 +6,7 @@ import {planetSnapshot} from './fixtures/planetIntegration';
 import catalog from './fixtures/fleet-api-catalog.json';
 const mock=vi.hoisted(()=>({api:vi.fn().mockResolvedValue({})}));
 vi.mock('../frontend/src/api/client',()=>({apiRequest:mock.api}));
-vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn().mockResolvedValue({})})}));
+vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn().mockResolvedValue({})}),useQuery:()=>({})}));
 vi.mock('../frontend/src/components/ships/ShipPreview',()=>({ShipPreview:()=>null}));
 const desktop=[window.innerWidth,window.innerHeight];const resize=(width:number,height:number)=>Object.assign(window,{innerWidth:width,innerHeight:height});
 afterEach(()=>{cleanup();vi.clearAllMocks();resize(desktop[0],desktop[1]);});
