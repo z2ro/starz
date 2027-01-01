@@ -41,7 +41,7 @@ function recallRefusal(fleet: Fleet): Stranded | undefined {
 function ArrivedOrders({ fleet, planetId, children }: { fleet: Fleet; planetId?: string; children: (refusal?: Stranded, held?: boolean) => ReactNode }) {
   const { state, catalog } = useOutletContext<ShellContext>(), berths = berthsToAsk(catalog, state, fleet);
   const { locked, failed } = useHeldFleets(state, planetId);
-  // The state does not say on which planet a fleet stands; the defenders of each planet do.
+  // The defenders of each planet say on which one a fleet stands.
   const answers = useQueries({ queries: berths.map(world => ({ queryKey: ['universe', world.id], queryFn: () => apiRequest<Universe>(`/api/universe?planet_id=${world.id}`), refetchInterval: 10000 })) });
   if (locked.includes(fleet.id)) return children({ refusal: CORE_HOLDS }, true);
   if (!failed) return children();
