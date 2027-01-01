@@ -596,9 +596,14 @@ class Access(Universe):
     def test_an_open_session_goes_on_in_an_empire_whose_extinction_failed(self):
         visitor, account = self.enter('someone', 'register')
         empire = UUID(account['empire_id'])
-        self.now[0] += 366 * DAY
+        self.now[0] += 2 * DAY
+        other, _ = self.enter('other', 'register')
+        self.now[0] += 364 * DAY
         with patch.object(lifecycle, '_seal_stars', side_effect=RuntimeError('broken')), self.assertLogs('starz.orders', 'ERROR'):
             self.store.tick()
+            # The other account is due only now, and no extinction of it failed.
+            self.now[0] += 2 * DAY
+            self.assert_extinct(other.get('/api/auth/me'))
             # The empire is there, and a login gives it back: no answer may say that it is extinct.
             response = visitor.get('/api/auth/me')
             self.assertEqual((response.status_code, response.json().get('empire_id')), (200, str(empire)), response.text)
