@@ -1,4 +1,4 @@
-import type { Catalog, Content, District, Hull, State } from '../types/game';
+import type { Catalog, Content, Hull, State } from '../types/game';
 
 export const fmt = (value: number | undefined, digits = 0) => Number(value ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: digits });
 /** API planetary temperatures are Kelvin; convert only at player-facing boundaries. */
@@ -25,18 +25,12 @@ export function strategicResources(catalog: Catalog, state: State): Content[] {
   const stocked = [...catalog.resources, ...catalog.fuels].filter(item => item.id in state.stocks);
   return ['natural', 'material', 'component', 'fuel'].map(category => stocked.find(item => item.category === category)).filter((item): item is Content => !!item);
 }
-export const nominalRate = (catalog: Catalog, state: State, resourceId: string) => state.economic_districts.reduce((total, district) => total + (state.districts[district.id] ?? 0) * (district.production[resourceId] ?? 0), 0);
-export const districtImpact = (catalog: Catalog, district: District, state: State) => {
-  const parts: string[] = [];
-  if (district.energy_generation) parts.push(`+${fmt(district.energy_generation)} energia`);
-  if (district.energy_consumption) parts.push(`−${fmt(district.energy_consumption)} energia`);
-  if (district.industrial_capacity) parts.push(`+${fmt(district.industrial_capacity)} indústria`);
-  if (district.research_rate) parts.push(`+${fmt(district.research_rate)} pesquisa/s`);
-  if (district.construction_slots) parts.push(`+${district.construction_slots} obra`);
-  if (district.shipyard_slots) parts.push(`+${district.shipyard_slots} estaleiro`);
-  Object.entries(district.production).forEach(([id, value]) => parts.push(`+${fmt(value, 2)} ${label(catalog, id)}/min`));
-  return parts.join(' · ') || 'Suporte civil';
-};
+/** What the installations of the planet make in one real minute at the speed of the universe, with enough energy, workers and raw material. */
+export const nominalRate = (_catalog: Catalog, state: State, resourceId: string) => (state.speed ?? 1) * state.economic_districts.reduce((total, district) => total + (state.districts[district.id] ?? 0) * (district.production[resourceId] ?? 0), 0);
+/** The share of its nominal rate at which everything on the planet works now: `_produce` in starz/simulation.py. */
+export const coverage = (state: State) => Math.min(state.capacities.energy_coverage, state.capacities.workforce_coverage);
+/** The store takes no more. The server rounds the stock to two decimals and sends the limit whole, so half a hundredth may be missing. */
+export const storeFull = (stock: number, limit?: number) => (limit ?? Infinity) - stock < .0051;
 export const isUnlocked = (catalog: Catalog, state: State, item: Content) => {
   const gated = catalog.technologies.some(technology => technology.unlocks.includes(item.id));
   return !gated || state.unlocked_content.includes(item.id);

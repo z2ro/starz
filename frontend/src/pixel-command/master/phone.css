@@ -1,3 +1,10 @@
+/* Amounts of millions are as wide as two columns of stocks on a phone: there they are written short. */
+.master-ui .resource-indicator strong>span{font:inherit;color:inherit;letter-spacing:inherit}
+.master-ui .resource-indicator .amount-short{display:none}
+@media(max-width:700px),(max-height:500px){
+ .master-ui .resource-indicator .amount-full{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .master-ui .resource-indicator .amount-short{display:inline;white-space:nowrap}
+}
 /* The shell between a tablet and a small laptop: short names, and two rows of stocks where one is too narrow. */
 @media(min-width:701px) and (max-width:1180px) and (min-height:501px){
  .master-ui .resource-hud .px-resources{grid-template-columns:repeat(7,minmax(0,1fr))}

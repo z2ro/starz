@@ -1,10 +1,13 @@
 import type {ReactNode} from 'react';
 import type {Catalog,State} from '../../types/game';
-import {fmt} from '../../app/format';
+import {fmt,storeFull} from '../../app/format';
 import {PixelIcon,resourcePixelIcons} from '../PixelIcon';
+/** From a hundred thousand on, a narrow screen drops the decimals, and from a million on it counts in millions; who listens to the page hears all of it. */
+const Amount=({value}:{value:number})=>value<1e5?<>{fmt(value,1)}</>:<><span className="amount-full">{fmt(value,1)}</span><span className="amount-short" aria-hidden="true">{value<1e6?fmt(Math.floor(value)):`${fmt(Math.floor(value/1e4)/100,2)} mi`}</span></>;
 export function ResourceIndicator({id,name,value,limit}:{id:string;name:string;value:number;limit?:number}) {
  const shortName=id==='fusion_fuel'?'Fusão':id==='ion_fuel'?'Iônico':undefined;
- return <div className={`resource-indicator resource-${id}`} data-full={limit!==undefined&&value>=limit||undefined} title={limit!==undefined?`${name}: ${fmt(value,1)} de ${fmt(limit)}${value>=limit?' · armazém cheio, produção parada':''}`:undefined}><PixelIcon name={resourcePixelIcons[id]??(id==='energy'?'energy':'parts')}/><div><span className="resource-name"><span className="resource-full">{name}</span>{shortName&&<span className="resource-short" aria-hidden="true">{shortName}</span>}</span><strong>{fmt(value,1)}</strong>{limit!==undefined&&<span className="resource-fill" aria-hidden="true"><i style={{width:`${Math.min(100,value/limit*100)}%`}}/></span>}</div></div>;
+ const full=storeFull(value,limit);
+ return <div className={`resource-indicator resource-${id}`} data-full={full||undefined} title={limit!==undefined?`${name}: ${fmt(value,1)} de ${fmt(limit)}${full?' · armazém cheio, produção parada':''}`:undefined}><PixelIcon name={resourcePixelIcons[id]??(id==='energy'?'energy':'parts')}/><div><span className="resource-name"><span className="resource-full">{name}</span>{shortName&&<span className="resource-short" aria-hidden="true">{shortName}</span>}</span><strong><Amount value={value}/></strong>{limit!==undefined&&<span className="resource-fill" aria-hidden="true"><i style={{width:`${Math.min(100,value/limit*100)}%`}}/></span>}</div></div>;
 }
 export function ResourceHUD({state,catalog,onPlanet,actions,onDetails,expanded}:{state:State;catalog:Catalog;onPlanet?:(id:string)=>void;actions:ReactNode;onDetails:()=>void;expanded:boolean}) {
  const order=['components','raw_ore','refined_alloy','volatiles','fusion_fuel','ion_fuel'];

@@ -55,8 +55,7 @@ camadas de estrelas mais uma nebulosa discreta. Não há terrain simulation, fí
 orbital ou autoridade de gameplay no renderer.
 
 O pipeline visual também possui `frontend/src/visual/AssetRegistry.ts`: o modelo local
-`horizon.glb` é carregado pelo `GLTFLoader` (`orbital_shipyard.glb` continua registrado,
-mas o renderer não o usa mais), cacheado como cena-fonte e clonado por instância. A ausência ou falha
+`horizon.glb` é carregado pelo `GLTFLoader`, cacheado como cena-fonte e clonado por instância. A ausência ou falha
 de um arquivo mantém o fallback procedural; a limpeza da cena não libera recursos
 compartilhados do cache. Os caminhos esperados e a política de licenciamento estão em
 `frontend/assets/models/README.md`. Nenhum asset externo é baixado automaticamente.

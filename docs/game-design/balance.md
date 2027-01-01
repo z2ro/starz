@@ -40,7 +40,7 @@ Não são prazos forçados, promessas de duração ou limites atuais do servidor
 
 ## 4.1. Matriz de validação de Combat 3.0
 
-`APPROVED` como plano sem execução: a [C3.0-D04 — matriz de cenários e gates de balanceamento](combat-balance-plan.md) organiza 18 casos de base, escolta, doutrina, interferência, escudo, interdição e Stargrave. Inclui composições de hulls com custos **atuais** de liga refinada/componentes e separa a comparação desses custos de ciência, combustível, tripulação, reposição, tempo e acesso por tier.
+`APPROVED` como plano: a [C3.0-D04 — matriz de cenários e gates de balanceamento](combat-balance-plan.md) organiza 18 casos de base, escolta, doutrina, interferência, escudo, interdição e Stargrave. Inclui composições de hulls com custos **atuais** de liga refinada/componentes e separa a comparação desses custos de ciência, combustível, tripulação, reposição, tempo e acesso por tier.
 
 A [C3.0-D01 — escoltas](combat-formations.md) está `APPROVED` **como design**, inclusive o limite inicial de um redirecionamento por escolta/salva sujeito a simulação; [C3.0-D02 — targeting](combat-targeting.md) e [C3.0-D03 — contramedidas](combat-countermeasures.md) estão `APPROVED` como design. A C3.0-D04 **não** apresenta resultados de testes, win rates, metas aprovadas ou um simulador executado.
 
@@ -52,7 +52,7 @@ A [C3.0-D06-A–H](combat-operational-closures.md) foi aprovada como **design**,
 
 ## 4.3. Matriz experimental C3.0-D08 aprovada como método
 
-`APPROVED` apenas como metodologia: [C3.0-D08-F/G](combat-stellar-disposition.md) compara três cenários (conservador/intermediário/elevado) de antiescudo e casco, atraso de interdição, preparação de ataque estelar, rendimento de salvamento e janela de estabilização. **Nenhum número é constante aprovada** e **nenhuma simulação foi executada**. A recuperação segura, os três destinos e a ausência de autodestruição são **`APPROVED` como design**, não resultados medidos.
+`APPROVED` apenas como metodologia: [C3.0-D08-F/G](combat-stellar-disposition.md) compara três cenários (conservador/intermediário/elevado) de antiescudo e casco, atraso de interdição, preparação de ataque estelar, rendimento de salvamento e janela de estabilização. **Nenhum número é constante aprovada**. A recuperação segura, os três destinos e a ausência de autodestruição são **`APPROVED` como design**, não resultados medidos.
 
 `APPROVED` como critérios de QA: [C3.0-D09](combat-stellar-custody.md) adiciona contratos T17–T32 para claims, reconstrução, repatriação, relíquia selada e idempotência. `APPROVED` como critérios documentais: [C3.0-D10](combat-custody-adjudication.md) adiciona T33–T48 para controle militar concorrente, unicidade e retries. `APPROVED` como plano de QA: [C3.0-D11](combat-custody-transfer.md) adiciona T49–T64 para transferências, cessões, extinção e espaço profundo. Os resultados estão em [starz-3-acceptance.md](../development/starz-3-acceptance.md). Na nova política de desenvolvimento não é necessário testar retrocompatibilidade com saves descartáveis; persistência e idempotência sob o novo schema continuam obrigatórias. Ver [D12](combat-implementation-plan.md). Custos, limiares de equilíbrio, penalidades, percentuais e duração final permanecem `OPEN`.
 

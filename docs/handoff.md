@@ -38,7 +38,7 @@ Decisões operacionais adicionais autorizadas durante a implementação:
 
 - Montagem no sistema de captura, módulos enviados fisicamente de colônia própria e retirada da estrela apenas ao concluir Estabilização.
 - Tiro dirigido condicionado a reconhecimento confirmado vigente; Contenção protegida até escudo zerado e dano externo elegível.
-- Bombardeio com preparação, verificações de guerra/superioridade e cancelamento por incapacidade; sem apagar planeta, colônia ou conta.
+- Bombardeio com preparação, verificações de guerra/superioridade e cancelamento pelo dono, pela paz ou por incapacidade; sem apagar planeta, colônia ou conta.
 - Reserva energética persistente e limitada, com piso de contenção; unidades seladas não regeneram energia militar.
 - Custódia orbital baseada em presença real, janela e revalidação; cessão bilateral não transfere estoques alheios nem teleporta o núcleo.
 - Retirada logística física de núcleo cedido como parte da reconstrução, não um quarto destino final.
@@ -269,7 +269,7 @@ Os artefatos não estarão disponíveis automaticamente em outro clone/GitHub. N
 
 ## 7. Ambiente local e segurança de retomada
 
-URL: **http://localhost:8030/#/development**. Selecionar **Superfície 2.5D** para a nova cena ou **Colônia 2D** para a composição ilustrada.
+URL: **http://localhost:8030/#/development**. A superfície 2.5D aparece no topo da coluna principal.
 
 Última verificação: containers existentes saudáveis; `/` e `/health` responderam HTTP 200.
 
@@ -278,7 +278,7 @@ URL: **http://localhost:8030/#/development**. Selecionar **Superfície 2.5D** pa
 - Compose existente: `compose.persistent.yaml`. Não criar outro projeto permanente.
 - Revisão observada do banco local: **`d06f00000001`**.
 - Head das migrations da imagem existente: **`d06f00000001`**.
-- O checkout contém `d07000000001`; essa migration **não foi aplicada ao banco do responsável nesta sessão**.
+- O checkout contém migrations até `d12000000001` (head em 01/01/2027); as posteriores a `d06f00000001` **não foram aplicadas ao banco do responsável naquela sessão**.
 
 A inicialização existente executa `alembic upgrade head` antes do servidor. Antes de reconstruir/recriar a imagem, verificar a diferença de schema e a autorização necessária. Não confundir iniciar os containers atuais com atualizar o backend ao HEAD.
 
@@ -300,7 +300,7 @@ O ambiente descrito acima vive no Docker do WSL e não foi tocado. Com autoriza�
 docker compose -f compose.persistent.yaml up -d --build --wait
 ```
 
-- Banco **novo e vazio** (volume `universe-save` do Docker Desktop), já na revisão `d07000000001`. Não contém a partida do WSL.
+- Banco **novo e vazio** (volume `universe-save` do Docker Desktop), criado na revisão que era o head de então; o head de hoje é `d12000000001`, aplicado ao reconstruir a imagem. Não contém a partida do WSL.
 - Mesmas portas (8030 e 5545): os dois ambientes não sobem ao mesmo tempo.
 - Conta de teste `qa_claude`; a senha está em `.qa/local-test-account.txt` (ignorado pelo Git).
 - Servidor de desenvolvimento com hot reload, apontando para o app em 8030, em `http://localhost:5173/static/`:
