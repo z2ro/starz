@@ -96,6 +96,7 @@ describe('Imperial Command Overview', () => {
     const two = orders({ districts: { solar_field: 1 }, planets: state.planets });
     expect(two).toContain('Pesquisa inativa');
     expect(two).not.toContain('Sem Centro de Pesquisa');
+    expect(orders({ districts: { research_lab: 1 } })).not.toContain('Sem Centro de Pesquisa');
   });
 
   it('opens the current planet from its panel', () => {

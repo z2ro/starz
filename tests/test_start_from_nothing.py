@@ -101,6 +101,10 @@ class Start(unittest.TestCase):
         self.state.districts = dict(BASE)
         self.assertEqual(self.e.first_session(), ['ore_extractor'])
 
+    def test_an_installation_outside_the_base_of_the_guide_is_not_written(self):
+        self.build('solar_field', 'volatile_well')
+        self.assertEqual(set(self.state.universe['first_session']), {'landed', 'solar_field'})
+
     def test_an_older_record_has_the_base_and_keeps_its_steps(self):
         for record, steps in (({}, []), ({'ship': 1, 'processor': 2, 'research': 3}, ['ship', 'research']), ({'ship': 1, 'processor': 2, 'research': 3, 'mission': 4, 'return': 5}, ['ship', 'research', 'mission', 'return'])):
             self.state.universe['first_session'] = record
@@ -108,6 +112,11 @@ class Start(unittest.TestCase):
 
     def test_a_first_research_says_that_the_laboratory_is_missing(self):
         self.assertEqual(research_quote(self.catalog, self.state, 'energy_engineering')['requirements'], ['Construa o Centro de Pesquisa Planetário, em Instalações.'])
+        bare = universe_catalog()
+        del bare.items['districts']['research_lab']
+        self.assertEqual(research_quote(bare, self.state, 'energy_engineering')['requirements'], ['Capacidade científica Fundamental: 0/1 (cada nível do Instituto de Ciência Fundamental soma 1)'])
+        # A later tier asks for more than one laboratory: it still says how much is missing.
+        self.assertIn('Capacidade científica Civil: 0/3 ', ' '.join(research_quote(self.catalog, self.state, 'civil_tier_2')['requirements']))
         self.build('solar_field', 'research_lab')
         self.assertEqual(research_quote(self.catalog, self.state, 'energy_engineering')['requirements'], [])
 

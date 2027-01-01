@@ -335,6 +335,8 @@ describe('a planet with nothing built',()=>{
  });
  it('promises one more team from the second civil district on, and none from the first',()=>{
   empty();installation('civil_district');expect(detail()).toHaveTextContent('Resultado da construção');expect(detail()).not.toHaveTextContent('equipe(s) de construção');cleanup();
+  // Nor a level that has no price: there is none to order.
+  empty();delete (mocks.context.state as State).building_quotes!.civil_district;installation('civil_district');expect(detail()).not.toHaveTextContent('equipe(s) de construção');cleanup();
   empty({civil_district:1});(mocks.context.state as State).building_quotes!.civil_district={cost:{},duration:32,level:1,next_level:2};installation('civil_district');expect(detail()).toHaveTextContent('+1 equipe(s) de construção');
  });
  it('says to build a civil district for more people where there is none, and to enlarge the one that stands',()=>{

@@ -41,6 +41,8 @@ describe('the advice of the guide',()=>{
  it('builds the first processor without free energy when the next field cannot be paid',()=>{
   const poor=(stocks:number)=>says(ready({first_session:['solar_field','ore_extractor','civil_district','research_lab','research','orbital_shipyard'],stocks:{refined_alloy:stocks}},{energy_consumption:16}),INDUSTRY).path;
   expect(poor(752)).toBe('/development?building=processor');expect(poor(840)).toBe('/development?building=solar_field');
+  // Nor when the field has no next level: then it has no price.
+  expect(says(ready({first_session:[...ready().first_session!,'orbital_shipyard'],building_quotes:{processor:{...FREE,asks_free_capacity:false}} as never},{energy_consumption:16}),INDUSTRY).path).toBe('/development?building=processor');
  });
  it('leads to the Refinaria when there is no fuel for the ship',()=>{
   const ship=(change:Partial<State>)=>says(ready({districts:{orbital_shipyard:1,solar_field:3},first_session:[...ready().first_session!,'orbital_shipyard','processor'],...change}),SHIP).path;
@@ -82,25 +84,31 @@ describe('the advice of the guide',()=>{
  it('waits for a yard that is busy, until its first ship is ready, and asks for the price of the Horizon',()=>{
   const yard=(change:Partial<State>,slots=0)=>says(ready({first_session:[...ready().first_session!,'orbital_shipyard'],districts:{orbital_shipyard:1,solar_field:3},...change},{shipyard_slots_available:slots})),ships=[{id:'a',hull_id:'wayfarer_hull',ready_at:90},{id:'b',hull_id:'wayfarer_hull',ready_at:50}] as never;
   expect(yard({ships})).toMatchObject({until:50,text:expect.stringMatching(/^O Estaleiro está ocupado por mais 50s\. Depois, peça a Horizon\./)});expect(yard({ships},1).until).toBeUndefined();
+  // The ship is ready on the clock of the screen, and the answer that frees the yard has not come.
+  const late=yard({ships:[{id:'a',hull_id:'wayfarer_hull',ready_at:-1}] as never});expect([late.path,late.until]).toEqual(['/shipyard',undefined]);
   expect(yard({stocks:{refined_alloy:559,components:1800,ion_fuel:400}},1)).toMatchObject({path:'/economy',text:expect.stringMatching(/^Faltam recursos para a Horizon\./)});expect(yard({},1).path).toBe('/shipyard');
  });
  it('names the work that ends first, those of the defenses too, and what is at its end',()=>{
   const team=(construction:object[],queue:object[]=[])=>says(ready({construction,defenses:{units:[],ammunition:{},queue}} as unknown as Partial<State>,{construction_slots_available:0}));
   expect(team([{id:'solar_field',complete_at:90},{id:'processor',complete_at:30}])).toMatchObject({until:30,text:expect.stringMatching(/^A equipe de construção termina Processador de materiais em 30s\./)});
   expect(team([{id:'solar_field',complete_at:90}],[{type:'research_lab',complete_at:40}])).toMatchObject({until:40});expect(team([{id:'solar_field',complete_at:0}]).text).toMatch(/^A equipe de construção está terminando Campo solar\./);
+  // Another team is free: nothing to wait for.
+  const two=says(ready({construction:[{id:'solar_field',complete_at:90}] as never}));expect([two.path,two.until]).toEqual(['/development?building=orbital_shipyard',undefined]);
   expect(team([{id:'orbital_shipyard',complete_at:45}]).text).toMatch(/^Estaleiro orbital em obra: pronto em 45s\./);expect(team([{id:'orbital_shipyard',complete_at:0}]).text).toMatch(/^Estaleiro orbital: a obra está terminando\./);
  });
  it('says what the price of an installation lacks, and calls a planet empty only when it is',()=>{
   const dear={cost:{refined_alloy:900}};expect(says(ready({building_quotes:{orbital_shipyard:dear,solar_field:FREE} as never,stocks:{refined_alloy:899}}))).toMatchObject({path:'/economy',text:expect.stringMatching(/A primeira demora: por isso ele vem cedo\. Faltam recursos\. .*faltam? 1/i)});
+  expect(says(ready({building_quotes:undefined}))).toEqual({path:'/development?building=orbital_shipyard',cta:'Ver o Estaleiro orbital',text:'O Estaleiro monta naves na órbita do planeta. A primeira demora: por isso ele vem cedo.'});
   expect(says(ready({building_quotes:{orbital_shipyard:dear} as never})).text).not.toContain('não custa nada');
   expect(says(ready({building_quotes:{orbital_shipyard:FREE,solar_field:{cost:{refined_alloy:840}}} as never,stocks:{refined_alloy:839}},{energy_consumption:15}))).toMatchObject({path:'/economy',text:expect.stringContaining('O próximo Campo solar espera por recursos.')});
+  expect(says(ready({building_quotes:undefined},{energy_consumption:15})).path).toBe('/development?building=solar_field');
   expect(says(ready({districts:{processor:1},first_session:['processor']},{energy_generation:0}),step('energy')).text).toMatch(/^O Campo solar dá a energia/);
   expect(says(ready({districts:{processor:1}},{energy_generation:0,energy_consumption:4})).text).toBe('Estaleiro orbital usa 6 de energia e há 0 livre. Construa o Campo solar primeiro.');
  });
  const FIRST={...rows.catalog.technologies.find(t=>t.id==='extraction')!,id:'first',name:'Primeira'},SECOND=rows.catalog.technologies.find(t=>t.id==='computing')!;
  it.each([
   ['is of a later tier',{tier:2},{}],['is a breakthrough',{kind:'breakthrough'},{}],['asks for a technology',{requires:['naval_doctrine']},{}],['asks for a level',{level_requires:{orbital_engineering:2}},{}],['asks for a building',{infrastructure:{civil_lab:1}},{}],
-  ['is too dear at its level',{},{empire_levels:{first:5}}],['is in a domain that is busy',{},{research_domains:{civil:{active:'x'}}}],
+  ['is too dear at its level',{},{empire_levels:{first:5}}],['is too dear, and the catalog names no growth of the price',{level_cost_growth:undefined},{empire_levels:{first:5}}],['is in a domain that is busy',{},{research_domains:{civil:{active:'x'}}}],
  ] as [string,object,object][])('advises the next research when the first one %s',(_,tech,change)=>{
   expect(resting({},{},[FIRST,SECOND]).path).toBe('/research?tech=first');expect(resting(change as Partial<State>,{},[{...FIRST,...tech},SECOND])).toMatchObject({path:'/research?tech=computing',text:expect.stringContaining('Enquanto isso, pesquise Computação de frotas, em outro domínio.')});
  });
@@ -119,6 +127,12 @@ describe('the advice of the guide',()=>{
   const people=(total:number,capacity=180,volatiles=3000)=>resting({population:{total,available:60,capacity},stocks:{refined_alloy:0,components:3150,volatiles}});
   expect(people(119).path).toBe('/development?section=population');quiet(people(120));quiet(people(110,119));expect(people(110,120).path).toBe('/development?section=population');quiet(people(110,180,300));
  });
+ it('asks for free workers only where the server does',()=>{
+  const nobody={total:100,available:0,capacity:180};
+  expect(says(ready({population:nobody,first_session:[...ready().first_session!,'orbital_shipyard']}),INDUSTRY).path).toBe('/development?building=processor');
+  // The Poço is built without them, also where its first level is not one of those that came with the ship.
+  expect(resting({population:nobody,districts:{...flying().districts,civil_district:2,research_lab:1,processor:1}}).path).toBe('/development?building=volatile_well');
+ });
  it('goes from the Poço to the Refinaria, to the second team, and to energy only for these two',()=>{
   const base={solar_field:3,orbital_shipyard:1,civil_district:1,ore_extractor:1,research_lab:1,processor:1},after=(districts:object,energy=10,change:Partial<State>={})=>resting({districts:{...base,...districts},...change},{energy_consumption:energy});
   expect(after({}).path).toBe('/development?building=volatile_well');expect(after({},10,{construction:[{id:'volatile_well',complete_at:30}] as never}).path).toBe('/development?building=fuel_refinery');
@@ -126,6 +140,7 @@ describe('the advice of the guide',()=>{
   expect(after({volatile_well:1},10,{construction:[{id:'fuel_refinery',complete_at:30}] as never}).path).toBe('/development?building=civil_district');
   // No energy for the Refinaria, and enough for a second district: the energy comes first.
   expect(after({volatile_well:1},16).path).toBe('/development?building=solar_field');quiet(after({volatile_well:1,fuel_refinery:1,civil_district:2},18));
+  expect(after({fuel_refinery:1},17).path).toBe('/development?building=solar_field');
   // The Poço cannot be built, and the Refinaria lives from it.
   expect(after({},10,{building_quotes:{fuel_refinery:FREE} as never}).path).not.toBe('/development?building=fuel_refinery');
  });
@@ -135,5 +150,6 @@ describe('the advice of the guide',()=>{
  });
  it('sends who looks at a colony to the home planet, where the first levels are free',()=>{
   const {state}=cases[0];expect(guideAdvice(catalog,{...state,active_planet:{home:false}} as unknown as State,GUIDE_STEPS[0],0).text).toContain('Selecione o planeta natal');
+  expect(guideAdvice(catalog,{...state,active_planet:undefined} as unknown as State,GUIDE_STEPS[0],0).text).not.toContain('Selecione');
  });
 });
