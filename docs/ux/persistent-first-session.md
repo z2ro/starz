@@ -80,13 +80,16 @@ tamanhos, com dados preparados e depois de `npm run build`:
 
 - **Uma pesquisa pede um prédio pelo nome:** "Construa o Laboratório de Engenharia Civil,
   em Instalações.". O nome vem do catálogo (`research_quote` em `starz/progression.py`).
+  Se o planeta ainda não tem o prédio que esse laboratório exige, ele vem antes.
 - **Instalações mostra o nome inteiro de cada prédio** em todo tamanho. Em telas baixas e em
   celulares, o nome fica no lugar da imagem. "Construir" é o nível 1, "Ampliar" os outros.
-- **Uma atualização de fundo não apaga botão de ordem.** O botão descansa do clique até a
-  primeira resposta que conta a ordem (`useSingleOrder`). O preço, o nível e as obras vêm da
-  mesma resposta, `GET /api/state`.
+- **Uma atualização de fundo não apaga botão de ordem.** Em Instalações e em Pesquisa,
+  o botão descansa do clique até a primeira resposta que conta a ordem (`useSingleOrder`).
+  Em Instalações, o preço, o nível e as obras vêm da mesma resposta, `GET /api/state`.
+  As ordens de Defesas e o acolhimento de habitantes descansam do mesmo modo.
 - **As novidades usam o momento da resposta do servidor,** nunca o relógio do navegador.
-  Cada nave pronta é avisada uma vez.
+  Cada nave pronta é avisada uma vez. Uma resposta mais velha que a última, como a guardada
+  de outro planeta, não conta. As obras são comparadas planeta por planeta (`changesSince`).
 - **O que o próximo nível soma** é o que o servidor dá na velocidade dele (`levelGains`).
   Os casos de `tests/fixtures/next-level.json` vêm do motor.
 
