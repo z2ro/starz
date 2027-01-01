@@ -33,3 +33,9 @@
 @media(max-width:700px) and (max-height:760px){
  .pixel-game .px-mission-confirm>.mission-orders>button{padding:2px 4px;font-size:12px}
 }
+/* The time beside a missing resource takes a second line: on a low phone the button of the population stays above the bottom menu. */
+@media(max-width:700px) and (max-height:840px){
+ .pixel-game .ux-development .ux-recruit .ux-costs{margin:4px 0}
+ .pixel-game .ux-development .ux-recruit .ux-costs li{padding:2px 6px;gap:0 4px}
+ .pixel-game .ux-development .ux-recruit .ux-costs li>small{grid-column:1/-1}
+}
