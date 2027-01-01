@@ -6,7 +6,7 @@ import {ShipyardView} from '../frontend/src/views/ShipyardView';
 import {FleetsView} from '../frontend/src/views/FleetsView';
 import {apiRequest} from '../frontend/src/api/client';
 import {EconomyView,flowOf} from '../frontend/src/views/EconomyView';
-import {assemblySeconds,berthsToAsk,fuelTo,repairRate,setAside,stranded} from '../frontend/src/views/serverRules';
+import {assemblySeconds,berthsToAsk,fuelTo,pacesOf,repairRate,setAside,stranded} from '../frontend/src/views/serverRules';
 import {ReportsBoard} from '../frontend/src/universe/relations/ReportsBoard';
 import {BattleDetails} from '../frontend/src/universe/BattleDetails';
 import {VISUAL_ASSETS} from '../frontend/src/visual/AssetRegistry';
@@ -39,6 +39,23 @@ describe('what a planet makes in a minute is what the server adds',()=>{
    // The screen does not say a balance that it cannot know, and its "até" holds.
    else{expect(lacks).toEqual(doubtful[planet]);expect(real).toBeLessThan(made+near);expect(real).toBeGreaterThan(-used-near);}
   }
+ });
+ it('works at the pace of the server in chains and loops, with full and empty stocks',()=>{
+  for(const [index,{plants,empty,full,paces}] of rules.paces.entries()){
+   const made=pacesOf(plants as unknown as Parameters<typeof pacesOf>[0],id=>empty.includes(id as never),id=>full.includes(id as never));
+   for(const [id,pace] of Object.entries(paces as Record<string,number>))expect(made[id],`${index}: ${id}`).toBeCloseTo(pace,6);
+  }
+ });
+ it('does not say "Processando" on a plant that stands still because what it makes is full and nobody uses it',()=>{
+  const {state}=planet('full, a plant that stands still');open(state);
+  for(const name of [/infraestrutura Processador/,/infraestrutura Manufatura/])expect(screen.getByRole('button',{name})).toHaveTextContent('Armazém cheio');
+  expect(screen.queryByText('Processando')).toBeNull();
+  expect(screen.getByLabelText('Saldo de Ferrita bruta')).toHaveTextContent('armazém cheio');
+  fireEvent.click(screen.getByRole('button',{name:/infraestrutura Processador/}));expect(screen.getByLabelText('Detalhe da infraestrutura')).toHaveTextContent('Parado: o armazém do que ele produz está cheio.');
+ });
+ it('says "Processando" while one product has room, although the other is full',()=>{
+  const {state}=planet('alloy full, a plant that works');open(state);
+  for(const name of [/infraestrutura Processador/,/infraestrutura Manufatura/])expect(screen.getByRole('button',{name})).toHaveTextContent('Processando');
  });
  it.each(cases)('counts the repair of the docked ships: $name',({state,repaired})=>expect(repairRate(state)).toBeCloseTo(repaired,5));
  it('takes a missing speed for the designed pace',()=>{
@@ -169,6 +186,29 @@ describe('a number without "até" holds for a minute',()=>{
  it('has no doubt about a plant that stands still, although another one runs out of the same input',()=>{
   expect(flow({mine:1,smelter:2,kiln:2},{raw_ore:5,refined_alloy:1000},'refined_alloy')).toEqual({...sure(0,0,0),full:true});
   expect(flow({mine:1,smelter:2,kiln:2},{raw_ore:5,refined_alloy:1000},'ion_fuel')).toMatchObject({made:20,madeMost:true,lacks:['raw_ore']});
+ });
+ it('counts for a plant with full products only what the others use',()=>{
+  const full={refined_alloy:1000};
+  expect(flow({smelter:3,works:1},full,'raw_ore')).toEqual(sure(0,10,-10));expect(flow({smelter:3,works:1},full,'refined_alloy')).toEqual({...sure(10,10,0),full:true});
+  expect(flow({smelter:1,works:3},full,'refined_alloy')).toEqual(sure(10,30,-20));
+  // The works stand still too: nobody uses the alloy.
+  expect(flow({smelter:3,works:1},{...full,components:1000},'raw_ore')).toEqual(sure(0,0,0));
+  // The works may stop within the minute: then the smelter slows down too.
+  expect(flow({smelter:3,works:1},{...full,components:995},'raw_ore')).toMatchObject({used:10,usedMost:true,fills:['components']});
+  // Two makers: the crusher comes first and makes all that is used.
+  expect(flow({smelter:3,crusher:3,works:1},full,'raw_ore')).toEqual(sure(0,10,-10));
+  // A loop that nobody uses stands still.
+  expect(flow({turn:1,back:1},{x:1000,y:1000},'x')).toEqual({...sure(0,0,0),full:true});
+ });
+ it('says "até" for a plant that will only have to make what is used once the store is full',()=>{
+  expect(flow({smelter:3,works:1},{refined_alloy:985},'raw_ore')).toMatchObject({used:30,usedMost:true,fills:['refined_alloy']});
+  expect(flow({smelter:3,works:1},{refined_alloy:975},'raw_ore')).toEqual(sure(0,30,-30));
+ });
+ it('says on the screen that a plant with a full store follows the use',()=>{
+  const {state}=structuredClone(rules.minute.find(c=>c.planet==='alloy full, a plant that works'&&c.state.speed===1)!) as unknown as {state:State},base=planetSnapshot();
+  state.economic_districts=state.economic_districts.map(d=>d.id==='processor'?{...d,production:{refined_alloy:d.production.refined_alloy}}:d);state.districts.processor=5;
+  show(<EconomyView/>,{...base,...state,capacities:{...base.capacities,...state.capacities},economic_districts:state.economic_districts.map(d=>({...catalog.districts.find(x=>x.id===d.id)!,...d}))});
+  fireEvent.click(screen.getByRole('button',{name:/infraestrutura Processador/}));expect(screen.getByLabelText('Detalhe da infraestrutura')).toHaveTextContent('O armazém do que ele produz está cheio: faz só o que as outras instalações usam.');
  });
  it('takes a store for full within the rounding of the stock, and not a hundredth earlier',()=>{
   expect(storeFull(358400,358400.00000000006)).toBe(true);expect(storeFull(1234.56,1234.5649)).toBe(true);expect(storeFull(1234.55,1234.5649)).toBe(false);expect(storeFull(1300,1000)).toBe(true);expect(storeFull(5)).toBe(false);
