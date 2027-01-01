@@ -82,7 +82,7 @@ pedir foi de 14,7 min, pelo segundo Campo solar; a da Horizon, que era de 17, fi
   transação da ação. Nada tira uma etapa: nem demolir, nem perder a nave, nem chamar
   outra frota de volta. `GET /api/state` traz a lista do que foi feito em `first_session`.
 - **Um registro sem `landed` é de um império que recebeu a base pronta:** as obras contam como
-  feitas. Quem estava no meio do guia continua na etapa em que estava, e quem terminou não volta.
+  feitas. Quem estava no meio do guia guarda o que fez e segue na ordem nova, e quem terminou não volta.
 - **Exploração chamada de volta antes de chegar não conta.** Por isso `mission` é
   escrita na chegada; na ida, a própria frota marca a etapa.
 - **Império sem o registro não tem guia:** `first_session` é nulo. São os impérios
@@ -175,7 +175,7 @@ império, e não sincronizam entre dispositivos. As etapas feitas ficam no servi
    nomes em texto e rolagem horizontal controlada; listas e inspectors empilham.
    Estados usam texto, foco visível, controles nativos e regiões de status/alerta.
 
-O guia desta entrega foi substituído: veja "O guia da primeira sessão" acima.
+O guia desta entrega foi substituído: veja "O começo e o guia da primeira sessão" acima.
 
 O painel global de operações anterior fica preservado para os modos antigos;
 no universo persistente suas atividades passam a compor as telas relevantes,

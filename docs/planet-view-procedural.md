@@ -1,6 +1,6 @@
 # Planet View — Procedural Integration 01
 
-Open `/#/planet`. IMAGE remains the initial mode. The native IMAGE / PROCEDURAL
+Open `/#/planet`. Imagem is the initial mode, but Gerado on a planet with nothing built. The native Imagem / Gerado
 buttons remember the choice in `localStorage` (`starz.planet.visual-mode.v1`).
 Blocked storage does not prevent switching. No backend setting or API was added.
 
