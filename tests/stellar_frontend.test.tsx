@@ -126,6 +126,10 @@ describe('one order for a double click',()=>{
    view[one]();expect(first(name),`after ${one}`).toBeDisabled();view[other]();expect(first(name)).toBeEnabled();cleanup();vi.useRealTimers();
   }
  });
+ it.each([orders[0],orders[5],orders[6]])('%s goes with a key also on a page without HTTPS, where crypto.randomUUID does not exist',async(_,tab,prepare,before,name,path,body)=>{
+  const real=crypto;vi.stubGlobal('crypto',{getRandomValues:(bytes:Uint8Array<ArrayBuffer>)=>real.getRandomValues(bytes)});
+  try{prepare();open(tab);await before();fireEvent.click(button(name));await wait(0);expect(sent(path,body)).toEqual([expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)]);}finally{vi.unstubAllGlobals();}
+ });
  it.each(orders)('%s is free at once after a refusal, which is shown',async(_,tab,prepare,before,name)=>{
   prepare();open(tab);await before();mock.api.mockRejectedValueOnce(new ApiError('Recusada.',400));fireEvent.click(button(name));await wait(0);
   expect(first(name)).toBeEnabled();expect(screen.getByRole('alert')).toHaveTextContent('Recusada.');

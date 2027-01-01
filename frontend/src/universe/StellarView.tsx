@@ -6,6 +6,7 @@ import {WorkspaceHeader} from '../pixel-command/master/MasterUI';
 import {ContentPages} from '../pixel-command/ContentPages';
 import {Tabs} from '../components/ui/Tabs';
 import {apiRequest} from '../api/client';
+import {orderKey} from '../api/orderKey';
 import {useUniverse} from './useUniverse';
 import {useStellar,useCustody,custodyAttempts,BOMBARD_ENERGY,subsystemLabels,stellarStateLabels,operationStatusLabels,unitOperationLabels,type Subsystem,type StellarProject,type StellarUnit} from './stellar';
 import {CombatSettings} from './CombatSettings';
@@ -30,7 +31,7 @@ function StellarWorkspace({context}:{context:ShellContext}){
   // The text of a refusal moves another order under the pointer: the second click of a double click must not give that one.
   const at=performance.now();if(resting||last.current&&last.current.path!==path&&at-last.current.at<700)return;
   last.current={path,at};setError('');const payload={planet_id:activePlanetId,...body},signature=JSON.stringify({path,...payload});
-  if(retry.current?.body!==signature)retry.current={body:signature,key:crypto.randomUUID()};
+  if(retry.current?.body!==signature)retry.current={body:signature,key:orderKey()};
   const idempotency_key=retry.current.key;
   void give(async()=>{
    try{await apiRequest('/api/universe/'+path,{method:'POST',body:JSON.stringify({...payload,idempotency_key})});}catch(e){setError((e as Error).message);throw e;}
@@ -81,7 +82,7 @@ function UnitOrders({unit,answeredAt,context,refresh}:{unit:StellarUnit;answered
  const [quotedIntent,setQuotedIntent]=useState('');
  useEffect(()=>{setQuote(undefined);setQuotedIntent('');},[intent]);
  function send(preview:boolean){
-  setError('');if(retry.current?.intent!==intent)retry.current={intent,key:crypto.randomUUID()};
+  setError('');if(retry.current?.intent!==intent)retry.current={intent,key:orderKey()};
   return apiRequest<NonNullable<typeof quote>>('/api/universe/stargrave',{method:'POST',body:JSON.stringify({...JSON.parse(intent),idempotency_key:retry.current.key,preview})});
  }
  async function calculate(){
@@ -103,7 +104,7 @@ function UnitOrders({unit,answeredAt,context,refresh}:{unit:StellarUnit;answered
   // "Confirmar" may stand where "Cancelar bombardeio" was: the second click of a double click confirms nothing.
   if(resting||performance.now()-askedAt.current<700)return;setError('');
   // The key stays with the order: a repeated click gets the same answer.
-  if(cancelKey.current?.order!==order_id)cancelKey.current={order:order_id,key:crypto.randomUUID()};
+  if(cancelKey.current?.order!==order_id)cancelKey.current={order:order_id,key:orderKey()};
   const idempotency_key=cancelKey.current.key;
   void give(async()=>{
    try{await apiRequest('/api/universe/stargrave',{method:'POST',body:JSON.stringify({planet_id:activePlanetId,action:'cancel',unit_id:unit.id,order_id,idempotency_key})});setFeedback({kind:'success',message:'Bombardeio cancelado. A energia gasta não volta.'});}
