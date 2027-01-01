@@ -24,6 +24,8 @@
 .pixel-game .app-root:has(>.toast) .toast.guide-end,.pixel-game.app-root:has(>.toast) .toast.guide-end{margin-top:72px}
 /* Beside the button of an order: what it did, or why it is grey. */
 .pixel-game .build-review .order-note{margin:0;font-size:13px;line-height:1.35;color:#ffc465}
+.pixel-game .build-review .order-refusal{margin:0;padding:6px 10px;line-height:1.35}
+.pixel-game .build-review .order-refusal:empty{position:absolute;padding:0}
 /* While a level is under way, its time and the button for another one stay above the edge of a high screen. */
 @media(min-width:701px) and (min-height:851px){
  .pixel-game .ux-development .ux-inspector:has(>[data-working]) .installation-art{width:64px;height:64px}

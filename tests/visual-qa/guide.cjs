@@ -19,7 +19,10 @@ const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.p
   ['6-ida',upTo(4,{fleets:[flight('SURVEY')]}),'relations',/a estrela acende no mapa/],['6-volta',upTo(4,{fleets:[flight('RETURN',{x:x+1,destination_x:x})]}),'relations',/toque na estrela que acendeu/],
   ['7-fim',upTo(5),'relations',/Seu império anda sozinho/,'Ver'],
   ['obra',{first_session:null,construction:work},'development?building=processor',/Nível 2 em obra: pronto em 22min/,'panel'],['pesquisa-falta',{first_session:null},'research?tech='+astro,/^Falta: /m,'panel'],['producao',{first_session:null,stocks:{...fixtures.empty.state.stocks,refined_alloy:40,components:10}},'economy',/Faltam/,'panel'],
+  ['recusa',{first_session:null,stocks:{...fixtures.empty.state.stocks,refined_alloy:4000,components:1800}},'development?building=processor',/recursos locais insuficientes/,'panel'],
  ];
+ // The longest answer of the server to an order of a building.
+ const refusal='recursos locais insuficientes: Ferrita bruta (1.234,5), Liga refinada (1.234,5), Componentes (1.234,5)';
  const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://x').pathname,file=path.join(DIST,name==='/'?'index.html':name.replace(/^\/static\//,''));if(!file.startsWith(DIST)||!fs.existsSync(file)){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':mime[path.extname(file)]??'text/html'});res.end(fs.readFileSync(file));});
  await new Promise(done=>server.listen(0,'127.0.0.1',done));const origin='http://127.0.0.1:'+server.address().port,browser=await launch(['--disable-gpu-compositing','--disable-gpu-rasterization']),failures=[];fs.mkdirSync(folder,{recursive:true});
  const walk=async([name,change,route,read,act],[width,height])=>{
@@ -27,13 +30,21 @@ const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.p
   try{
    const f=structuredClone(fixtures.empty);Object.assign(f.state,change);f.universe.players[0].protected_until=now+600000;f.universe.buildings=f.universe.buildings.map(b=>change.construction?.some(j=>j.id===b.id)?{...b,level:b.level+1,next_level:b.next_level+1,production_multiplier:(b.level+2)*1.08**(b.level+1),cost:Object.fromEntries(Object.entries(b.cost).map(([r,n])=>[r,Math.ceil(n*1.6)]))}:b);
    const answers={'/api/auth/me':{username:'VISUAL_QA_FIXTURE',empire_id:f.universe.empire_id,has_recovery_code:true},'/api/catalog':fixtures.catalog,'/api/state':f.state,'/api/universe':f.universe,'/api/galaxy':f.galaxy,'/api/universe/stellar':f.stellar,'/api/universe/stellar/custody':f.stellar_custody};
-   await context.route('**/api/**',r=>{const json=answers[new URL(r.request().url()).pathname];return json?r.fulfill({json}):r.fulfill({status:404,json:{detail:'No fixture.'}});});
+   await context.route('**/api/**',r=>{if(name==='recusa'&&r.request().method()==='POST')return r.fulfill({status:409,json:{detail:refusal}});const json=answers[new URL(r.request().url()).pathname];return json?r.fulfill({json}):r.fulfill({status:404,json:{detail:'No fixture.'}});});
    await page.goto(origin+'/#/'+route);await page.locator('.px-view').waitFor({timeout:20000});
    const press=at=>phone?at.tap():at.click(),seen=[];
    if(act==='Ver'){await page.getByText('Guia concluído. Veja o que vem depois.').waitFor();await page.locator('.px-header-actions').getByText('Guia concluído').waitFor();await page.waitForTimeout(300);const r=await page.evaluate(inspectReach,{whole:true,pans:'.map-pan',part:'.toast'});for(const p of r.problems)found.add('message · '+p);await page.screenshot({path:path.join(folder,`${name}-aviso-${width}x${height}.png`)});await press(page.getByRole('button',{name:'Ver',exact:true}));}
    if(act==='panel'&&phone)for(const tab of ['Ampliação','Pesquisa e plano','Detalhe']){const at=page.getByRole('tab',{name:tab,exact:true}).filter({visible:true});if(await at.count())await press(at);}
    if(act==='panel'){await page.waitForTimeout(500);const named=at=>page.getByRole('button',{name:at,exact:true}).filter({visible:true}),study=route.startsWith('research'),review=named(study?'Ver custo e pesquisar':'Revisar');if(study&&await named('Revisar').count())found.add('the button to the research says Revisar');if(await review.count())await press(review.first());}
    else await page.getByRole('dialog').waitFor();
+   // The refusal stands in the window where the order was given, whole and beside its button; without a window the message of the shell says it.
+   if(name==='recusa'){
+    const full=page.getByRole('button',{name:/em tela cheia/}).filter({visible:true});if(await full.count())await press(full.first());
+    const inside=await page.locator('dialog[open]').count()>0,area=page.locator(inside?'dialog[open]':'.ux-inspector').last(),order=area.getByRole('button',{name:/^Construir /}).filter({visible:true});await press(order);
+    const said=inside?area.locator('.order-refusal'):page.locator('.toast.error');await said.getByText(refusal).waitFor();await page.waitForTimeout(300);
+    if(inside){const a=await order.boundingBox(),b=await said.boundingBox();if(b.y<0||b.y+b.height>height||Math.abs(b.y-a.y-a.height)>24)found.add(`the refusal is not beside its button: ${JSON.stringify([a,b])}`);}else if(await page.locator('.order-refusal').count())found.add('the refusal is said twice');
+    if(!inside){for(const p of (await page.evaluate(inspectReach,{whole:true,pans:'.map-pan',part:'.toast'})).problems)found.add('message · '+p);seen.push(await said.innerText());await page.screenshot({path:path.join(folder,`${name}-aviso-${width}x${height}.png`)});}
+   }
    let shots=0;
    /** Every page, and what a page opens in the full screen. */
    const pages=async open=>{
@@ -48,7 +59,7 @@ const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.p
      const next=scope.locator('[data-qa-next]').filter({visible:true}).first();if(!await next.count()||await next.isDisabled())break;await press(next);
     }
    };
-   await pages(act==='panel'&&await page.locator('dialog[open]').count()>0);
+   if(name!=='recusa'||await page.locator('dialog[open]').count())await pages(act==='panel'&&await page.locator('dialog[open]').count()>0);
    if(!read.test(seen.join('\n')))found.add('not read: '+read);
   }catch(e){found.add(e.message.split('\n')[0]);}
   if(found.size)failures.push(`${where}: ${[...found].slice(0,5).join(' | ')}`);await context.close();

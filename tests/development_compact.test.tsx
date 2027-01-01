@@ -1,18 +1,24 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
+import {MemoryRouter,Route,Routes} from 'react-router-dom';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
 import type {Catalog} from '../frontend/src/types/game';
 
-const mocks=vi.hoisted(()=>({context:{} as Record<string,unknown>,universe:{} as Record<string,unknown>}));
-vi.mock('react-router-dom',async importOriginal=>({...await importOriginal<typeof import('react-router-dom')>(),useOutletContext:()=>mocks.context}));
+const mocks=vi.hoisted(()=>({context:{} as Record<string,unknown>,universe:{} as Record<string,unknown>,send:(():Promise<unknown>=>Promise.resolve({}))}));
+// The screen takes the context of the test, or the one of the real shell around it.
+vi.mock('react-router-dom',async importOriginal=>{const router=await importOriginal<typeof import('react-router-dom')>();return {...router,useOutletContext:()=>router.useOutletContext()??mocks.context};});
+vi.mock('../frontend/src/api/queries',()=>({useCatalogQuery:()=>({data:mocks.context.catalog}),useStateQuery:()=>({data:mocks.context.state})}));
+vi.mock('../frontend/src/api/mutations',()=>({useGameMutation:()=>({mutateAsync:()=>mocks.send(),isPending:false})}));
+vi.mock('../frontend/src/pixel-command/PixelShell',()=>({PixelShell:({children}:{children:React.ReactNode})=>children}));
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>mocks.universe}));
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn()})}));
-vi.mock('../frontend/src/pixel-command/ContentPages',()=>({ContentPages:({children}:{children:React.ReactNode})=><div>{children}</div>}));
+// A part that is too large for its page is drawn a second time, in a window.
+vi.mock('../frontend/src/pixel-command/ContentPages',async()=>{const {useState}=await import('react'),{WorkspaceDialog}=await import('../frontend/src/pixel-command/WorkspaceDialog');return {ContentPages:({children}:{children:React.ReactNode})=>{const [open,setOpen]=useState(false);return <div>{children}<button onClick={()=>setOpen(true)}>Abrir em tela cheia</button>{open&&<WorkspaceDialog title="Detalhe da instalação" onClose={()=>setOpen(false)}>{children}</WorkspaceDialog>}</div>;}};});
 import {shortage} from '../frontend/src/universe/experience';
 import {Costs} from '../frontend/src/universe/ExperienceUI';
 import {DevelopmentView} from '../frontend/src/universe/DevelopmentView';
+import {AppShell} from '../frontend/src/components/shell/AppShell';
 
 afterEach(cleanup);
 it('selects an installation and preserves the build action and shortage blocking',()=>{
@@ -194,5 +200,34 @@ describe('an order of a building is seen where it was given',()=>{
  it('takes an order again after a refusal',async()=>{
   vi.useFakeTimers();const execute=panel([],vi.fn().mockRejectedValue(new Error('recusada')));render(view());fireEvent.click(screen.getByRole('button',{name:'Construir Processador'}));
   await act(async()=>void await vi.advanceTimersByTimeAsync(800));fireEvent.click(screen.getByRole('button',{name:'Construir Processador'}));expect(execute).toHaveBeenCalledTimes(2);
+ });
+ describe('when the server refuses it in the window of a phone',()=>{
+  const why='slots de construção ocupados ou indisponíveis';
+  function phone(send:()=>Promise<unknown>,level=1){
+   vi.useFakeTimers();vi.spyOn(window,'matchMedia').mockImplementation(query=>({matches:true,media:query,addEventListener(){},removeEventListener(){}} as unknown as MediaQueryList));
+   panel([]);(mocks.context.state as {districts:Record<string,number>}).districts.processor=level;mocks.send=send;
+   render(<MemoryRouter initialEntries={['/development']}><Routes><Route element={<AppShell/>}><Route path="/development" element={<DevelopmentView/>}/></Route></Routes></MemoryRouter>);
+  }
+  afterEach(()=>vi.restoreAllMocks());
+  const dialog=()=>document.querySelector('dialog')!,said=()=>document.querySelector('dialog .order-refusal'),toast=()=>document.querySelector('.toast'),open=()=>fireEvent.click(screen.getByRole('button',{name:'Abrir em tela cheia'})),shut=()=>fireEvent.click(within(dialog()).getByRole('button',{name:'Fechar'}));
+  const press=async(at:Element,name:string)=>{fireEvent.click(within(at as HTMLElement).getByRole('button',{name}));await act(async()=>void await vi.advanceTimersByTimeAsync(800));};
+  const refuse=()=>vi.fn().mockRejectedValue(new Error(why));
+  it('says why right after the button, once, in a line that waited for it',async()=>{
+   phone(refuse());open();const line=said()!;expect(line).toHaveAttribute('role','status');expect(line).toBeEmptyDOMElement();
+   await press(dialog(),'Construir Processador');expect(said()).toBe(line);expect(line).toHaveTextContent(why);expect(line.previousElementSibling).toBe(within(dialog()).getByRole('button',{name:'Construir Processador'}));
+   expect(within(dialog()).getAllByText(why)).toHaveLength(1);expect(toast()).toHaveTextContent(why);expect(toast()).toHaveAttribute('role','alert');
+  });
+  it('takes it away with the next order, before its answer',async()=>{
+   const send=refuse();phone(send);open();await press(dialog(),'Construir Processador');expect(said()).toHaveTextContent(why);
+   send.mockReturnValue(new Promise(()=>{}));await press(dialog(),'Construir Processador');expect(send).toHaveBeenCalledTimes(2);expect(said()).toBeEmptyDOMElement();
+  });
+  it('takes it away with the window',async()=>{
+   phone(refuse());open();await press(dialog(),'Construir Processador');expect(said()).toHaveTextContent(why);shut();expect(toast()).toHaveTextContent(why);open();expect(said()).toBeEmptyDOMElement();
+  });
+  it('leaves a refusal outside the window to the message of the shell, also when a window opens later',async()=>{
+   phone(refuse());await press(inspector(),'Construir Processador');expect(toast()).toHaveTextContent(why);expect(screen.getAllByText(why)).toHaveLength(1);open();expect(said()).toBeEmptyDOMElement();
+  });
+  it('says nothing there when the order goes',async()=>{phone(vi.fn().mockResolvedValue({}));open();await press(dialog(),'Construir Processador');expect(toast()).toHaveTextContent('Construção iniciada.');expect(said()).toBeEmptyDOMElement();});
+  it('says it of a demolition too',async()=>{phone(refuse(),2);open();await press(dialog(),'Demolir um nível');await press(dialog(),'Confirmar');expect(said()).toHaveTextContent(why);});
  });
 });
