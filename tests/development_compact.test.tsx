@@ -122,12 +122,12 @@ describe('the price of 10 inhabitants',()=>{
  describe('and the one of 100',()=>{
   const many=()=>screen.getByRole('button',{name:'Acolher 100 habitantes'}),say=()=>document.getElementById('recruit-many')!.textContent;
   it('is the same for each person, and is paid whole',()=>{
-   show({volatiles:4000,components:400});expect(many()).toBeEnabled();expect(many()).toHaveAccessibleDescription('100 habitantes: Voláteis 4.000 · Componentes 400.');cleanup();
-   show({volatiles:3999,components:400});expect(many()).toBeDisabled();expect(say()).toBe('100 habitantes: faltam Voláteis 1.');
+   show({volatiles:4000,components:400});expect(many()).toBeEnabled();expect(many()).toHaveAccessibleDescription('Para 100: Voláteis 4.000 · Componentes 400.');cleanup();
+   show({volatiles:3999,components:400});expect(many()).toBeDisabled();expect(say()).toBe('Para 100: faltam Voláteis 1.');
   });
   it('asks for a house for each of them',()=>{
    show({volatiles:9000,components:900},0,201);expect(many()).toBeEnabled();cleanup();
-   const {button}=show({volatiles:9000,components:900},0,199);expect(many()).toBeDisabled();expect(say()).toBe('100 habitantes: não há casa para mais 100; há 99 lugares livres.');expect(button).toBeEnabled();
+   const {button}=show({volatiles:9000,components:900},0,199);expect(many()).toBeDisabled();expect(say()).toBe('Para 100: não há casa; lugares livres: 99.');expect(button).toBeEnabled();
   });
  });
 });
