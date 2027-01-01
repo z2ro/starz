@@ -101,3 +101,25 @@ describe('Research tree', () => {
     expect(document.querySelectorAll('[data-state="Em pesquisa"]')).toHaveLength(0);
   });
 });
+
+describe('the reason beside the grey button of research', () => {
+  const beside = () => within(inspector()).getByRole('button', { name: /^Pesquisar / }).nextElementSibling;
+  function choose(requirements: string[], change: Partial<State> = {}) {
+    renderResearch({ ...state, research_domains: idleResearch(), ...change });
+    data.research = data.research.map(quote => quote.id === 'survey_theory' ? { ...quote, requirements } : quote);
+    openDomain(/Civil/);
+    fireEvent.click(node('survey_theory')!);
+  }
+  it.each([
+    [['Avanço Civil 3: nível 1'], 'Falta: Avanço Civil 3, nível 1.'],
+    [['Avanço Civil 3: nível 1', 'Logística: nível 2'], 'Falta: Avanço Civil 3, nível 1, e mais 1 requisito.'],
+    [['Avanço Civil 3: nível 1', 'Logística: nível 2', 'Computação: nível 1'], 'Falta: Avanço Civil 3, nível 1, e mais 2 requisitos.'],
+  ])('names what is missing: %j', (requirements, text) => { choose(requirements); expect(beside()).toHaveTextContent(text); });
+  it('names another program of the domain', () => { choose([], { research_domains: { ...idleResearch(), civil: { active: 'lab_theory', remaining_work: 9, complete_at: 9 } } }); expect(beside()).toHaveTextContent(/^Programa deste domínio já ativo/); });
+  it('names a domain without capacity', () => { choose([], { capacities: { ...state.capacities, effective_research_rate: 0 }, science: undefined }); expect(beside()).toHaveTextContent('Sem capacidade efetiva'); });
+  it('names the missing resources', () => {
+    renderResearch({ ...state, research_domains: idleResearch(), stocks: { refined_alloy: 1 } }); fireEvent.click(node('nuclear_propulsion')!);
+    expect(beside()).toHaveTextContent('Recursos insuficientes: Liga refinada (29 faltando)');
+  });
+  it('says nothing beside a button that works', () => { choose([]); expect(beside()).toBeNull(); });
+});
