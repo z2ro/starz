@@ -48,7 +48,7 @@ export function OverviewView() {
   const facts = [['População', `${fmt(total)} / ${fmt(capacity)}`], ['Mão de obra livre', fmt(available)], ['Energia livre', fmt(state.capacities.energy_generation - state.capacities.energy_consumption)], ['Temperatura', formatTemperatureKelvin(planet.temperature)], ['Água', `${fmt(planet.water)} %`], ['Obras', fmt(state.construction.length)]];
 
   const worldRoster = (<section className="overview-worlds" data-count={worlds.length} aria-label="Mundos imperiais">
-        <SectionHeader title="Mundos imperiais" eyebrow="COLÔNIAS E MUNDO NATAL" count={worlds.length} />
+        <SectionHeader title="Mundos imperiais" eyebrow="COLÔNIAS E PLANETA NATAL" count={worlds.length} />
         {worlds.length ? <ContentPages label="Colônias" className="world-roster">{worlds.map(world => {
           const selected = world.id === selectedWorldId;
           return <button className={`world-row ${selected ? 'selected' : ''}`} type="button" key={world.id} onClick={() => setActivePlanetId(world.id)} aria-pressed={selected} aria-label={`Selecionar planeta ${world.name}`}><span className="world-row-icon">{selected ? picture(48) : <Icon name="planet" className="ui-icon" />}</span><span className="world-row-name"><strong>{world.name}</strong><small>{world.x}:{world.y} · planeta {world.planet_index + 1}</small></span>{world.home && <HomeworldBadge/>}<span className="world-row-population"><strong>{fmt(world.population_total)}</strong><span>habitantes</span></span><span className="world-row-state">{selected ? 'Atual' : 'Abrir →'}</span></button>;
@@ -62,7 +62,7 @@ export function OverviewView() {
     </header>
 
     <Tabs label="Administração imperial" value={area} onChange={setArea} items={[{id:"worlds",label:"Colônias"},...(narrow?[{id:"planet",label:"Planeta"}]:[]),{id:"summary",label:"Resumo"},{id:"actions",label:"Ordens"}]}/><div className="colony-area" data-area={area} hidden={area!=="worlds"&&area!=="planet"}>{worldRoster}
-      <section className="ux-inspector colony-inspector" aria-label="Planeta atual"><div className="px-building-heading"><span className="installation-art">{picture(60)}</span><div><h2>{planet.name}</h2><span className="eyebrow">PLANETA ATUAL{current?.home && ' · MUNDO NATAL'}</span></div></div>
+      <section className="ux-inspector colony-inspector" aria-label="Planeta atual"><div className="px-building-heading"><span className="installation-art">{picture(60)}</span><div><h2>{planet.name}</h2><span className="eyebrow">PLANETA ATUAL{current?.home && ' · PLANETA NATAL'}</span></div></div>
         <p>{state.system.name} · {state.system.x}:{state.system.y}</p>
         <dl className="installation-stats" aria-label="Situação do planeta">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
         <div className="fleet-actions">{selectedWorldId && <button type="button" className="primary" onClick={() => setActivePlanetId(selectedWorldId)}>Abrir planeta</button>}<Link className="button" to="/development">Instalações</Link><Link className="button" to="/economy">Produção</Link></div></section>
