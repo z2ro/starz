@@ -15,6 +15,7 @@ DELIVERY_GATE = 'stellar_logistics'
 FIRST_INSTALLATIONS = ('ore_extractor', 'volatile_well', 'solar_field', 'processor')
 RAIDER, PREY, GUARD, STAR = 'frotas', 'casual', 'guarda', 'direta'
 FULL_ENERGY = 9000  # Of 10.000: a battle, a journey and a bombardment above the floor of the containment.
+SPYINGS = 6  # Espionages of the Stargrave in one hunt; a spy sees nothing while the unit is on a journey.
 
 
 class Commander(War, Account):
@@ -252,6 +253,25 @@ class Straight(Commander):
         """The Stargrave takes an order and has this energy."""
         return self.unit['state'] in ('operational', 'damaged') and not self.unit['payload'].get('active_order_id') and self.unit['payload'].get('energy', 0) >= energy
 
+    def bombard(self, name):
+        """A bombardment to its end. Any ship or armed defence that is ready there refuses it: then one more assault, twice at most."""
+        for _ in range(3):
+            # Right after the victory, before ``name`` has anything ready again.
+            if not (yield from self.assault(name, 6)) or not (yield from self.wait(self.able, 30)):
+                return
+            began = time.time()
+            order = self.stellar_command(f'bombardeio de {name}', 'bombard', self.capital(name))
+            if order:
+                self.mark('Bombardeio em preparação')
+                self.stellar_command('mover durante a preparação do bombardeio', 'move', self.home.state['active_planet'])
+                hit = lambda: any(b['kind'] == 'stellar_bombardment' and b['at'] >= began for b in self.battles.values())
+                yield from self.wait(lambda: self.news() and (hit() or time.time() > order['arrival_at'] + 10), order['arrival_at'] - time.time() + 30)
+                self.condition('no fim do bombardeio')
+                if hit():
+                    self.mark('Bombardeio concluído')
+                    return
+                self.note(f'o bombardeio não aconteceu: {[r["message"] for r in self.universe["reports"] if "bombardeio" in r["message"]][:1]}')
+
     def condition(self, when):
         payload = self.unit.get('payload')
         self.note(f'Stargrave {when}: {self.unit["state"]}' + (f', casco {payload["hp"]:.0f}, escudo {payload["shield"]:.0f}, energia {payload.get("energy", 0):.0f}, '
@@ -286,11 +306,9 @@ class Straight(Commander):
         self.observe(GUARD, 'RECON', f'reconhecimento de {GUARD}', self.docked('scout_hull')[:1])
         yield from self.wait(lambda: self.news() and self.intelligence(self.capital(GUARD)['id']), 20)
         self.note(f'o que o reconhecimento viu: {seen(self.intelligence(self.capital(GUARD)["id"]))}')
+        # The guard hunts the Stargrave after its first battle there, so the bombardment comes before.
+        yield from self.bombard(PREY)
         yield from self.assault(GUARD, 1)
-        if (yield from self.assault(PREY, 6)) and (yield from self.wait(lambda: self.able(FULL_ENERGY), 90)):
-            if self.stellar_command(f'bombardeio de {PREY}', 'bombard', self.capital(PREY)):
-                self.mark('Bombardeio em preparação')
-                self.stellar_command('mover durante a preparação do bombardeio', 'move', self.home.state['active_planet'])
         for state in ('incapacitated', 'sealed_wreck'):
             while self.unit['state'] != state and self.unit['state'] != 'sealed_wreck':
                 known = len(self.battles)
@@ -593,7 +611,8 @@ class Fleets(Commander):
 
 
 class Casual(Commander):
-    """Comes back every six hours of the designed pace and gives the orders that are possible then. Builds defences only after an attack."""
+    """Comes back every six hours of the designed pace and gives the orders that are possible then. Builds defences only after an attack,
+    and no more after one of a Stargrave."""
     goals = TIERS
     pause = 6 * 3600
 
@@ -608,12 +627,16 @@ class Casual(Commander):
 
     def play(self):
         self.research()
-        if any(b['defender'] == self.empire for b in self.battles.values()):
-            self.arsenal = [('point_defense', 6)]
-        self.fight()
-        if self.owned('scout_hull') < 1 and self.day() > 1:
-            self.first_ship('scout_hull')
-        self.explore()
+        raids = [b for b in self.battles.values() if b['defender'] == self.empire]
+        if any(b['attacker_star'][0] for b in raids):  # Under a Stargrave it gives up: no defence, repair or ship any more.
+            next(self.story, None)
+        else:
+            if raids:
+                self.arsenal = [('point_defense', 6)]
+            self.fight()
+            if self.owned('scout_hull') < 1 and self.day() > 1:
+                self.first_ship('scout_hull')
+            self.explore()
         self.economy()
         self.neighbourhood()
 
@@ -708,10 +731,30 @@ class Guard(Commander):
             if ships and self.observe(name, 'ESPIONAGE', f'procura a Stargrave na órbita de {name}', ships, target_stellar_id=unit):
                 return self.capital(name)
 
+    def shown(self, unit):
+        """A current report shows this Stargrave: only then the server accepts an aim at one of its parts."""
+        return any(unit in (r['stellar_units']['value'] or {}) for r in self.look()['intelligence'] if r['status'] == 'CURRENT')
+
+    def spy(self, unit, orbit):
+        """One espionage of the Stargrave, when the Odyssey is home. False when the server says that the unit is not in this orbit."""
+        yield from self.wait(lambda: self.shown(unit) or self.docked('odyssey_hull'), 30)
+        ship = self.docked('odyssey_hull')[:1]
+        if self.shown(unit) or not ship:
+            return True
+        calls = len(self.api.calls)
+        fleet = self.send('ESPIONAGE', ship, (orbit['x'], orbit['y']), target_planet_id=orbit['id'], target_stellar_id=unit)
+        self.tell('espionagem da Stargrave', 'aceita', calls)
+        if fleet:
+            home = 2 * fleet['arrival_at'] - fleet['departure_at'] + .5
+            yield from self.wait(lambda: self.shown(unit) or time.time() > home)
+            self.note(f'a espionagem {"mostra" if self.shown(unit) else "não mostra"} a Stargrave')
+            return True
+        return 'indisponível nesta órbita' not in str(self.api.calls[-1].get('detail'))
+
     def hunt(self):
         """Attacks the Stargrave wherever it is: armament, then containment, then hull, while there is a fleet."""
         unit = self.star_battle()['attacker_star'][0]['id']
-        hurt, orbit, blind = {'weapons': 0, 'containment': 0}, None, False
+        hurt, orbit, spied = {'weapons': 0, 'containment': 0}, None, 0
         full = 12000
         while self.owned('leviathan_hull') + self.owned('aegis_hull') + self.owned('vanguard_hull'):
             ships = self.warships()
@@ -720,25 +763,20 @@ class Guard(Commander):
                 self.wake(1)
                 yield
                 continue
-            confirmed = any(unit in (r['stellar_units']['value'] or {}) for r in self.look()['intelligence'] if r['status'] == 'CURRENT')
-            if not confirmed and not blind and self.level('containment_warfare'):
-                spy = self.docked('odyssey_hull')[:1]
-                planet = orbit
-                if spy:
-                    calls = len(self.api.calls)
-                    self.send('ESPIONAGE', spy, (planet['x'], planet['y']), target_planet_id=planet['id'], target_stellar_id=unit)
-                    self.tell('espionagem da Stargrave', 'aceita', calls)
-                blind = not (yield from self.wait(lambda: any(unit in (r['stellar_units']['value'] or {}) for r in self.look()['intelligence']), 20))
-                continue
-            aim = {'target_stellar_id': unit}
             part = next((k for k, n in hurt.items() if n < full - 1), None)
-            if part and confirmed:
-                aim['target_subsystem'] = part
-            fleet = self.strike(f'ataque à Stargrave ({part or "casco"})', ships, orbit, **aim)
+            able = part and self.level('containment_warfare')
+            if able and spied < SPYINGS and self.owned('odyssey_hull') and not self.shown(unit):
+                spied += 1
+                if not (yield from self.spy(unit, orbit)):
+                    orbit = None
+                yield
+                continue
+            aim = {'target_subsystem': part} if able and self.shown(unit) else {}
+            fleet = self.strike(f'ataque à Stargrave ({"mira: " + part if aim else "sem mira"})', ships, orbit, target_stellar_id=unit, **aim)
             if not fleet:
                 detail = str(self.api.calls[-1].get('detail'))
                 if 'Contenção ainda protegida' in detail:
-                    fleet = self.strike('ataque à Stargrave (escudo)', ships, orbit, target_stellar_id=unit)
+                    fleet = self.strike('ataque à Stargrave (sem mira, contra o escudo)', ships, orbit, target_stellar_id=unit)
                 elif 'indisponível nesta órbita' in detail:
                     orbit = None
             if fleet:
