@@ -10,6 +10,7 @@ def stellar_fixture(populated, state, empire_id, now):
     project_id='83000000-0000-4000-8000-000000000001'
     unit_id='84000000-0000-4000-8000-000000000001'
     wreck_id='84000000-0000-4000-8000-000000000002'
+    bombarding_id='87000000-0000-4000-8000-000000000001'
     projects=[];modules=[];units=[]
     if populated:
         projects=[{'id':project_id,'project_id':project_id,'source_id':source_id,
@@ -30,6 +31,13 @@ def stellar_fixture(populated, state, empire_id, now):
              'custodian_empire_id':empire_id,'custody_version':1,'stocks':{},
              'integrity':{'hp':0,'shield':0,'subsystems':dict.fromkeys(stellar.MODULE_KINDS,0),
                           'defeated_at':now-200000}}]
+        # A bombardment under preparation, in the shape of `unit_views`: its owner may still cancel it.
+        order_id='88000000-0000-4000-8000-000000000001'
+        units.append({**units[0],'id':bombarding_id,'source_id':'82000000-0000-4000-8000-000000000004',
+            'project_id':'83000000-0000-4000-8000-000000000004',
+            'payload':{**units[0]['payload'],'energy':STELLAR_RULES['energy_capacity']-STELLAR_RULES['bombard_energy'],
+                'active_order_id':order_id,'active_action':'bombard'},
+            'cancellable':{'order_id':order_id,'target_planet_id':'40000000-0000-4000-8000-000000000001','until':now+7200}})
     for unit in units:
         unit['roles']={'operational_owner':unit['state']=='operational','historical_owner':True,
                        'custodian':unit['state']=='sealed_wreck','controller':True}
