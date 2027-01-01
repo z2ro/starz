@@ -10,10 +10,10 @@ import apiCatalog from './fixtures/fleet-api-catalog.json';
 import rules from './fixtures/screenRules.json';
 
 const NOW=1_800_000_000,FAILED='A última ordem não pôde ser concluída. Tente chamar a frota de volta; se o servidor recusar, avise o administrador.';
-const mock=vi.hoisted(()=>({api:vi.fn(),missions:[] as object[],operations:[] as object[],contacts:[] as object[],asked:[] as {queryKey:unknown[];enabled?:boolean}[]}));
+const mock=vi.hoisted(()=>({api:vi.fn(),missions:[] as object[],operations:[] as object[],contacts:[] as object[],asked:[] as {queryKey:unknown[];enabled?:boolean}[],/** The first answer about the universe is still on its way. */waiting:false}));
 vi.mock('../frontend/src/api/client',()=>({apiRequest:mock.api}));
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn().mockResolvedValue(undefined)}),useQuery:(query:{queryKey:unknown[];enabled?:boolean})=>{
- mock.asked.push(query);if(query.enabled===false)return {};const [key]=query.queryKey;
+ mock.asked.push(query);if(query.enabled===false)return {};const [key]=query.queryKey;if(mock.waiting&&key==='universe')return {};
  return {data:key==='stellar'?{projects:[],modules:[],contacts:mock.contacts,module_cargo:50}:key==='stellar-custody'?{operations:mock.operations}:{fleet_limit:2,missions:mock.missions,intelligence:[],players:[
   {id:'eu',name:'Eu',self:true,planets:[{id:'casa',x:0,y:0,index:1},{id:'colonia',x:6,y:0,index:2}]},{id:'rival',name:'Rival',self:false,planets:[{id:'deles',x:9,y:9,index:0}]},{id:'outro',name:'Outro',self:false,planets:[]}]}};
 }}));
@@ -32,7 +32,29 @@ const step=(name:RegExp)=>fireEvent.click(screen.getByRole('tab',{name}));
 const calculate=async()=>{step(/Lançamento/);fireEvent.click(screen.getByRole('button',{name:'Calcular missão'}));await screen.findByText(/^Tempo de viagem/);return screen.getByLabelText('Revisão da missão');};
 const send=()=>screen.getByRole('button',{name:/^Confirmar envio/});
 beforeEach(()=>{answer();});
-afterEach(()=>{cleanup();sessionStorage.clear();Object.assign(mock,{missions:[],operations:[],contacts:[],asked:[]});mock.api.mockReset();});
+afterEach(()=>{cleanup();sessionStorage.clear();Object.assign(mock,{missions:[],operations:[],contacts:[],asked:[],waiting:false});mock.api.mockReset();});
+
+it('says no limit of fleets before the server has answered',()=>{
+ mock.waiting=true;const state=empire(),shown=open(state);expect(document.body).not.toHaveTextContent(/undefined/);expect(screen.getByText('…')).toBeInTheDocument();expect(screen.queryByText(/frotas em trânsito/)).toBeNull();
+ mock.waiting=false;shown.rerender(view({...state}));expect(screen.getByText('0/2 frotas em trânsito.')).toBeInTheDocument();
+});
+it('names the class or the fleet that a button opens in the full screen',async()=>{
+ // No line fits in its page.
+ const height=vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(40),box=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue({height:100,width:300,top:0,left:0,right:300,bottom:100,x:0,y:0,toJSON:()=>({})});
+ try{
+  open(empire([{id:'longe',ship_ids:['b'],fuel_reserve:20}]),{ids:[]});
+  const list=within(screen.getByLabelText('Quantidade por classe'));await list.findByRole('button',{name:'Abrir Horizon em tela cheia →'});
+  fireEvent.click(list.getByRole('button',{name:'Próxima página · Quantidade por classe'}));expect(list.getByRole('button',{name:'Abrir frota em 3:0 em tela cheia →'})).toBeVisible();
+ }finally{height.mockRestore();box.mockRestore();}
+});
+it('names the ship that a button of "Por ID" opens in the full screen',async()=>{
+ const height=vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(40),box=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue({height:100,width:300,top:0,left:0,right:300,bottom:100,x:0,y:0,toJSON:()=>({})});
+ try{
+  open(empire([],['10000000-aaaa','20000000-bbbb']),{ids:[]});step(/^Por ID/);
+  const list=within(screen.getByLabelText('Naves individuais'));await list.findByRole('button',{name:'Abrir Horizon · 10000000 em tela cheia →'});
+  fireEvent.click(list.getByRole('button',{name:'Próxima página · Naves individuais'}));expect(list.getByRole('button',{name:'Abrir Horizon · 20000000 em tela cheia →'})).toBeVisible();
+ }finally{height.mockRestore();box.mockRestore();}
+});
 
 describe('the target of a mission',()=>{
  const unit=(id:string,owner_id:string,planet_id:string,state:string)=>({id,owner_id,planet_id,system_id:'s',state}),names=()=>within(screen.getByLabelText('Unidade estelar alvo')).getAllByRole('option',{hidden:true}).map(o=>o.textContent);

@@ -448,7 +448,7 @@ class PersistentStore:
         if old:
             from .stellar_transport import fleet_locked
             require(not any(fleet_locked(session,empire,f['id']) for f in old),'Frota retida com núcleo selado; âncora e recuperação precisam ser regularizadas.')
-            require(not set_aside.holds(session,empire,{f['id'] for f in old}),'Frota retida: a última ordem dela não pôde ser concluída. Chame a frota de volta ou avise o administrador.')
+            require(not set_aside.holds(session,empire,{f['id'] for f in old}),'Frota retida: a última ordem dela não pôde ser concluída. Tente chamar a frota de volta; se for recusado, avise o administrador.')
         capacity=sum(e.catalog.get('ships',x['hull_id']).cargo_capacity for x in ships)*(1+effect(e.catalog,s,'cargo'))
         if colony_modules:
             from .stellar import MODULE_CARGO
