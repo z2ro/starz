@@ -1,0 +1,284 @@
+"""What the diary tells: the work on a Stargrave and its loss, the wars of an ally, a fleet that comes home. On PostgreSQL."""
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest.mock import patch
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from starz import api
+from starz.data import DataValidationError
+from starz.db import models as m
+from starz.db.store import epoch, utc
+import test_empire_lifecycle as lifecycle_fixtures
+import test_many_empires as many_fixtures
+
+CORE = 'O núcleo selado ficou em órbita: depois de 24 h, o dono do planeta pode reivindicar ou conquistar a custódia dele.'
+
+
+class Diaries:
+    def place(self, empire):
+        return self.store.run(empire, lambda e: f'{e.system().planet.name} ({e.state.system_x}:{e.state.system_y})')
+
+    def since(self, before):
+        """The new lines of each empire, the newest first. The lines from before stay as they are."""
+        lines = []
+        for empire, old in before.items():
+            new = self.reports(empire)
+            self.assertEqual(new[len(new) - len(old):], old)
+            lines.append(new[:len(new) - len(old)])
+        return lines
+
+    def diaries(self, *empires):
+        return {empire: self.reports(empire) for empire in empires}
+
+    def at_once(self, *calls):
+        barrier = Barrier(len(calls))
+
+        def send(call):
+            barrier.wait(timeout=10)
+            try:
+                call()
+            except DataValidationError:
+                pass
+        with ThreadPoolExecutor(len(calls)) as pool:
+            list(pool.map(send, calls))
+
+
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
+class Allies(Diaries, lifecycle_fixtures.Universe):
+    """Ana is the ally of bia. Caio is the enemy of bia, and davi is nobody's ally."""
+    def setUp(self):
+        super().setUp()
+        self.ana, self.bia, self.caio, self.davi = self.all = [self.player(name) for name in ('ana', 'bia', 'caio', 'davi')]
+        self.now[0] += 8 * lifecycle_fixtures.DAY  # After the protection.
+        self.ally(self.ana, self.bia)
+
+    def ally(self, a, b):
+        self.intent(a, b, 'propose')
+        self.intent(b, a, 'accept')
+
+    def peace(self, a, b):
+        self.intent(a, b, 'neutral')
+        self.intent(b, a, 'accept')
+
+    def test_an_ally_reads_of_the_war_and_of_the_peace_and_nobody_else_does(self):
+        # The one that declares the war, and the one that it is declared to.
+        for first, second in ((self.bia, self.caio), (self.caio, self.bia)):
+            before = self.diaries(*self.all)
+            self.intent(first, second, 'war')
+            self.store.tick()
+            ana, bia, caio, davi = self.since(before)
+            self.assertEqual((ana, len(bia), len(caio), davi), (['Seu aliado bia entrou em guerra com caio.'], 1, 1, []))
+            before = self.diaries(*self.all)
+            self.intent(first, second, 'neutral')
+            self.assertEqual(self.since(before)[0], [])
+            self.intent(second, first, 'accept')
+            ana, bia, caio, davi = self.since(before)
+            self.assertEqual((ana, len(bia), len(caio), davi), (['Seu aliado bia fez as pazes com caio.'], 2, 2, []))
+
+    def test_a_repeated_declaration_is_no_new_war(self):
+        self.intent(self.bia, self.caio, 'war')
+        before = self.diaries(self.ana)
+        self.intent(self.caio, self.bia, 'neutral')
+        self.intent(self.bia, self.caio, 'war')  # Refuses the peace.
+        self.assertEqual(self.since(before), [[]])
+
+    def test_two_requests_at_once_are_one_war_and_one_peace(self):
+        before = self.diaries(self.ana)
+        self.at_once(*[lambda: self.intent(self.bia, self.caio, 'war'), lambda: self.intent(self.caio, self.bia, 'war')] * 2)
+        self.intent(self.bia, self.caio, 'neutral')
+        self.at_once(*[lambda: self.intent(self.caio, self.bia, 'accept')] * 3)
+        self.assertEqual(self.since(before), [['Seu aliado bia fez as pazes com caio.', 'Seu aliado bia entrou em guerra com caio.']])
+
+    def test_an_ally_of_both_sides_reads_one_line(self):
+        self.ally(self.caio, self.ana)
+        before = self.diaries(self.ana)
+        self.intent(self.bia, self.caio, 'war')
+        self.peace(self.caio, self.bia)
+        self.assertEqual(self.since(before), [['Seus aliados bia e caio fizeram as pazes.',
+                                               'Seus aliados bia e caio entraram em guerra.']])
+
+    def test_a_broken_alliance_is_told_to_the_other_allies_and_a_former_ally_reads_nothing(self):
+        self.ally(self.bia, self.davi)
+        before = self.diaries(self.davi)
+        self.intent(self.ana, self.bia, 'war')
+        self.assertEqual(self.since(before), [['Seu aliado bia entrou em guerra com ana.']])
+        before = self.diaries(self.ana)
+        self.intent(self.bia, self.caio, 'war')
+        self.assertEqual(self.since(before), [[]])
+
+    def test_an_ally_reads_of_the_extinction_once(self):
+        self.intent(self.bia, self.caio, 'war')
+        before = self.diaries(self.ana, self.caio, self.davi)
+        self.extinguish(self.bia)
+        self.store.tick()
+        self.assertEqual(self.since(before), [['O império de bia, seu aliado, foi extinto.'], [], []])
+
+    def test_an_ally_that_cannot_be_brought_forward_stops_neither_a_war_nor_an_extinction(self):
+        self.ally(self.davi, self.bia)
+        before, engines = self.diaries(self.davi), self.store.engines
+
+        def broken(session, universe_id, stamp, only=None):
+            if only == {self.ana}:
+                raise RuntimeError('broken empire')
+            return engines(session, universe_id, stamp, only)
+        with patch.object(self.store, 'engines', broken), self.assertLogs('starz.orders', 'ERROR') as logs:
+            self.intent(self.bia, self.caio, 'war')
+            self.expire(self.bia, self.now[0])
+            self.store.tick()
+        self.assertEqual(sum('cannot read of its ally' in line for line in logs.output), 2)
+        self.assertEqual(self.relation(self.bia, self.caio), 'neutral')
+        self.assertIsNotNone(self.empire(self.bia).extinct_at)
+        self.assertEqual(self.since(before), [['O império de bia, seu aliado, foi extinto.', 'Seu aliado bia entrou em guerra com caio.']])
+
+
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
+class OneDiary(Diaries, lifecycle_fixtures.Universe):
+    def setUp(self):
+        super().setUp()
+        self.a = self.player('ana', rich=True)
+
+    def shown(self, empire):
+        """Registros, and Relatórios > Diário, without the welcome that neither of the two shows."""
+        records = [line for line in self.store.run(empire, api.state_snapshot)['notices'] if not line.startswith('Universo persistente:')]
+        return records, self.store.transaction(empire, self.store.overview)['reports']
+
+    def test_an_arrival_and_a_building_stand_in_both_with_their_time(self):
+        sent = self.send(self.a, 'SURVEY', None, self.ships(self.a, 'scout_hull'), x=1, y=0)
+        self.now[0] = sent['arrival_at'] + 50
+        records, diary = self.shown(self.a)
+        self.assertEqual(records, [line['message'] for line in diary][:5])
+        arrival = next(line for line in diary if 'chegou ao sistema de destino' in line['message'])
+        self.assertEqual(arrival['at'], sent['arrival_at'])
+        self.assertFalse(any(line['message'].startswith('Universo persistente:') for line in diary))
+
+    def test_a_proposal_that_comes_again_moves_to_the_top_of_both(self):
+        b = self.player('bia')
+        for intent in ('propose', 'neutral', 'propose'):
+            self.now[0] += 1
+            self.intent(b, self.a, intent)
+        records, diary = self.shown(self.a)
+        self.assertEqual(records, ['bia propôs uma aliança.', 'bia propôs a paz.'])
+        self.assertEqual(diary, [{'at': self.now[0], 'message': records[0]}, {'at': self.now[0] - 1, 'message': records[1]}])
+        # The next line comes after it, with a number of its own.
+        self.store.run(self.a, lambda e: self.store.report(e, 'Uma linha nova.'))
+        self.assertEqual(self.shown(self.a)[0][0], 'Uma linha nova.')
+
+    def test_a_report_that_is_older_than_the_last_hundred_lines_stays(self):
+        self.store.run(self.a, lambda e: self.store.report(e, 'Batalha antiga.'))
+        self.now[0] += 1
+        with Session(self.db) as session, session.begin():
+            last = session.scalar(select(m.Notice.sequence).where(m.Notice.empire_id == self.a).order_by(m.Notice.sequence.desc()).limit(1))
+            session.add_all(m.Notice(empire_id=self.a, message=f'Linha {n}.', sequence=last + n, created_at=utc(self.now[0])) for n in range(1, 101))
+        diary = self.shown(self.a)[1]
+        self.assertEqual((len(diary), diary[0]['message'], diary[-1]), (101, 'Linha 100.', {'at': self.now[0] - 1, 'message': 'Batalha antiga.'}))
+
+
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
+class Homecoming(Diaries, lifecycle_fixtures.Universe):
+    def come_home(self, fleet, lost=()):
+        self.now[0] = fleet['arrival_at']
+        self.store.tick()
+        if lost:
+            with Session(self.db) as session, session.begin():
+                for ship in lost:
+                    session.delete(session.get(m.FleetShip, {'fleet_id': UUID(fleet['id']), 'ship_id': UUID(ship)}))
+                    session.flush()
+                    session.delete(session.get(m.Ship, UUID(ship)))
+        back = self.one(m.UniverseOrder, m.UniverseOrder.kind == 'mission', m.UniverseOrder.resolved == False)
+        self.now[0] = epoch(back.due_at)
+        self.store.tick()
+        self.store.tick()
+
+    def test_a_fleet_says_how_many_ships_return_and_where(self):
+        a = self.player('ana', rich=True)
+        self.store.run(a, lambda e: e.state.system_knowledge.update({'1:0': self.now[0]}))
+        for hulls, lost, text in ((1, 0, '1 nave'), (3, 0, '3 naves'), (3, 1, '2 de 3 naves'), (3, 2, '1 de 3 naves')):
+            with self.subTest(text):
+                ships, before = self.ships(a, *['scout_hull'] * hulls), self.diaries(a)
+                self.come_home(self.send(a, 'SURVEY', None, ships, x=1, y=0), ships[:lost])
+                self.assertEqual(self.since(before), [[f'Frota de exploração retornou a {self.place(a)} com {text}.']])
+
+    def test_a_fleet_that_was_on_its_way_before_this_rule_says_only_how_many_return(self):
+        a = self.player('ana', rich=True)
+        fleet, before = self.send(a, 'SURVEY', None, self.ships(a, 'scout_hull', 'scout_hull'), x=1, y=0), self.diaries(a)
+        with Session(self.db) as session, session.begin():
+            order = session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.kind == 'mission'))
+            order.payload = {key: value for key, value in order.payload.items() if key != 'ships'}
+        self.come_home(fleet)
+        self.assertEqual(self.since(before), [[f'Frota de exploração retornou a {self.place(a)} com 2 naves.']])
+
+
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
+class Stargraves(Diaries, many_fixtures.Universe):
+    prepare = many_fixtures.PartiesOfAnOrder.prepare
+    commission = many_fixtures.PartiesOfAnOrder.commission
+    adopt = many_fixtures.PartiesOfAnOrder.adopt
+    order = many_fixtures.PartiesOfAnOrder.order
+    besieged = many_fixtures.PartiesOfAnOrder.besieged
+
+    def test_the_owner_reads_of_each_phase_and_of_the_commissioning_once(self):
+        store, now, a, b, project, unit = self.commission()
+        self.adopt(store, now, a, b)
+        self.store.tick()
+        system = self.one(m.StarSystem, m.StarSystem.id == self.one(m.StellarUnit, m.StellarUnit.id == UUID(unit)).system_id)
+        kinds = ('Contenção', 'Escudos', 'Controle', 'Propulsão', 'Armamentos')
+        lines = [f'Projeto estelar {system.x}:{system.y}: fase {n} de 5 ({kind}) concluída.' for n, kind in enumerate(kinds, 1)]
+        lines[-1] += ' A Stargrave foi comissionada.'
+        self.assertEqual([line for line in self.reports(a) if 'Projeto' in line or 'comission' in line], lines[::-1])
+        self.assertFalse(any('Projeto' in line or 'Stargrave' in line for line in self.reports(b)))
+
+    def weaken(self, unit):
+        with Session(self.db) as session, session.begin():
+            row = session.get(m.StellarUnit, UUID(unit))
+            row.payload = {**row.payload, 'hp': 1, 'shield': 0, 'subsystems': {**row.payload['subsystems'], 'shielding': 0}}
+
+    def destroy(self, **extra):
+        """Bia destroys the Stargrave of ana above her planet, and carla looks on."""
+        a, b, unit, planet = self.besieged()
+        other = self.player('carla')
+        self.weaken(unit)
+        ship = self.store.run(b, lambda e: e.build_ship('vanguard_hull', now=e.state.last_updated))
+        self.now[0] = ship['ready_at']
+        sent, before = self.send(b, 'ATTACK', planet, [ship['id']], target_stellar_id=unit, **extra), self.diaries(a, b, other)
+        self.now[0] = sent['arrival_at']
+        self.at_once(*[self.store.tick] * 3)
+        self.assertEqual(self.one(m.StellarUnit, m.StellarUnit.id == UUID(unit)).state, 'sealed_wreck')
+        return a, b, unit, before
+
+    def test_both_sides_read_that_a_stargrave_was_destroyed_and_nobody_else_does(self):
+        a, b, unit, before = self.destroy()
+        place, names = self.place(b), [self.empire(empire).name for empire in (a, b)]
+        battle = f'Batalha em {place}: sem vencedor. Consulte o relatório detalhado.'
+        self.assertEqual(self.since(before), [
+            [f'Sua Stargrave foi destruída por {names[1]} em {place}. {CORE}', battle],
+            [f'Você destruiu a Stargrave de {names[0]} em {place}. {CORE}', battle], []])
+
+    def test_a_stargrave_that_dies_in_its_own_attack_and_what_its_operations_say(self):
+        store, now, a, b, _, unit = self.commission()
+        self.adopt(store, now, a, b)
+        home = self.home(a)
+        move, before = self.order(a, 'move', unit, home), self.diaries(a)
+        self.now[0] = move['arrival_at']
+        self.store.tick()
+        self.assertEqual(self.since(before), [[f'Operação Stargrave: movimento para {self.place(a)} concluído.']])
+        self.store.run(b, self.enrich)
+        self.ships(b, *['vanguard_hull'] * 5)
+        self.intent(a, b, 'war')
+        attack = self.order(a, 'attack', unit, self.home(b))
+        self.weaken(unit)
+        before, self.now[0] = self.diaries(a, b), attack['arrival_at']
+        self.store.tick()
+        place, (ana, bia) = self.place(b), [self.empire(empire).name for empire in (a, b)]
+        mine, theirs = self.since(before)
+        self.assertEqual(mine[:2], [f'Operação Stargrave: ataque orbital em {place} concluído.', f'Sua Stargrave foi destruída por {bia} em {place}. {CORE}'])
+        self.assertEqual(theirs[0], f'Você destruiu a Stargrave de {ana} em {place}. {CORE}')
+        self.assertEqual((len(mine), len(theirs)), (3, 2))
+
+
+if __name__ == '__main__':
+    unittest.main()
