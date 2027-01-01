@@ -46,15 +46,18 @@ experimental, não um casco convencional.
 - **Produção:** nível × `1,08^(nível−1)` × bônus tecnológico da atividade. Automação
   aumenta outputs do processamento sem aumentar os inputs; mineração aumenta extração;
   metalurgia/componentes multiplicam seu output específico. Não há produção gratuita
-  quando faltam inputs. Energia e força de trabalho crescem linearmente por nível.
+  quando faltam inputs. A força de trabalho e o consumo de energia crescem linearmente;
+  a geração cresce mais 15% por nível.
+- **Poço de voláteis:** pode ser construído sem trabalhadores livres; quando fica pronto, ocupa os dele.
+  O último do planeta não pode ser demolido, mas mísseis e bombardeio ainda podem destruí-lo.
 - **Pesquisa por nível:** custo base × `1,7^nívelAtual`; trabalho base × `1,55^nívelAtual`.
   Pré-requisitos possuem níveis explícitos e infraestrutura local. Preview explica custo,
   trabalho, ETA e modificadores atuais/próximos antes de pagar.
 - **Capacidade:** 2 + Computação frotas simultâneas em trânsito; 1 + Astrofísica mundos
   possuídos ou em colonização. Slots não limitam frotas estacionadas.
-- **Armazenamento:** 100.000 unidades por recurso × `1,7^nívelArmazenamento`.
-  Excedentes de produção são descartados no limite; transferências também ficam
-  sujeitas ao limite no próximo avanço. Não há armazém imperial compartilhado.
+- **Armazenamento:** 140.000 (brutos), 87.500 (processados) e 70.000 (combustíveis) por recurso,
+  × 1,6 por nível de Armazém planetário e × 1,7 por nível de Armazenamento modular. A produção para
+  no limite. O que chega acima do limite é mantido. Não há armazém imperial compartilhado.
 - Limite técnico de segurança deste protótipo: **50 níveis** por linha/estrutura,
   100 naves selecionáveis por missão. Não há final obrigatório.
 
@@ -96,6 +99,10 @@ locais e as estruturas do planeta alvo. Saque continua limitado ao estoque/carga
 é entregue no retorno; se a carga não leva 25% de cada estoque, todos são cortados na mesma proporção. [Planetary Defense 1.0](planetary-defense.md) documenta as
 seis categorias, mísseis estratégicos, fórmulas, reparos e migração das baterias antigas.
 
+O tiro da Stargrave segue de nave em nave: o dano que sobra quando ele destrói uma nave vai para a
+próxima. Ele acaba na nave que não destrói, na última nave, ou no primeiro alvo quando este é uma
+estrutura, outra Stargrave ou um subsistema mirado ([balanceamento 4.9](game-design/balance.md)).
+
 Diplomacia permite declarar guerra, propor aliança/paz e aceitar a proposta da outra
 parte. Nenhuma dessas operações pode agir como outro império. Um ato que muda a relação ou a
 proposta aberta também vai para o diário do outro lado, com o nome de quem agiu; repetir o mesmo
@@ -123,7 +130,8 @@ administrador.
   importam ao digitar. O banco guarda só o SHA-256 dele.
 - **`POST /api/auth/recover`** (`username`, `code`, `password`: a senha nova): troca a senha,
   encerra as sessões da conta, abre uma nova e responde com outro código; o usado deixa de
-  valer. Nome errado e código errado têm a mesma resposta. Um império extinto volta como no login.
+  valer. Nome errado e código errado têm a mesma resposta. Se o império foi extinto, a
+  conta funda outro, como no login.
 - **`POST /api/auth/recovery-code`** (`password`: a senha atual), com sessão: dá um código novo e
   anula o anterior. Contas criadas antes desta versão começam sem código e o pedem aqui.
   `has_recovery_code` em `GET /api/auth/me` diz se a conta tem um.
@@ -267,7 +275,7 @@ de lado, e as requisições do jogador dele são recusadas até o dado ser corri
   quando o administrador a repete: a frota volta à origem com a carga, os mísseis se autodestroem e a
   Stargrave conclui sem combate, mesmo que o planeta já tenha outro dono. Se o erro continua, a ordem é
   posta de lado. O jogador que já consegue jogar também pode chamar a frota de volta.
-- **Ordem com alvo ilegível:** a extinção não mexe nela.
+- **Ordem com alvo ilegível:** a extinção não mexe nela, e o log recebe uma entrada com o id da ordem.
 - **Contrato:** a devolução para uma parte que não pode ser avançada vira uma ordem nova, posta de lado
   até o administrador a repetir. Um contrato ilegível fica como está, salvo se a ordem é do império
   extinto: aí termina com ele, sem devolução.
@@ -276,8 +284,35 @@ de lado, e as requisições do jogador dele são recusadas até o dado ser corri
 
 Se a própria extinção levanta um erro, seus efeitos são desfeitos por inteiro, o log recebe uma entrada
 com o id do império e o servidor segue sem ela. Ele tenta de novo depois de reiniciar. Até lá o império
-continua no universo. Se o jogador entra antes disso, encontra o império antigo, sem mensagem de
-extinção, e os 365 dias recomeçam. Uma falha do banco repete tudo no próximo heartbeat.
+continua no universo. Se o jogador entra antes disso, ou usa uma sessão aberta, encontra o império
+antigo, sem mensagem de extinção, e os 365 dias recomeçam. Uma falha do banco repete tudo no próximo heartbeat.
+
+#### Voltar à versão anterior
+
+A versão anterior, da revisão `d11000000001`, não põe ordens de lado. Um erro numa ordem ou numa
+extinção para o heartbeat dela. Por isso, antes do downgrade e com esta versão ainda no ar, esvazie
+duas listas:
+
+- **Ordens postas de lado** (`python -m starz.orders`): repita cada uma. Corrija a que falhar de novo.
+- **Ordens com a nota `extinct`:** o heartbeat da versão anterior falha com um transporte destes
+  (`AttributeError`). Para achá-las:
+
+  ```sql
+  SELECT id, due_at FROM universe_order WHERE NOT resolved AND payload ? 'extinct';
+  ```
+
+  Corrija o dado que impede o império delas de avançar, reinicie, repita as que foram postas de lado e
+  espere o vencimento das outras. Marcar um transporte como resolvido perde a carga.
+
+Procure no log `cannot become extinct`: o heartbeat da versão anterior pararia nesse erro. Corrija a
+causa. Depois:
+
+1. Reverta o merge.
+2. Pare o servidor.
+3. Rode `alembic downgrade d11000000001` com os arquivos desta versão.
+4. Suba a versão anterior.
+
+Se uma estrela foi usada duas vezes, o downgrade deixa de fora a regra antiga de unicidade.
 
 Os geradores, modelos, shaders e paleta aprovados permanecem os mesmos. Planet View
 mantém IMAGE/PROCEDURAL e fallback. O console também tem imagem de fallback.
