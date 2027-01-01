@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
@@ -162,4 +162,37 @@ it.each([[322.58,false],[322.57,true]])('says in the costs that a resource is mi
  render(<Costs catalog={rawCatalog as unknown as Catalog} state={state} values={{volatiles:400/1.24}}/>);// 322,5806…
  const row=screen.getByRole('listitem');expect(row.classList.contains('ux-missing')).toBe(missing);
  if(missing)expect(row).toHaveTextContent(/Faltam/);else{expect(row).not.toHaveTextContent(/Faltam/);expect(row).toHaveTextContent('322,6 disponíveis');}
+});
+
+describe('an order of a building is seen where it was given',()=>{
+ const NOW=1_800_000_000;
+ afterEach(()=>vi.useRealTimers());
+ /** A Processador at level 1 and the works of it, whose quote counts them. */
+ function panel(ends:number[],execute=vi.fn().mockResolvedValue({})){
+  const state=planetSnapshot();Object.assign(state,{observed_at:NOW,districts:{processor:1},construction:ends.map(left=>({id:'processor',started_at:NOW,complete_at:NOW+left}))});state.population.available=100;state.stocks={raw_ore:100};
+  const districts=(rawCatalog as Catalog).districts.slice(0,1).map(d=>({...d,id:'processor',name:'Processador',requires:[],workforce:0,energy_consumption:0})),level=1+ends.length;
+  mocks.context={state,catalog:{...rawCatalog as Catalog,districts,technologies:[]},activePlanetId:'planet-test',execute,busy:false,setFeedback:vi.fn()};
+  mocks.universe={data:{buildings:[{id:'processor',level,next_level:level+1,cost:{raw_ore:10},duration:10,production_multiplier:level+1}]},isFetching:false};
+  return execute;
+ }
+ const view=()=><MemoryRouter><DevelopmentView/></MemoryRouter>,inspector=()=>screen.getByRole('region',{name:'Detalhe da instalação'});
+ it('says the level under way, its time, and that the button asks for another one',()=>{
+  vi.useFakeTimers();panel([]);const shown=render(view());expect(inspector()).toHaveTextContent('NÍVEL 1 → 2');expect(screen.getByRole('button',{name:'Construir Processador'})).toBeEnabled();expect(inspector().querySelector('.order-note')).toBeNull();
+  panel([1380]);shown.rerender(view());expect(inspector()).toHaveTextContent('Nível 2 em obra: pronto em 23min.');expect(inspector()).toHaveTextContent('NÍVEL 1 → 2 EM OBRA');expect(inspector()).toHaveTextContent('Resultado do nível 3');
+  const order=screen.getByRole('button',{name:'Pedir também o nível 3'});expect(screen.queryByRole('button',{name:'Construir Processador'})).toBeNull();
+  // Right after the button: in the full screen of a phone, what follows the first button stays in view.
+  expect(order.nextElementSibling).toHaveClass('order-note');
+  act(()=>void vi.advanceTimersByTime(1340000));expect(inspector()).toHaveTextContent('pronto em 40s');
+ });
+ it('names two levels under way in the order in which they end',()=>{panel([1380,600]);render(view());expect(inspector()).toHaveTextContent('Nível 2 em obra: pronto em 10min. Nível 3 em obra: pronto em 23min.');expect(screen.getByRole('button',{name:'Pedir também o nível 4'})).toBeTruthy();});
+ it('sends one order for a double click, also when the answer comes between both clicks, and takes the next one later',async()=>{
+  vi.useFakeTimers();const execute=panel([]);const shown=render(view());fireEvent.click(screen.getByRole('button',{name:'Construir Processador'}));
+  panel([1380],execute);await act(async()=>{await Promise.resolve();shown.rerender(view());});
+  fireEvent.click(screen.getByRole('button',{name:'Pedir também o nível 3'}));expect(execute).toHaveBeenCalledTimes(1);
+  await act(async()=>void await vi.advanceTimersByTimeAsync(800));fireEvent.click(screen.getByRole('button',{name:'Pedir também o nível 3'}));expect(execute).toHaveBeenCalledTimes(2);
+ });
+ it('takes an order again after a refusal',async()=>{
+  vi.useFakeTimers();const execute=panel([],vi.fn().mockRejectedValue(new Error('recusada')));render(view());fireEvent.click(screen.getByRole('button',{name:'Construir Processador'}));
+  await act(async()=>void await vi.advanceTimersByTimeAsync(800));fireEvent.click(screen.getByRole('button',{name:'Construir Processador'}));expect(execute).toHaveBeenCalledTimes(2);
+ });
 });
