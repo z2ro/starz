@@ -39,3 +39,9 @@
  .pixel-game .ux-development .ux-recruit .ux-costs li{padding:2px 6px;gap:0 4px}
  .pixel-game .ux-development .ux-recruit .ux-costs li>small{grid-column:1/-1}
 }
+/* On an upright tablet each cost takes a whole line, so its time stays in one line and the orders below stay in reach. */
+@media(min-width:701px) and (max-width:900px) and (min-height:501px){
+ .pixel-game .master-ui .ux-development .build-review .ux-costs{display:grid;grid-template-columns:minmax(0,1fr)}
+ .pixel-game .ux-development .build-review .ux-costs li{padding:4px 10px;gap:0 6px}
+ .pixel-game .ux-development .build-review .ux-costs li>small{padding-left:0}
+}
