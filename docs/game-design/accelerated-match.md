@@ -79,7 +79,7 @@ Nesta partida não encurtavam com `STARZ_SPEED`: proteção (7 dias reais), exti
 
 Uma conta nova começa sem nenhuma instalação, e no planeta natal o primeiro nível de oito delas não custa nada ([persistent-first-session.md](../ux/persistent-first-session.md)). As tabelas acima são do começo antigo, que dava também Campo solar 5 e Distrito civil 2: cerca de 8.900 de Liga e 1.780 de Componentes além desses primeiros níveis. Por isso os estoques do começo passaram de 4.000 para **13.000 de Liga** e de 1.800 para **3.600 Componentes**.
 
-"Antes" é o começo antigo, "sem nada" o começo vazio com os estoques antigos, e "agora" o começo vazio com os estoques novos.
+"Antes" é o começo antigo, "sem nada" o começo vazio com os estoques antigos, e "agora" o começo vazio com os estoques novos. Essas três colunas e as faixas foram medidas antes da junção com a `main` de 01/01/2027, em que nenhum minério é gasto por nada ([balance.md](balance.md)). Os números do código junto estão em "Depois da junção", abaixo.
 
 **Sempre presente** (`python scripts/balance/simulate.py 45`; a faixa é de 7 passos de tempo, de 200 a 420 s):
 
@@ -101,9 +101,21 @@ Uma conta nova começa sem nenhuma instalação, e no planeta natal o primeiro n
 | Tier V | 31,38 | 36,88 | 32,62 |
 | Ciência da Stargrave | 37,62 | 43,12 | 38,12 |
 
-Quem vem poucas vezes volta aos tiers II e III de antes ou mais cedo. O IV vem 2,3 dias depois, o V 1,2 e a ciência da Stargrave 0,5. O começo antigo tinha duas equipes de construção desde o primeiro minuto; agora a segunda vem com o nível 2 do Distrito civil, e o guia diz isso.
+Antes da junção, quem vem poucas vezes voltava aos tiers II e III de antes ou mais cedo. O IV vinha 2,3 dias depois, o V 1,2 e a ciência da Stargrave 0,5. O começo antigo tinha duas equipes de construção desde o primeiro minuto; agora a segunda vem com o nível 2 do Distrito civil, e o guia diz isso.
 
-**A partida inteira** (`scripts/playtest/run.sh`, 1500×, 40 min, uma execução de cada), contra a de [match-with-a-war.md](match-with-a-war.md):
+**Depois da junção** com a `main`, no código de `1abef83`, com os dois comandos acima (a `main` é a de `b6764b8`, com o começo antigo e o mesmo `simulate.py`):
+
+| Marco (dia) | Sempre presente: `main` | Sempre presente: agora | A cada 6 h: `main` | A cada 6 h: agora |
+|---|---|---|---|---|
+| Tier II | 1,08 | 0,93 | 2,62 | 1,62 |
+| Tier III | 5,21 | 5,03 | 6,12 | 6,12 |
+| Tier IV | 16,31 | 16,11 | 16,88 | 18,88 |
+| Tier V | 29,51 | 30,57 | 30,12 | 32,12 |
+| Ciência da Stargrave | 34,62 | 36,11 | 35,62 | 38,88 |
+
+Os tiers II e III continuam iguais ou mais cedo. Quem está sempre presente chega ao V 1,1 dia depois e à ciência da Stargrave 1,5; quem vem a cada 6 h chega ao IV e ao V 2,0 dias depois e à ciência da Stargrave 3,3. A faixa dos passos de tempo não foi refeita.
+
+**A partida inteira** (`scripts/playtest/run.sh`, 1500×, 40 min, uma execução de cada; **todos os números desta tabela são de antes da junção**, e a partida não foi refeita), contra a de [match-with-a-war.md](match-with-a-war.md):
 
 | Marco (dia), antes → sem nada → agora | direta | frotas | casual | guarda |
 |---|---|---|---|---|
