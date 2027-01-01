@@ -22,7 +22,8 @@ function StellarWorkspace({context}:{context:ShellContext}){
  const stellar=useStellar(activePlanetId),custody=useCustody(activePlanetId);
  const [params,setParams]=useSearchParams(),tab=['projects','modules','units','custody'].includes(params.get('tab')??'')?params.get('tab')!:'projects';
  const [projectId,setProjectId]=useState(''),[kind,setKind]=useState<Subsystem>('containment'),[x,setX]=useState(state.system.x),[y,setY]=useState(state.system.y),[unitId,setUnitId]=useState(''),[unitArea,setUnitArea]=useState('status'),[mobileArea,setMobileArea]=useState('detail');
- const [error,setError]=useState(''),{resting,give}=useSingleOrder(state,{also:[stellar.dataUpdatedAt,custody.dataUpdatedAt],freeOnRefusal:true});
+ // Only the orders of the custody read the answer about it: the others do not wait for that request, which may fail alone.
+ const [error,setError]=useState(''),{resting,give}=useSingleOrder(state,{also:tab==='custody'?[stellar.dataUpdatedAt,custody.dataUpdatedAt]:[stellar.dataUpdatedAt],freeOnRefusal:true});
  const retry=useRef<{body:string;key:string}|undefined>(undefined),last=useRef<{path:string;at:number}|undefined>(undefined);
  const data=stellar.data,project=data?.projects.find(p=>p.id===projectId)??data?.projects[0];
  const units=custody.data?.units??data?.units??[],unit=units.find(u=>u.id===unitId)??units[0];

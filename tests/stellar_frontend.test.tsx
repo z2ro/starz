@@ -10,13 +10,13 @@ import {duration} from '../frontend/src/app/format';
 import {ApiError} from '../frontend/src/api/client';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import catalog from './fixtures/fleet-api-catalog.json';
-const mock=vi.hoisted(()=>({api:vi.fn(),answeredAt:undefined as number|undefined,industry:{},stellar:{} as StellarSnapshot,custody:{units:[] as StellarUnit[],operations:[]},invalidate:vi.fn().mockResolvedValue(undefined)}));
-vi.mock('../frontend/src/universe/stellar',async importOriginal=>({...await importOriginal<typeof import('../frontend/src/universe/stellar')>(),useStellar:()=>({data:mock.stellar,dataUpdatedAt:mock.answeredAt}),useCustody:()=>({data:mock.custody,dataUpdatedAt:mock.answeredAt})}));
+const mock=vi.hoisted(()=>({api:vi.fn(),answeredAt:undefined as number|undefined,/** The custody answers at its own time, when a test sets it. */custodyAt:undefined as number|undefined,industry:{},stellar:{} as StellarSnapshot,custody:{units:[] as StellarUnit[],operations:[]},invalidate:vi.fn().mockResolvedValue(undefined)}));
+vi.mock('../frontend/src/universe/stellar',async importOriginal=>({...await importOriginal<typeof import('../frontend/src/universe/stellar')>(),useStellar:()=>({data:mock.stellar,dataUpdatedAt:mock.answeredAt}),useCustody:()=>({data:mock.custody,dataUpdatedAt:mock.custodyAt??mock.answeredAt})}));
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{empire_id:'self',players:[{id:'self',name:'Meu império',self:true,planets:[{id:'home',x:0,y:0,index:0}]},{id:'other',name:'Outro império',self:false,planets:[{id:'target',x:1,y:0,index:0}]}],intelligence:[]}})}));
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:mock.invalidate})}));
 vi.mock('../frontend/src/api/client',async importOriginal=>({...await importOriginal<typeof import('../frontend/src/api/client')>(),apiRequest:mock.api}));
 vi.mock('../frontend/src/components/ships/ShipPreviewScene',()=>({default:()=> <p>Modelo aprovado</p>}));
-beforeEach(()=>{mock.answeredAt=undefined;mock.industry={};mock.api.mockReset().mockResolvedValue({});const unit:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:'home',state:'operational',roles:{operational_owner:true,historical_owner:true,custodian:false,controller:true},payload:{hp:100,shield:50,energy:1000,subsystems:{containment:100,shielding:100,control:100,propulsion:100,weapons:100}}};mock.stellar={projects:[],modules:[],units:[unit],contacts:[],profile:'experimental-stellar-v1',experimental:true,module_cargo:50,module_cost:{components:100},module_work:600,phase_seconds:600,phases:[]};mock.custody={units:[unit],operations:[]};});
+beforeEach(()=>{mock.answeredAt=mock.custodyAt=undefined;mock.industry={};mock.api.mockReset().mockResolvedValue({});const unit:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:'home',state:'operational',roles:{operational_owner:true,historical_owner:true,custodian:false,controller:true},payload:{hp:100,shield:50,energy:1000,subsystems:{containment:100,shielding:100,control:100,propulsion:100,weapons:100}}};mock.stellar={projects:[],modules:[],units:[unit],contacts:[],profile:'experimental-stellar-v1',experimental:true,module_cargo:50,module_cost:{components:100},module_work:600,phase_seconds:600,phases:[]};mock.custody={units:[unit],operations:[]};});
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks();});
 function mount(tab='projects',shipCount=0,speed?:number,setFeedback=vi.fn()){const state=planetSnapshot();state.speed=speed;Object.assign(state.capacities,mock.industry);if(shipCount)state.ships=Array.from({length:shipCount},(_,i)=>({id:`ship-${i}`,hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:1,mass:1,ready_at:0}));state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return render(<MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>);}
 it('keeps the UUID idempotency key on retry and surfaces the exact server blocker',async()=>{mock.api.mockRejectedValueOnce(new ApiError('Estrela já reservada.',400));mount();fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));expect(await screen.findByRole('alert')).toHaveTextContent('Estrela já reservada.');fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));await waitFor(()=>expect(mock.api).toHaveBeenCalledTimes(2));const first=JSON.parse(mock.api.mock.calls[0][1].body),second=JSON.parse(mock.api.mock.calls[1][1].body);expect(first.planet_id).toBe('home');expect(first.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);expect(second.idempotency_key).toBe(first.idempotency_key);expect(mock.api.mock.calls[0][0]).toBe('/api/universe/stellar/reserve');});
@@ -90,7 +90,7 @@ describe('one order for a double click',()=>{
   vi.useFakeTimers();mock.answeredAt=++answers;
   const next=()=>{const state=planetSnapshot();state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return state;};
   let state=next();const setFeedback=vi.fn(),tree=()=><MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>,shown=render(tree());
-  return {state:()=>{state=next();shown.rerender(tree());},stellar:()=>{mock.answeredAt=++answers;shown.rerender(tree());}};
+  return {state:()=>{state=next();shown.rerender(tree());},stellar:()=>{mock.answeredAt=++answers;shown.rerender(tree());},custody:()=>{mock.custodyAt=++answers;shown.rerender(tree());}};
  }
  const operation=()=>fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));
  /** Each order: its screen, what comes before it, its button, and the path and the body that it sends. */
@@ -125,6 +125,12 @@ describe('one order for a double click',()=>{
    prepare();const view=open(tab);await before();fireEvent.click(button(name));await wait(3000);expect(first(name)).toBeDisabled();
    view[one]();expect(first(name),`after ${one}`).toBeDisabled();view[other]();expect(first(name)).toBeEnabled();cleanup();vi.useRealTimers();
   }
+ });
+ it.each(orders.slice(0,4))('%s does not wait for the custody, whose request may fail alone',async(_,tab,prepare,before,name)=>{
+  prepare();mock.custodyAt=++answers;const view=open(tab);await before();fireEvent.click(button(name));await wait(3000);view.state();expect(first(name)).toBeDisabled();view.stellar();expect(first(name)).toBeEnabled();
+ });
+ it('an order of the custody waits for the answer about the custody too',async()=>{
+  const [,tab,prepare,before,name]=orders[4];prepare();mock.custodyAt=++answers;const view=open(tab);await before();fireEvent.click(button(name));await wait(3000);view.state();view.stellar();expect(first(name)).toBeDisabled();view.custody();expect(first(name)).toBeEnabled();
  });
  it.each([orders[0],orders[5],orders[6]])('%s goes with a key also on a page without HTTPS, where crypto.randomUUID does not exist',async(_,tab,prepare,before,name,path,body)=>{
   const real=crypto;vi.stubGlobal('crypto',{getRandomValues:(bytes:Uint8Array<ArrayBuffer>)=>real.getRandomValues(bytes)});
