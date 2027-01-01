@@ -67,9 +67,9 @@ População tem recrutamento pago e limite influenciado por `civil_district` e `
 - A produção local para no teto. Carga entregue por frota, saque ou comércio pode ficar acima; o excedente é mantido e só impede a produção até ser gasto.
 - Um processador com todas as saídas cheias faz só o que as outras instalações usam naquele momento. Se ninguém usa, ele para e não consome insumos. Uma instalação parada não conta como uso. (01/01/2027; antes, bastava existir outra instalação que usasse a saída.)
   - Com uma saída cheia e outra com espaço, ele trabalha normalmente, e o que não cabe se perde.
-  - Se várias instalações fazem a mesma saída cheia, a primeira pelo ID faz o que é usado, e as seguintes só o que falta.
+  - Se várias instalações fazem a mesma saída cheia, as que ainda têm espaço para outra saída trabalham normalmente. Das demais, a primeira pelo ID faz o que ainda falta, e as seguintes, o resto.
   - Uma cadeia para do fim para o começo.
-  - O cálculo vale para receitas em cadeia. O catálogo não tem ciclo de receitas, e um teste (`tests/test_storage.py`) impede que um entre sem que a regra dele seja escrita antes.
+  - O cálculo vale para receitas em cadeia em que as instalações não esperam umas pelas outras. Um teste (`tests/test_storage.py`) impede ciclos no catálogo. Sem ciclo, a espera ainda pode surgir quando duas instalações disputam um insumo zerado; aí todos os processadores param. O teste procura esses casos com um só conjunto de níveis.
 - Um processador sem estoque de um insumo trabalha com o que o planeta produz dele na hora, também quando quem produz é outro processador.
 - Antes, o teto era 100.000 por recurso e cortava também as entregas.
 - Energia continua sendo capacidade instantânea, sem estoque. Baterias foram avaliadas e descartadas em 16/11/2026: geração e demanda são constantes, então um estoque encheria ou esvaziaria uma vez e não teria função. Reabrir só se surgir consumo ou geração variável no tempo.

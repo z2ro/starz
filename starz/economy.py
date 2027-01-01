@@ -14,8 +14,8 @@ def _paces(plants: list[tuple], empty: set[str], full: set[str]) -> dict[str, fl
     """Batches a minute of each installation at this moment. ``plants``: (key, most batches, inputs, products), in the order of the IDs.
 
     A processor whose products are all full makes only what the others use now, and one without an input in stock works on what
-    the planet makes of it now. Each pace follows from others, so the rounds go on until nothing changes: in a chain of recipes
-    at least one more pace is final after each round.
+    the planet makes of it now. Each pace follows from others, so the rounds go on until nothing changes: with the recipes of the
+    catalogue they agree within one round for each plant.
     """
     still = {key: 0.0 if inputs else most for key, most, inputs, _ in plants}
     closed = {key for key, _, inputs, products in plants if inputs and full.issuperset(products)}
@@ -33,7 +33,7 @@ def _paces(plants: list[tuple], empty: set[str], full: set[str]) -> dict[str, fl
             if key in closed: pace = min(pace, max([0.0, *((used(resource) - made(resource, lambda other: other < key or other not in closed)) / amount for resource, amount in products.items())]))
             paces[key] = max(0.0, pace)
         if paces == before: return paces
-    return still  # Only recipes that wait for each other come here, and a test keeps them out of the catalogue: nothing comes from nothing.
+    return still  # Only plants that wait for each other come here, in a loop or over a shared empty input: nothing comes from nothing.
 
 
 def produce(catalog: Catalog, stocks: dict[str, float], districts: dict[str, int], elapsed: float, coverage: float, limits: dict[str, float] | None = None) -> None:
