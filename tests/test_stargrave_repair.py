@@ -1,6 +1,7 @@
 """The owner repairs a damaged Stargrave in the orbit of an own planet."""
 import asyncio
 import os
+import re
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -115,6 +116,9 @@ class Repair(war_fixtures.Preparation):
         """A ship of the attacker on its way, and the time of its arrival."""
         ships = self.ships(attacker, hull)
         return self.send(attacker, 'ATTACK', planet, ships, **({'target_stellar_id': unit} if unit else {}))['arrival_at']
+
+    def place(self, empire):
+        return re.escape(self.store.run(empire, lambda e: f'{e.system().planet.name} ({e.state.system_x}:{e.state.system_y})'))
 
     def told(self, empire):
         return [line for line in self.reports(empire) if 'onserto' in line]
@@ -242,7 +246,7 @@ class Repair(war_fixtures.Preparation):
             self.cancel(a, unit, done['order_id'])
         with self.assertRaisesRegex(DataValidationError, 'não pertence ao império'):
             self.cancel(b, unit, done['order_id'])
-        self.assertRegex(self.told(a)[0], r'^Conserto da Stargrave cancelado por você: nada foi restaurado\. Devolvido: Componentes 13\.750, Liga refinada 21\.875\.$')
+        self.assertRegex(self.told(a)[0], rf'^Conserto da Stargrave em {self.place(a)} cancelado por você: nada foi restaurado\. Devolvido: Componentes 13\.750, Liga refinada 21\.875\.$')
         self.now[0] = done['until'] + 5
         self.store.tick()
         self.assertEqual((self.parts(unit), len(self.told(a)), self.told(b)), (broken, 4, []))
@@ -262,7 +266,7 @@ class Repair(war_fixtures.Preparation):
         self.assertEqual(self.seen(a, unit)['repair']['order_id'], done['order_id'])
         sent = move()
         self.assertEqual(self.metal(a), (before[0] - done['cost']['refined_alloy'] // 2, before[1] - done['cost']['components'] // 2))
-        self.assertIn('encerrado pela partida', self.told(a)[0])
+        self.assertRegex(self.told(a)[0], rf'^Conserto da Stargrave em {self.place(a)} encerrado pela partida da unidade: nada foi restaurado\.')
         self.now[0] = max(sent['arrival_at'], done['until'])
         self.store.tick()
         self.assertEqual((self.parts(unit), self.unit(unit).state, str(self.unit(unit).planet_id)), (broken, 'damaged', planet))
@@ -290,7 +294,7 @@ class Repair(war_fixtures.Preparation):
                 back = {key: round(paid * left) for key, paid in done['cost'].items()}
                 lines = [line for line in self.reports(a) if 'onserto' in line or 'Batalha' in line]
                 self.assertIn('Batalha', lines[0])
-                ended = [line for line in lines if 'interrompido por uma batalha: nada foi restaurado' in line]
+                ended = [line for line in lines if re.match(rf'Conserto da Stargrave em {self.place(a)} interrompido por uma batalha: nada foi restaurado', line)]
                 # A battle about one unit leaves the repair of the other.
                 self.assertEqual(len(ended), 1 if aimed else 2)
                 self.assertEqual(self.unit(other).payload['active_action'], 'repair' if aimed else None)
@@ -422,7 +426,7 @@ class Repair(war_fixtures.Preparation):
         self.store.tick()
         self.assertEqual(self.unit(unit).payload['subsystems']['weapons'], 0)
         self.assertIsNone(self.unit(unit).payload['active_order_id'])
-        self.assertIn('não está mais na órbita de um planeta seu: nada foi restaurado. Devolvido: nada.', self.told(a)[0])
+        self.assertRegex(self.told(a)[0], rf'^Conserto da Stargrave em {self.place(a)} encerrado, porque a unidade não está mais na órbita de um planeta seu: nada foi restaurado\. Devolvido: nada\.$')
 
     def test_a_repair_that_was_set_aside_can_be_cancelled_and_does_not_stop_a_battle(self):
         for way in ('cancel', 'battle'):

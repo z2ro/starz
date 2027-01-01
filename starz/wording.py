@@ -15,6 +15,7 @@ OPERATIONS = {
     'capability_lost': 'interrompido, porque a unidade perdeu a contenção, o controle ou a propulsão',
     'hostility_or_capability_lost': 'não realizado, porque o alvo saiu do alcance ou da guerra, ou o armamento foi perdido',
     'orbital_superiority_lost': 'não realizado, porque a superioridade orbital foi perdida',
+    'target_extinct': 'não realizado, porque o império do alvo foi extinto',
 }
 BOMBARDMENT_INTERRUPTED = 'não realizado, porque a unidade foi destruída ou perdeu a contenção, o controle ou os armamentos'
 # Why a bombardment did not come, for its target. What the Stargrave lost is not said: the target does not see it.

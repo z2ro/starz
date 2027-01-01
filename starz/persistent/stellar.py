@@ -10,7 +10,7 @@ from ..db.store import utc, epoch
 from ..data import DataValidationError
 from ..progression import level
 from .. import pace, wording
-from ..universe import star_count
+from ..universe import generate_system, star_count
 from .combat_rules import STELLAR_RULES
 
 # Experimental construction profile; not approved production balance.
@@ -40,6 +40,13 @@ def identifier(value):
         return UUID(str(value))
     except (ValueError, TypeError, AttributeError) as exc:
         raise DataValidationError('Identidade estelar inválida.') from exc
+
+
+def planet_place(session, seed, catalog, planet_id):
+    """The name of a planet and its system, for the diary."""
+    planet = session.get(m.Planet, identifier(planet_id))
+    system = session.get(m.StarSystem, planet.system_id)
+    return wording.place(generate_system(seed, system.x, system.y, catalog).planets[planet.planet_index].name, (system.x, system.y))
 
 
 def canonical_source_id(system_id):
