@@ -194,6 +194,8 @@ function meanwhile(catalog:Catalog,state:State):Omit<Advice,'until'>|undefined{
  if(state.population.total<120&&state.population.total+RECRUIT_PEOPLE<=state.population.capacity&&!shortage(state.stocks,Object.fromEntries(Object.entries(people).map(([r,n])=>[r,n+(keep[r]??0)]))).length)return {text:`Enquanto isso, acolha ${RECRUIT_PEOPLE} habitantes: há casa para eles.`,...PEOPLE};
 }
 const waiting=(catalog:Catalog,state:State,words:string,until:number,home:Pick<Advice,'path'|'cta'>):Advice=>{const more=meanwhile(catalog,state);return more?{...more,until,text:`${words} ${more.text}`}:{...home,until,text:`${words} Pode fechar o jogo: tudo continua.`};};
+/** More people, or first a house for them: without it the server welcomes nobody. */
+const welcome=(state:State,need:string):Advice=>state.population.total+RECRUIT_PEOPLE<=state.population.capacity?{text:`${need}. Acolha habitantes.`,...PEOPLE}:{text:`${need}, e não há casa para mais gente. ${state.districts.civil_district?'Amplie':'Construa'} o Distrito civil.`,...building('civil_district','Ver o Distrito civil')};
 /** How to get an installation built, by an order that the server takes now. */
 function construct(catalog:Catalog,state:State,id:string,now:number):Advice{
  const d=catalog.districts.find(item=>item.id===id),path=building(id,`Ver ${id==='fuel_refinery'?'a':'o'} ${({solar_field:'Campo solar',ore_extractor:'Extrator',civil_district:'Distrito civil',research_lab:'Centro de Pesquisa',orbital_shipyard:'Estaleiro orbital',processor:'Processador',fuel_refinery:'Refinaria'} as Record<string,string>)[id]}`),why=WHY[id],left=(until:number)=>duration(until-now);
@@ -211,7 +213,7 @@ function construct(catalog:Catalog,state:State,id:string,now:number):Advice{
   const price=state.building_quotes?.solar_field?.cost,need=`${d.name} usa ${fmt(d.energy_consumption)} de energia e há ${fmt(Math.max(0,freeEnergy(state)),1)} livre.`;
   return refusedWork(state,solar)==='cost'&&price?{text:`${need} O próximo Campo solar espera por recursos. ${lacking(catalog,state,price)}.`,...STOCKS}:{text:`${need} ${state.districts.solar_field?'Amplie':'Construa'} o Campo solar primeiro.`,...SOLAR};
  }
- if(refused==='workers')return state.population.total+RECRUIT_PEOPLE<=state.population.capacity?{text:`${d.name} precisa de ${fmt(d.workforce)} trabalhadores livres. Acolha habitantes.`,...PEOPLE}:{text:`${d.name} precisa de ${fmt(d.workforce)} trabalhadores livres, e não há casa para mais gente. Amplie o Distrito civil.`,...building('civil_district','Ver o Distrito civil')};
+ if(refused==='workers')return welcome(state,`${d.name} precisa de ${fmt(d.workforce)} trabalhadores livres`);
  if(refused==='cost'&&cost)return {text:`${why} Faltam recursos. ${lacking(catalog,state,cost)}.`,...STOCKS};
  return {text:`${id==='solar_field'&&!Object.values(state.districts).some(n=>n>0)?'O planeta ainda não tem nada. ':''}${why}${cost&&!Object.keys(cost).length?' As peças vieram com a nave que pousou: não custa nada.':''}`,...path};
 }
@@ -231,7 +233,7 @@ export function guideAdvice(catalog:Catalog,state:State,step:GuideStep,now:numbe
  if(step.id==='ship'){
   const hull=catalog.ships.find(h=>h.id==='scout_hull'),busy=state.ships.filter(s=>s.ready_at>now).map(s=>s.ready_at);
   if(hull&&shortage(state.stocks,hull.cost).length)return {text:`Faltam recursos para a Horizon. ${lacking(catalog,state,hull.cost)}.`,...STOCKS};
-  if(hull&&state.population.available<hull.crew)return {text:`A Horizon leva ${fmt(hull.crew)} tripulantes, e não há gente livre. Acolha habitantes.`,...PEOPLE};
+  if(hull&&state.population.available<hull.crew)return welcome(state,`A Horizon leva ${fmt(hull.crew)} tripulantes, e falta gente livre`);
   // A ship leaves the yard with fuel.
   if((state.stocks.ion_fuel??0)<1)return state.districts.fuel_refinery?{text:'Falta combustível iônico para a Horizon. A Refinaria faz mais.',...STOCKS}:construct(catalog,state,'fuel_refinery',now);
   if(state.capacities.shipyard_slots_available<1&&busy.length)return waiting(catalog,state,`O Estaleiro está ocupado por mais ${left(soonest(busy))}. Depois, peça a Horizon.`,soonest(busy),{path:step.path,cta:step.cta});

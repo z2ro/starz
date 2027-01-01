@@ -14,6 +14,8 @@ const LEAST=.1;
 /** The text of what is missing, with at least that much missing. The stock is lowered, not the price raised: a store may hold the price and not a bit more. */
 const missingOf=(catalog:Catalog,state:State,r:string,n:number)=>missingText(catalog,n-(state.stocks[r]??0)<LEAST?{...state,stocks:{...state.stocks,[r]:n-LEAST}}:state,r,n);
 export function Costs({catalog,state,values}:{catalog:Catalog;state:State;values:Record<string,number>}){return <ul className="ux-costs" aria-label="Custo no planeta atual">{Object.entries(values).map(([r,n])=><li key={r} className={lacks(state.stocks[r],n)?'ux-missing':''}><Icon resourceId={r} name={resourceIcon(r)??'economy'}/><span>{label(catalog,r)}</span><strong>{fmt(n,1)}</strong><small>{lacks(state.stocks[r],n)?missingOf(catalog,state,r,n):`${fmt(state.stocks[r]??0,1)} disponíveis`}</small></li>)}</ul>;}
+/** The price of a level. What came with the ship that landed costs nothing (`LANDED` in starz/progression.py). */
+export const LevelCosts=(props:Parameters<typeof Costs>[0])=>Object.keys(props.values).length?<Costs {...props}/>:<p className="installation-free">Não custa nada: as peças vieram com a nave que pousou.</p>;
 export function CostBlock({catalog,state,values}:{catalog:Catalog;state:State;values:Record<string,number>}){const missing=shortage(state.stocks,values);return missing.length?<p className="ux-warning">Recursos insuficientes: {missing.map(r=>`${label(catalog,r.id)} (${fmt(Math.max(LEAST,r.missing),1)} faltando)`).join(' · ')}. <Link to="/development">Ampliar produção</Link></p>:null;}
 export function activityJobs(catalog:Catalog,state:State){
  const now=state.observed_at??Date.now()/1000;

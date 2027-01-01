@@ -145,7 +145,7 @@
 .pixel-game :is(.ux-development,.defense-command,.research-directorate,.command-board) .build-review .ux-costs li small{color:#8fb7a0}
 .pixel-game :is(.ux-development,.defense-command,.research-directorate,.command-board) .build-review .ux-costs li.ux-missing{border-color:#a8621f}.pixel-game :is(.ux-development,.defense-command,.research-directorate,.command-board) .build-review .ux-costs li.ux-missing small{color:#ffc465}
 .pixel-game :is(.ux-development,.defense-command,.research-directorate,.command-board) .installation-ready{margin:0;font-size:13px;color:#8fd6a4}.pixel-game :is(.ux-development,.defense-command,.research-directorate,.command-board) .installation-ready::before{content:'✓ '}
-.pixel-game .ux-development .installation-free{margin:0;font-size:13px;color:#8fd6a4}
+.pixel-game :is(.ux-development,.economy-command) .installation-free{margin:0;font-size:13px;color:#8fd6a4}
 .pixel-game :is(.ux-development,.defense-command,.research-directorate,.command-board) .ux-inspector>.build-review>button.button{margin-top:auto;min-height:48px;font-size:15px}
 .pixel-game :is(.ux-development,.defense-command,.research-directorate,.command-board) .installation-demolish-open{align-self:flex-start;min-height:36px;padding:4px 10px;border:1px solid #7a4a3a;background:transparent;color:#e0a48f;font-size:13px}
 .pixel-game :is(.ux-development,.defense-command,.research-directorate,.command-board) .installation-demolish{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid #a8621f;background:#2a1d18;font-size:13px;color:#f1d6b0}

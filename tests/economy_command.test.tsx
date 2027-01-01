@@ -121,6 +121,17 @@ describe('Industrial Command Network', () => {
     expect(order(screen.getByLabelText('Detalhe do recurso')).slice(0, 2)).toEqual(['summary', 'cost']);
   });
 
+  it('says that the next level is free where the server takes nothing, and names the price elsewhere', () => {
+    const next = (cost: object) => processorOf({ ...state, building_quotes: { processor: { next_level: 1, cost } } } as unknown as State).panel;
+    const free = next({});
+    expect(free).toHaveTextContent('Não custa nada: as peças vieram com a nave que pousou.');
+    expect(free.querySelector('.ux-costs')).toBeNull();
+    cleanup();
+    const priced = next({ refined_alloy: 9 });
+    expect(priced).not.toHaveTextContent('Não custa nada');
+    expect(priced.querySelector('.ux-costs')).toBeTruthy();
+  });
+
   it('opens the detail area when a node of the chain is chosen', () => {
     renderEconomy();
     expect(screen.getByRole('tab', { name: 'Cadeia' })).toHaveAttribute('aria-selected', 'true');
