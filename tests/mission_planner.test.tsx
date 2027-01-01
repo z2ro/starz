@@ -2,6 +2,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {OperationsView} from '../frontend/src/universe/OperationsView';
+import {CostBlock,Costs} from '../frontend/src/universe/ExperienceUI';
 import {fuelAfter,fuelTo} from '../frontend/src/views/serverRules';
 import type {Catalog,Fleet,State} from '../frontend/src/types/game';
 import {planetSnapshot} from './fixtures/planetIntegration';
@@ -114,4 +115,10 @@ describe('the way back is known before the order',()=>{
   const quote={origin:[3,0],destination:[0,0],launch_fuel:20,return_at:null};expect(fuelAfter(catalog,far(20),['a'],quote,'casa')).toEqual({});expect(fuelAfter(catalog,far(20),['a'],quote)).toHaveProperty('stuck');
   expect(fuelAfter(catalog,far(0,{x:0}),['a'],{...quote,origin:[0,0],destination:[6,0]})).toEqual({});
  });
+});
+
+describe('what is missing is never 0',()=>{
+ const costs=(stock:number,price:number,limit=5000)=>{const s=empire();Object.assign(s,{stocks:{raw_ore:stock},storage:{raw_ore:limit}});render(<MemoryRouter><Costs catalog={catalog} state={s} values={{raw_ore:price}}/><CostBlock catalog={catalog} state={s} values={{raw_ore:price}}/></MemoryRouter>);return [screen.getByRole('listitem').textContent,document.querySelector('.ux-warning')?.textContent];};
+ it.each([[119.98,'0,1'],[119.96,'0,1'],[119.9,'0,1'],[119.8,'0,2']])('with a stock of %s for a price of 120',(stock,text)=>{const [item,block]=costs(stock,120);expect(item).toMatch(new RegExp(`Faltam ${text}(?!\\d)`));expect(block).toContain(`(${text} faltando)`);});
+ it('does not ask for a larger store when the store holds the price',()=>expect(costs(119.98,120,120)[0]).not.toContain('armazém guarda'));
 });
