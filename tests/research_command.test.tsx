@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LevelResearch, researchChain, researchDependencies } from '../frontend/src/universe/LevelResearch';
@@ -8,7 +8,8 @@ import type { Catalog, State, Technology } from '../frontend/src/types/game';
 import { idleResearch } from './fixtures/planetIntegration';
 
 const data = vi.hoisted(() => ({ research: [] as Upgrade[] }));
-vi.mock('../frontend/src/universe/useUniverse', () => ({ useUniverse: () => ({ data, isFetching: false }) }));
+const refresh = vi.hoisted(() => ({ isFetching: false }));
+vi.mock('../frontend/src/universe/useUniverse', () => ({ useUniverse: () => ({ data, ...refresh }) }));
 
 const technologies: Technology[] = [
   { id: 'orbital_engineering', domain: 'fundamental', name: 'Engenharia orbital', category: 'orbital', description: 'Estrutura orbital.', cost: { components: 12 }, requires: [], duration: 45, unlocks: ['orbital_shipyard'] },
@@ -114,6 +115,8 @@ describe('the reason beside the grey button of research', () => {
     [['Avanço Civil 3: nível 1'], 'Falta: Avanço Civil 3, nível 1.'],
     [['Avanço Civil 3: nível 1', 'Logística: nível 2'], 'Falta: Avanço Civil 3, nível 1, e mais 1 requisito.'],
     [['Avanço Civil 3: nível 1', 'Logística: nível 2', 'Computação: nível 1'], 'Falta: Avanço Civil 3, nível 1, e mais 2 requisitos.'],
+    [['Construa o Laboratório de Engenharia Civil, em Instalações.'], 'Falta: construa o Laboratório de Engenharia Civil, em Instalações.'],
+    [['Construa o Laboratório de Engenharia Civil, em Instalações.', 'Avanço Civil 2: nível 1'], 'Falta: construa o Laboratório de Engenharia Civil, em Instalações, e mais 1 requisito.'],
   ])('names what is missing: %j', (requirements, text) => { choose(requirements); expect(beside()).toHaveTextContent(text); });
   it('names another program of the domain', () => { choose([], { research_domains: { ...idleResearch(), civil: { active: 'lab_theory', remaining_work: 9, complete_at: 9 } } }); expect(beside()).toHaveTextContent(/^Programa deste domínio já ativo/); });
   it('names a domain without capacity', () => { choose([], { capacities: { ...state.capacities, effective_research_rate: 0 }, science: undefined }); expect(beside()).toHaveTextContent('Sem capacidade efetiva'); });
@@ -122,4 +125,20 @@ describe('the reason beside the grey button of research', () => {
     expect(beside()).toHaveTextContent('Recursos insuficientes: Liga refinada (29 faltando)');
   });
   it('says nothing beside a button that works', () => { choose([]); expect(beside()).toBeNull(); });
+});
+
+describe('an order of research and a refresh', () => {
+  afterEach(() => { refresh.isFetching = false; vi.useRealTimers(); });
+  const idle = { ...state, research_domains: idleResearch() };
+  const button = () => within(inspector()).getByRole('button', { name: /^Pesquisar Teoria de levantamento/ });
+  const choose = () => { openDomain(/Civil/); fireEvent.click(node('survey_theory')!); };
+  it('goes during a refresh in the background', () => { refresh.isFetching = true; const { execute } = renderResearch(idle); choose(); expect(button()).toBeEnabled(); fireEvent.click(button()); expect(execute).toHaveBeenCalledTimes(1); });
+  it('goes once, until an answer counts it', async () => {
+    vi.useFakeTimers(); const { execute } = renderResearch(idle); choose(); fireEvent.click(button()); fireEvent.click(button());
+    await act(async () => void await vi.advanceTimersByTimeAsync(5000)); expect(button()).toBeDisabled(); fireEvent.click(button()); expect(execute).toHaveBeenCalledTimes(1);
+  });
+  it('may go again after a refusal', async () => {
+    vi.useFakeTimers(); const { execute } = renderResearch(idle); execute.mockRejectedValue(new Error('recusada')); choose(); fireEvent.click(button());
+    await act(async () => void await vi.advanceTimersByTimeAsync(800)); expect(button()).toBeEnabled(); fireEvent.click(button()); expect(execute).toHaveBeenCalledTimes(2);
+  });
 });

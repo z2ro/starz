@@ -56,11 +56,12 @@ e o botão volta a ser "Ajuda".
   fechado no fim, etapas puladas e a etapa 1. Sem armazenamento, o guia funciona até a
   página fechar.
 - **As esperas dizem o que fazer,** com o relógio do servidor. Sem Horizon, a etapa 5
-  leva ao Estaleiro.
+  leva ao Estaleiro. Com a nave a caminho, a etapa 6 manda guardar ligas para o
+  Processador; sem nave enviada, ela leva ao mapa.
 - **O fim avisa.** Aparece a mensagem "Guia concluído. Veja o que vem depois.", e o
   botão diz "Guia concluído" até o jogador abrir o fim uma vez.
-- **O fim diz o que vem depois:** Processador, Extrator, Astrofísica colonial, a data
-  da proteção, colônias, alianças, guerras e a Stargrave.
+- **O fim diz o que vem depois:** Processador, Extrator, Astrofísica colonial, o
+  Laboratório de Engenharia Civil (enquanto o império não tem um), a data da proteção, colônias, alianças, guerras e a Stargrave.
 
 Ao lado de "Faltam N" aparece o tempo até ter o recurso. `timeToPay` refaz a conta de
 `produce` em `starz/economy.py` e conta as obras do
@@ -74,6 +75,29 @@ Teste com um servidor real e descartável em `STARZ_SPEED=60`, só com toques e 
 `node tests/visual-qa/first-session.cjs ORIGEM 390x844 PASTA`. Cada etapa em nove
 tamanhos, com dados preparados e depois de `npm run build`:
 `node tests/visual-qa/guide.cjs PASTA`.
+
+## Depois do guia
+
+- **Uma pesquisa pede um prédio pelo nome:** "Construa o Laboratório de Engenharia Civil,
+  em Instalações.". O nome vem do catálogo (`research_quote` em `starz/progression.py`).
+  Se o planeta ainda não tem o prédio que esse laboratório exige, ele vem antes.
+- **Instalações mostra o nome inteiro de cada prédio** em todo tamanho. Em telas baixas e em
+  celulares, o nome fica no lugar da imagem. "Construir" é o nível 1, "Ampliar" os outros.
+- **Uma atualização de fundo não apaga botão de ordem.** Em Instalações e em Pesquisa,
+  o botão descansa do clique até a primeira resposta que conta a ordem (`useSingleOrder`).
+  Em Instalações, o preço, o nível e as obras vêm da mesma resposta, `GET /api/state`.
+  As ordens de Defesas e o acolhimento de habitantes descansam do mesmo modo. Também descansam
+  a montagem de uma nave no Estaleiro e, em Engenharia estelar, a reserva da estrela, a fase e o
+  cancelamento de um projeto, o módulo, a custódia, a operação de uma unidade e o cancelamento de
+  um bombardeio. Em Engenharia estelar o botão espera também a resposta sobre projetos e unidades.
+  Nessas duas telas uma recusa do servidor libera o botão na hora; nas outras, após 0,7 segundo.
+  Nesse 0,7 segundo, Engenharia estelar não aceita outra ordem de projeto, módulo ou custódia, nem
+  o "Confirmar" que aparece após "Cancelar bombardeio": o segundo clique pode cair em outro botão.
+- **As novidades usam o momento da resposta do servidor,** nunca o relógio do navegador.
+  Cada nave pronta é avisada uma vez. Uma resposta mais velha que a última, como a guardada
+  de outro planeta, não conta. As obras são comparadas planeta por planeta (`changesSince`).
+- **O que o próximo nível soma** é o que o servidor dá na velocidade dele (`levelGains`).
+  Os casos de `tests/fixtures/next-level.json` vêm do motor.
 
 ## Direção implementada
 
@@ -91,7 +115,7 @@ império, e não sincronizam entre dispositivos. As etapas feitas ficam no servi
    atividades. Guia em destaque no início e compacto nas telas de ação.
 2. **Recursos e construção — decisão explicada.** Recursos continua com a cadeia
    real do catálogo. Construir separa produção, capacidade e ciência/órbita, mostra
-   benefício nominal incremental, custos locais, duração e bloqueios. Não muda a
+   benefício do próximo nível na velocidade do servidor, custos locais, duração e bloqueios. Não muda a
    validação da engine; o servidor confirma todos os gastos e pré-requisitos.
 3. **Pesquisa — seleção + detalhe.** Lista navegável com estados textuais, áreas em
    português, dependências reais clicáveis, níveis exigidos, benefícios, orçamento,

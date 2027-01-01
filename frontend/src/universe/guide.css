@@ -32,6 +32,16 @@
  .pixel-game .ux-development .ux-inspector>[data-working]>.px-industry-recipe{display:none}
  .pixel-game .ux-development .ux-inspector>[data-working] .ux-benefits li{padding:2px 10px}
 }
+/* A desktop panel higher than 850px turns no pages: the heading and the results leave room for the last button, the one that demolishes. */
+@media(min-width:701px) and (min-height:851px) and (max-height:1100px){
+ .pixel-game .ux-development .ux-inspector .px-building-heading .installation-art{width:64px;height:64px}
+ .pixel-game .ux-development .ux-inspector>.build-review>.px-industry-recipe{display:none}
+ .pixel-game .ux-development .ux-inspector>.build-review .ux-benefits li{padding:2px 10px;line-height:1.35}
+ .pixel-game .ux-development .ux-inspector>.build-review>.ux-warning{margin:0;padding:6px 10px;font-size:13px;line-height:1.35}
+}
+@media(min-width:701px) and (max-width:1100px){
+ .master-ui .system-workspace .ux-development .build-review button.installation-demolish-open{min-height:44px}
+}
 /* On a narrow panel the button that leads to the order takes two lines and leaves the number of the page free. */
 @media(min-width:701px) and (max-width:1100px){
  .pixel-game .research-inspector>.content-pages>nav>button[aria-pressed]{max-width:108px;padding:2px 6px;font-size:12px;line-height:1.2;white-space:normal}
@@ -66,3 +76,5 @@
  .pixel-game .ux-development .build-review .ux-costs li{padding:4px 10px;gap:0 6px}
  .pixel-game .ux-development .build-review .ux-costs li>small{padding-left:0}
 }
+/* The margins of a part count in the height that its page measures: without this the last part lay over the buttons that turn the pages. */
+.pixel-game .research-inspector>.content-pages>.page-items>.page-item>[data-content-block]:not([hidden]){display:flow-root}

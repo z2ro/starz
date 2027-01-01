@@ -92,6 +92,63 @@ class ProductionForecast(unittest.TestCase):
                 self.assertAlmostEqual(e.state.stocks[resource], case['price'], delta=case['price'] * 1e-6)
 
 
+LEVELS = CASES.with_name('next-level.json')
+# The installation, its level, the speed of the universe and what else the empire has. `works` are levels of it that are being built.
+NEXT = {
+    'the second processor at the designed pace': ('processor', 1, 1, {}),
+    'the second processor 60 times as fast': ('processor', 1, 60, {}),
+    'the second processor 600 times as fast': ('processor', 1, 600, {}),
+    'the fifth processor with research': ('processor', 4, 60, {'levels': {'metallurgy': 3, 'industrial_automation': 2, 'advanced_manufacturing': 4}}),
+    'the third processor while the second is being built': ('processor', 1, 60, {'works': 1}),
+    'the first manufacturing': ('manufacturing', 0, 60, {}),
+    'the second extractor at the designed pace': ('ore_extractor', 1, 1, {}),
+    'the second extractor 60 times as fast': ('ore_extractor', 1, 60, {}),
+    'the fourth well with research': ('volatile_well', 3, 60, {'levels': {'extraction': 5}}),
+    'the second refinery': ('fuel_refinery', 1, 60, {}),
+    'the sixth solar field, which no speed changes': ('solar_field', 5, 60, {}),
+    'the sixth solar field with research': ('solar_field', 5, 1, {'levels': {'energy_engineering': 2}}),
+    'the first civil laboratory at the designed pace': ('civil_lab', 0, 1, {}),
+    'the first civil laboratory 60 times as fast': ('civil_lab', 0, 60, {}),
+    'the third research centre with research': ('research_lab', 2, 60, {'levels': {'computing': 3}}),
+}
+
+
+def next_level_case(catalog, key, level, more):
+    """The answer that the screen reads, and what the engine gives with the next level and not without it. The speed is set by the caller."""
+    e = Engine.new(catalog, 'FIRST-SESSION', 0, 0, START)
+    e.state.population_total = 2000
+    e.state.districts.update({'solar_field': 9, key: level} if key != 'solar_field' else {key: level})
+    e.state.universe['levels'].update(more.get('levels', {}))
+    e.state.construction = [{'id': key, 'job_id': f'work-{n}', 'started_at': START, 'complete_at': START + 900 * (n + 1)} for n in range(more.get('works', 0))]
+    state = json.loads(json.dumps(api.state_snapshot(e)))
+
+    def rates(owned):
+        """A second of work of this installation alone, so that no store fills and nothing else changes."""
+        alone = deepcopy(e)
+        alone.state.construction, alone.state.districts[key] = [], owned
+        before = dict(alone.state.stocks)
+        alone.advance(START + 1)
+        science = alone.science()
+        return {r: (alone.state.stocks[r] - before[r]) * 60 for r in before} | {'energy': alone.capacities()['energy_generation'], 'research': science['civil']['rate']}
+
+    old, new = rates(level + more.get('works', 0)), rates(level + more.get('works', 0) + 1)
+    change = {r: round(new[r] - old[r], 4) for r in new if abs(new[r] - old[r]) > 1e-6}
+    fields = ('speed', 'stocks', 'districts', 'construction', 'capacities', 'population', 'empire_levels', 'research', 'unlocked_content', 'observed_at')
+    return {'id': key, 'district': json.loads(catalog.get('districts', key).model_dump_json()),
+            'state': {name: state[name] for name in fields} | {'economic_districts': [d for d in state['economic_districts'] if d['id'] == key], 'building_quotes': {key: state['building_quotes'][key]}},
+            'gives': {r: n for r, n in change.items() if n > 0}, 'uses': {r: -n for r, n in change.items() if n < 0}}
+
+
+class NextLevel(unittest.TestCase):
+    """tests/development_compact.test.tsx asks the screen for the same amounts, from the same answers."""
+    def test_what_the_next_level_adds_is_what_the_server_gives(self):
+        catalog, cases = Catalog.load('game_data', 'persistent_data'), json.loads(LEVELS.read_text())
+        self.assertEqual(list(cases), list(NEXT))
+        for name, (key, level, speed, more) in NEXT.items():
+            with self.subTest(name), patch.object(pace, 'SPEED', float(speed)):
+                self.assertEqual(cases[name], next_level_case(catalog, key, level, more))
+
+
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated persistent DB required')
 class GuideState(sql_fixtures.Universe):
     def snapshot(self, empire):

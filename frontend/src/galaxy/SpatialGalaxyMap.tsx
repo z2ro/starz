@@ -19,6 +19,8 @@ function StarSymbol({ system }: { system: GalaxySystem }) {
   </g>;
 }
 
+/** A system that nobody of the empire has visited, on the map and in its legend. */
+const UnidentifiedSignal = () => <g className="unidentified-signal"><circle className="unidentified-scan" r="13"/><path className="unidentified-symbol" d="M-1 -7H1V-3H3V-1H7V1H3V3H1V7H-1V3H-3V1H-7V-1H-3V-3H-1Z"/></g>;
 export function SpatialGalaxyMap({ systems, center, roster, fleets, observedAt, selected, onSelect, onOpen }: {
   systems: GalaxySystem[]; center: number[]; roster: State['planets']; fleets: Fleet[]; observedAt?: number; selected: GalaxySystem; onSelect: (system: GalaxySystem) => void; onOpen: () => void;
 }) {
@@ -91,7 +93,7 @@ export function SpatialGalaxyMap({ systems, center, roster, fleets, observedAt, 
             <rect className="system-hit" x="-23" y="-23" width="46" height="46"/>
             {system.home&&<circle className="system-home-ring" r="27"/>}
             <path className="system-selection" d="M-24 -15V-24H-15M15 -24H24V-15M24 15V24H15M-15 24H-24V15"/>
-            {system.knowledge_level === 'SURVEYED' ? <StarSymbol system={system}/> : <g className="unidentified-signal"><circle className="unidentified-scan" r="13"/><path className="unidentified-symbol" d="M-1 -7H1V-3H3V-1H7V1H3V3H1V7H-1V3H-3V1H-7V-1H-3V-3H-1Z"/></g>}
+            {system.knowledge_level === 'SURVEYED' ? <StarSymbol system={system}/> : <UnidentifiedSignal/>}
             <text className="system-label" y="39" textAnchor="middle">{(system.name ?? 'Não identificado').slice(0, 22)}</text><text className="system-label system-coordinate" y="55" textAnchor="middle">Sistema {system.x}:{system.y}</text>
             {system.knowledge_level==='SURVEYED'&&<><text className="system-label system-coordinate" y="71" textAnchor="middle">{system.star?.present===false?'Astro ausente · ':''}{systemPlanetSummary(system,roster).known??'?'} planetas{system.star?.present===false?'':` · ${systemPlanetSummary(system,roster).owned??'?'} próprios`}</text>{(systemPlanetSummary(system,roster).confirmedOwned??0)>0&&<svg x="13" y="-18" width="14" height="14"><PlanetMark kind="owned"/></svg>}</>}
           </g>
@@ -100,6 +102,6 @@ export function SpatialGalaxyMap({ systems, center, roster, fleets, observedAt, 
         {fleetMapMarkers(fleets, observedAt).map(marker => <g key={marker.key} transform={`translate(${marker.x} ${marker.y})`}><a className="galaxy-fleet-marker" href={marker.fleets.length === 1 ? `#/fleets?fleet=${encodeURIComponent(marker.fleets[0].id)}` : '#/fleets'} aria-label={marker.fleets.length === 1 ? `Inspecionar ${marker.fleets[0].name}` : `Inspecionar ${marker.fleets.length} frotas`}><g transform="translate(0 -52)"><title>{marker.fleets.map(f => `${f.name} · ${f.status === 'TRANSIT' ? `Em viagem para ${f.destination_x}:${f.destination_y}` : `Em ${f.x}:${f.y}`}`).join(' · ')}</title><rect x="-22" y="-22" width="44" height="44" fill="transparent"/><svg x="-9" y="-9" width="18" height="18"><PixelIcon name="ship"/></svg>{marker.fleets.length > 1 && <text x="10" y="0">{marker.fleets.length}</text>}</g></a></g>)}
       </g>
     </svg>
-    <footer className="spatial-legend"><span>✦ Mapeado</span><span>✦✦ Múltiplo</span><span>◇ Não identificado</span><span>▴ Suas frotas</span></footer>
+    <footer className="spatial-legend"><span>✦ Mapeado</span><span>✦✦ Múltiplo</span><span><svg viewBox="-14 -14 28 28" width="18" height="18" aria-hidden="true"><UnidentifiedSignal/></svg> Não identificado</span><span>▴ Suas frotas</span></footer>
   </section>;
 }
