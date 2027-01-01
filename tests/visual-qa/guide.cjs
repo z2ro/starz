@@ -16,9 +16,9 @@ const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.p
  const looks=[
   ['1-producao',{first_session:[]},'relations',/Ver produção/],['2-horizon',{first_session:['processor']},'relations',/Ir ao Estaleiro/],['3-processador',upTo(1),'relations',/Ver o Processador/],['4-pesquisa',upTo(2),'relations',/Ver a pesquisa/],
   ['5-sem-nave',upTo(3,{ships:[]}),'relations',/Falta a Horizon/],['5-montagem',upTo(3,{ships:[horizon(now+900)],construction:work,stocks:{...fixtures.empty.state.stocks,refined_alloy:4000,components:1800}}),'relations',/amplie o Extrator/],['5-explorar',upTo(3),'relations',/Toque em um sistema apagado/],
-  ['6-ida',upTo(4,{fleets:[flight('SURVEY')]}),'relations',/a estrela acende no mapa/],['6-volta',upTo(4,{fleets:[flight('RETURN',{x:x+1,destination_x:x})]}),'relations',/toque na estrela que acendeu/],['6-sem-envio',upTo(3),'relations',/Depois de explorar, a Horizon volta sozinha, e o sistema visitado mostra seus planetas no mapa\./],
-  ['7-fim',upTo(5),'relations',/Seu império anda sozinho/,'Ver'],
-  ['obra',{first_session:null,construction:work},'development?building=processor',/Nível 2 em obra: pronto em 22min/,'panel'],['pesquisa-falta',{first_session:null},'research?tech='+astro,/^Falta: /m,'panel'],['producao',{first_session:null,stocks:{...fixtures.empty.state.stocks,refined_alloy:40,components:10}},'economy',/Faltam/,'panel'],
+  ['6-ida',upTo(4,{fleets:[flight('SURVEY')]}),'relations',/a estrela acende no mapa\. Enquanto espera, guarde ligas para o Processador\./],['6-volta',upTo(4,{fleets:[flight('RETURN',{x:x+1,destination_x:x})]}),'relations',/toque na estrela que acendeu .* guarde ligas para o Processador\./],['6-sem-envio',upTo(3),'relations',/Depois de explorar, a Horizon volta sozinha, e o sistema visitado mostra seus planetas no mapa\.[^]*Abrir o mapa/],
+  ['7-fim',upTo(5),'relations',/Seu império anda sozinho[^]*Comece pelo Laboratório de Engenharia Civil, em Instalações\./,'Ver'],
+  ['obra',{first_session:null,construction:work},'development?building=processor',/Nível 2 em obra: pronto em 22min/,'panel'],['pesquisa-falta',{first_session:null},'research?tech='+astro,/^Falta: /m,'panel'],['pesquisa-laboratorio',{first_session:null},'research?tech=civil_tier_2',/Falta: construa o Laboratório de Engenharia Civil, em Instalações, e mais 1 requisito\./,'panel'],['nomes',{first_session:null},'development?building=processor',/Laboratório de Engenharia Civil/,'names'],['demolir',{first_session:null},'development?building=processor',/Demolir um nível/,'panel'],['fechar-duas-vezes',{first_session:[]},'relations',/.*/,'twice'],['producao',{first_session:null,stocks:{...fixtures.empty.state.stocks,refined_alloy:40,components:10}},'economy',/Faltam/,'panel'],
   ['recusa',{first_session:null,stocks:{...fixtures.empty.state.stocks,refined_alloy:4000,components:1800}},'development?building=processor',/recursos locais insuficientes/,'panel'],
  ];
  // The longest answer of the server to an order of a building.
@@ -29,6 +29,10 @@ const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.p
   const phone=width<=900||height<=500,context=await browser.newContext({viewport:{width,height},hasTouch:phone,reducedMotion:'reduce'}),page=await context.newPage(),where=`${name} ${width}x${height}`,found=new Set();page.setDefaultTimeout(8000);page.on('pageerror',e=>found.add(e.message));
   try{
    const f=structuredClone(fixtures.empty);Object.assign(f.state,change);f.universe.players[0].protected_until=now+600000;f.universe.buildings=f.universe.buildings.map(b=>change.construction?.some(j=>j.id===b.id)?{...b,level:b.level+1,next_level:b.next_level+1,production_multiplier:(b.level+2)*1.08**(b.level+1),cost:Object.fromEntries(Object.entries(b.cost).map(([r,n])=>[r,Math.ceil(n*1.6)]))}:b);
+   // Its first research is done.
+   if(name==='pesquisa-laboratorio')f.universe.research=f.universe.research.map(q=>({...q,requirements:q.requirements.filter(r=>!r.startsWith('Engenharia de construção'))}));
+   // The state brings the same prices.
+   f.state.building_quotes=Object.fromEntries(f.universe.buildings.map(b=>[b.id,b]));
    const answers={'/api/auth/me':{username:'VISUAL_QA_FIXTURE',empire_id:f.universe.empire_id,has_recovery_code:true},'/api/catalog':fixtures.catalog,'/api/state':f.state,'/api/universe':f.universe,'/api/galaxy':f.galaxy,'/api/universe/stellar':f.stellar,'/api/universe/stellar/custody':f.stellar_custody};
    await context.route('**/api/**',r=>{if(name==='recusa'&&r.request().method()==='POST')return r.fulfill({status:409,json:{detail:refusal}});const json=answers[new URL(r.request().url()).pathname];return json?r.fulfill({json}):r.fulfill({status:404,json:{detail:'No fixture.'}});});
    // The mission was skipped in this browser, and no ship was sent.
@@ -36,13 +40,21 @@ const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.p
    await page.goto(origin+'/#/'+route);await page.locator('.px-view').waitFor({timeout:20000});
    const press=at=>phone?at.tap():at.click(),seen=[];
    if(act==='Ver'){await page.getByText('Guia concluído. Veja o que vem depois.').waitFor();await page.locator('.px-header-actions').getByText('Guia concluído').waitFor();await page.waitForTimeout(300);const r=await page.evaluate(inspectReach,{whole:true,pans:'.map-pan',part:'.toast'});for(const p of r.problems)found.add('message · '+p);await page.screenshot({path:path.join(folder,`${name}-aviso-${width}x${height}.png`)});await press(page.getByRole('button',{name:'Ver',exact:true}));}
+   // The second click of a double click on "Fechar" falls on what lies under it: on a phone on its side, the button of the guide.
+   if(act==='twice'){const shut=page.getByRole('dialog').getByRole('button',{name:'Fechar',exact:true}),at=await shut.boundingBox();await page.mouse.dblclick(at.x+at.width/2,at.y+at.height/2,{delay:30});await page.waitForTimeout(900);if(await page.locator('dialog[open]').count())found.add('a double click on Fechar opens a window again');await page.screenshot({path:path.join(folder,`${name}-${width}x${height}.png`)});}
+   // The whole name of each installation, at a size for a finger, and the tap that chooses it.
+   if(act==='names'){
+    const first=page.getByRole('tab',{name:'Instalações',exact:true}).filter({visible:true}),list=page.getByRole('button',{name:'Lista',exact:true}).filter({visible:true});if(await first.count())await press(first);if(await list.count())await press(list);await page.waitForTimeout(400);
+    const names=await page.locator('.installation-tile-label>b').filter({visible:true}).allInnerTexts(),r=await page.evaluate(inspectReach,{whole:true,pans:'',part:'.installation-strip'});if(names.length!==13)found.add(`${names.length} names of 13`);for(const p of [...r.problems,...r.small])found.add(p);
+    await page.screenshot({path:path.join(folder,`${name}-${width}x${height}.png`)});await press(page.locator('.installation-strip button').filter({hasText:'Laboratório de Engenharia Civil'}));if(!await page.locator('.installation-strip button[aria-pressed=true]').filter({hasText:'Laboratório de Engenharia Civil'}).count())found.add('the tap chooses nothing');seen.push(names.join('\n'));
+   }
    if(act==='panel'&&phone)for(const tab of ['Ampliação','Pesquisa e plano','Detalhe']){const at=page.getByRole('tab',{name:tab,exact:true}).filter({visible:true});if(await at.count())await press(at);}
    if(act==='panel'){await page.waitForTimeout(500);const named=at=>page.getByRole('button',{name:at,exact:true}).filter({visible:true}),study=route.startsWith('research'),review=named(study?'Ver custo e pesquisar':'Revisar');if(study&&await named('Revisar').count())found.add('the button to the research says Revisar');if(await review.count())await press(review.first());}
-   else await page.getByRole('dialog').waitFor();
+   else if(!['names','twice'].includes(act))await page.getByRole('dialog').waitFor();
    // The refusal stands in the window where the order was given, whole and beside its button; without a window the message of the shell says it.
    if(name==='recusa'){
     const full=page.getByRole('button',{name:/em tela cheia/}).filter({visible:true});if(await full.count())await press(full.first());
-    const inside=await page.locator('dialog[open]').count()>0,area=page.locator(inside?'dialog[open]':'.ux-inspector').last(),order=area.getByRole('button',{name:/^Construir /}).filter({visible:true});await press(order);
+    const inside=await page.locator('dialog[open]').count()>0,area=page.locator(inside?'dialog[open]':'.ux-inspector').last(),order=area.getByRole('button',{name:/^(Construir|Ampliar) /}).filter({visible:true});await press(order);
     const said=inside?area.locator('.order-refusal'):page.locator('.toast.error');await said.getByText(refusal).waitFor();await page.waitForTimeout(300);
     if(inside){const a=await order.boundingBox(),b=await said.boundingBox();if(b.y<0||b.y+b.height>height||Math.abs(b.y-a.y-a.height)>24)found.add(`the refusal is not beside its button: ${JSON.stringify([a,b])}`);}else if(await page.locator('.order-refusal').count())found.add('the refusal is said twice');
     if(!inside){for(const p of (await page.evaluate(inspectReach,{whole:true,pans:'.map-pan',part:'.toast'})).problems)found.add('message · '+p);seen.push(await said.innerText());await page.screenshot({path:path.join(folder,`${name}-aviso-${width}x${height}.png`)});}
@@ -61,7 +73,8 @@ const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.p
      const next=scope.locator('[data-qa-next]').filter({visible:true}).first();if(!await next.count()||await next.isDisabled())break;await press(next);
     }
    };
-   if(name!=='recusa'||await page.locator('dialog[open]').count())await pages(act==='panel'&&await page.locator('dialog[open]').count()>0);
+   if(['names','twice'].includes(act));else if(name!=='recusa'||await page.locator('dialog[open]').count())await pages(act==='panel'&&await page.locator('dialog[open]').count()>0);
+   if(name==='demolir'&&width<1200){const at=await page.getByRole('button',{name:'Demolir um nível',exact:true}).filter({visible:true}).last().boundingBox().catch(()=>null);if(at&&at.height<44)found.add(`Demolir um nível: ${at.height} high`);}
    if(!read.test(seen.join('\n')))found.add('not read: '+read);
   }catch(e){found.add(e.message.split('\n')[0]);}
   if(found.size)failures.push(`${where}: ${[...found].slice(0,5).join(' | ')}`);await context.close();

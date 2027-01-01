@@ -124,6 +124,19 @@ describe('the guide of the first session',()=>{
   render(shell(upTo('return')));open();const said=()=>[...document.querySelectorAll('.ux-guide-body')].map(part=>part.textContent).join(' ');
   for(const part of ['Processador','Funde colônias e faça alianças ou guerras com outros jogadores','Astrofísica colonial',`Ninguém pode atacar você até ${stamp(NOW+604800)}`,'Stargrave: uma nave de guerra construída em torno de uma estrela'])expect(said()).toContain(part);
  });
+ it('names at the end the building to begin with, by its name in the catalog, until the empire has one',()=>{
+  const named={...catalog,districts:[...catalog.districts,{...catalog.districts[0],id:'civil_lab',name:'Laboratório de Engenharia Civil'}]} as Catalog,none={capacity:1,specialized:0,rate:1},science={civil:none,military:none,fundamental:none};
+  const end=(s:State)=>{render(<MemoryRouter><PixelShell state={s} catalog={named}>Tela</PixelShell></MemoryRouter>);open();return document.querySelector('.ux-guide-body')!.textContent;};
+  expect(end(upTo('return',{science}))).toContain('pesquise até Astrofísica colonial. Comece pelo Laboratório de Engenharia Civil, em Instalações. Ninguém');cleanup();localStorage.clear();
+  expect(end(upTo('return',{science:{...science,civil:{...none,specialized:1}}}))).not.toContain('Comece pelo');
+ });
+ it('stays closed after a double click on "Fechar", whose second click falls on the button of the guide',()=>{
+  const view=render(shell(newEmpire())),at={clientX:600,clientY:25};fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}),{...at,detail:1});expect(guide()).toBeNull();
+  const again=(where:object)=>fireEvent.click(screen.getByRole('button',{name:/^Guia \d\/6$/}),where);again({...at,detail:2});expect(guide()).toBeNull();
+  // Another place, the keyboard and a later click are choices.
+  again({clientX:300,clientY:25,detail:1});expect(guide()).toBeTruthy();fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}),{detail:0});again({detail:0});expect(guide()).toBeTruthy();
+  settle();fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}),{...at,detail:1});settle();again({...at,detail:1});expect(guide()).toBeTruthy();view.unmount();
+ });
  it('says nothing of a protection that is over',()=>{unprotected();render(shell(upTo('return')));open();expect(document.querySelector('.ux-guide-body')!.textContent).not.toContain('Ninguém pode atacar');});
 });
 
@@ -155,9 +168,13 @@ describe('what the guide says while it waits',()=>{
  it('counts both ways of the first mission, and on the way home leads to the star that was explored',()=>{
   const view=render(shell(upTo('mission',{fleets:[flight('SURVEY')]})));expect(title()).toBe('Receba a nave de volta');
   // 120 s to go and 180 s back.
-  expect(text()).toBe('A Horizon chega em casa em 5min. Ela volta sozinha. Quando ela chega ao destino, a estrela acende no mapa.');expect(button().getAttribute('href')).toBe('/fleets');
-  view.rerender(shell(upTo('mission',{fleets:[way('RETURN')]})));expect(text()).toBe('A Horizon chega em casa em 2min. No mapa, toque na estrela que acendeu para ver os planetas.');expect(button().getAttribute('href')).toBe('/galaxy');
+  expect(text()).toBe('A Horizon chega em casa em 5min. Ela volta sozinha. Quando ela chega ao destino, a estrela acende no mapa. Enquanto espera, guarde ligas para o Processador.');expect(button().getAttribute('href')).toBe('/fleets');
+  view.rerender(shell(upTo('mission',{fleets:[way('RETURN')]})));expect(text()).toBe('A Horizon chega em casa em 2min. No mapa, toque na estrela que acendeu para ver os planetas. Enquanto espera, guarde ligas para o Processador.');expect(button().getAttribute('href')).toBe('/galaxy');
   act(()=>void vi.advanceTimersByTime(121000));expect(text()).toBe('A Horizon está chegando em casa.');
+ });
+ it('leads to the map, and to no voyage, while no ship is on its way',()=>{
+  localStorage.setItem('starz.guide.v2.new-empire','{"skipped":["mission"]}');const view=render(shell(upTo('research')));expect([button().textContent,button().getAttribute('href')]).toEqual(['Abrir o mapa','/galaxy']);expect(text()).not.toContain('guarde ligas');
+  view.rerender(shell(upTo('research',{fleets:[flight('SURVEY')]})));expect([button().textContent,button().getAttribute('href')]).toEqual(['Ver a viagem','/fleets']);
  });
  it('promises no planets of a system when the mission was skipped and no ship was sent',()=>{
   localStorage.setItem('starz.guide.v2.new-empire','{"skipped":["mission"]}');render(shell(upTo('research')));
@@ -256,6 +273,10 @@ describe('around the guide',()=>{
   expect(header()).toContain('Registros4');
  });
  const star=(x:number,home=false):GalaxySystem=>({id:`${x}:0`,x,y:0,distance:x,home,knowledge_level:home?'SURVEYED':'UNKNOWN'});
+ it('shows in the legend the sign that the map draws for an unknown star',()=>{
+  const systems=[star(0,true),star(1)];render(<SpatialGalaxyMap systems={systems} center={[0,0]} roster={[]} fleets={[]} selected={systems[0]} onSelect={vi.fn()} onOpen={vi.fn()}/>);
+  const drawn=document.querySelector('.spatial-system.unknown .unidentified-signal')!;expect(screen.getByText('Não identificado',{selector:'.spatial-legend span'}).querySelector('.unidentified-signal')!.innerHTML).toBe(drawn.innerHTML);
+ });
  it('moves the map for the focus of the keyboard, not for the one of a tap',()=>{
   const systems=[star(0,true),star(30)];render(<SpatialGalaxyMap systems={systems} center={[0,0]} roster={[]} fleets={[]} selected={systems[0]} onSelect={vi.fn()} onOpen={vi.fn()}/>);
   const far=screen.getByRole('button',{name:/coordenadas 30:0/}),camera=()=>document.querySelector('.galaxy-space')!.getAttribute('data-camera'),before=camera();
