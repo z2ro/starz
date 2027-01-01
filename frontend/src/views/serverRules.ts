@@ -57,6 +57,11 @@ export const inSelectedSystem = (state: State, ship: Ship) => same(placeOf(state
 /** The least fuel that a mission takes is 1. */
 const fuelled = (fleet?: Fleet) => !!fleet && (fleet.fuel_reserve ?? Infinity) >= 1;
 
+/** The ships that take an order now, wherever they stand: `busy` in starz/persistent/service.py. `held` are the fleets that take none. */
+export const freeToGo = (state: State, held: string[], now: number) => (ship: Ship) => { const fleet = fleetOf(state, ship.id); return ship.ready_at <= now && fleet?.status !== 'TRANSIT' && !(fleet && held.includes(fleet.id)); };
+/** The free ships that stand on the selected planet, alone or in a fleet that is parked there. Frotas and "Planejar missão" count the same. */
+export const readyHere = (state: State, free: (ship: Ship) => boolean) => state.ships.filter(ship => free(ship) && inSelectedSystem(state, ship) && !staysBehind(state, ship, [], free));
+
 /** The most ships that one mission takes: `dispatch` in starz/persistent/service.py. */
 const MISSION_SHIPS = 100;
 
