@@ -32,13 +32,14 @@ const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.p
    const press=at=>phone?at.tap():at.click(),seen=[];
    if(act==='Ver'){await page.getByText('Guia concluído. Veja o que vem depois.').waitFor();await page.locator('.px-header-actions').getByText('Guia concluído').waitFor();await page.waitForTimeout(300);const r=await page.evaluate(inspectReach,{whole:true,pans:'.map-pan',part:'.toast'});for(const p of r.problems)found.add('message · '+p);await page.screenshot({path:path.join(folder,`${name}-aviso-${width}x${height}.png`)});await press(page.getByRole('button',{name:'Ver',exact:true}));}
    if(act==='panel'&&phone)for(const tab of ['Ampliação','Pesquisa e plano','Detalhe']){const at=page.getByRole('tab',{name:tab,exact:true}).filter({visible:true});if(await at.count())await press(at);}
-   if(act==='panel'){await page.waitForTimeout(500);const review=page.getByRole('button',{name:/^(Revisar|Ver custo e pesquisar)$/}).filter({visible:true});if(await review.count())await press(review.first());}
+   if(act==='panel'){await page.waitForTimeout(500);const named=at=>page.getByRole('button',{name:at,exact:true}).filter({visible:true}),study=route.startsWith('research'),review=named(study?'Ver custo e pesquisar':'Revisar');if(study&&await named('Revisar').count())found.add('the button to the research says Revisar');if(await review.count())await press(review.first());}
    else await page.getByRole('dialog').waitFor();
    let shots=0;
    /** Every page, and what a page opens in the full screen. */
    const pages=async open=>{
     for(let n=1;n<=12;n++){
-     await page.waitForTimeout(350);const scope=page.locator(open||act!=='panel'?'dialog[open]':'.ux-inspector').last(),part=open||act!=='panel'?undefined:'.ux-inspector';
+     // The pages are measured after the first drawing: on a busy machine the time alone is not enough.
+     await page.waitForTimeout(350);await page.evaluate(()=>new Promise(done=>{let frames=4;const next=()=>frames--?requestAnimationFrame(next):done();next();}));const scope=page.locator(open||act!=='panel'?'dialog[open]':'.ux-inspector').last(),part=open||act!=='panel'?undefined:'.ux-inspector';
      const r=await page.evaluate(inspectReach,{whole:true,pans:'.map-pan',part});for(const p of [...r.problems,...(width<=700||height<=500||!part?r.small:[])])if(phone||!/: \d+×\d+$/.test(p))found.add(`p${n} · ${p}`);
      seen.push(await scope.innerText());await page.screenshot({path:path.join(folder,`${name}-${++shots}-${width}x${height}.png`)});
      // Two texts of a price are not drawn over each other.
