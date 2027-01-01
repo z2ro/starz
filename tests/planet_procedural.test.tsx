@@ -96,7 +96,9 @@ it('falls back and releases resources on startup, rendering failure and lost con
 
 it('survives blocked storage and ignores invalid preference values', async () => {
   localStorage.setItem(PLANET_VISUAL_PREFERENCE_KEY, 'invalid'); expect(readPlanetVisualPreference()).toBe('image');
+  expect(readPlanetVisualPreference('procedural')).toBe('procedural');
   vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+  expect([readPlanetVisualPreference(), readPlanetVisualPreference('procedural')]).toEqual(['image', 'procedural']);
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied'); });
   render(<PlanetHero {...props()} />); fireEvent.click(screen.getByRole('button', { name: 'Gerado' }));
   await waitFor(() => expect(document.querySelector('.planet-hero')).toHaveAttribute('data-visual-mode', 'procedural'));

@@ -80,6 +80,24 @@ describe('Imperial Command Overview', () => {
     expect(screen.getAllByText('Sem Centro de Pesquisa').length).toBeGreaterThan(0);
   });
 
+  it('gives no first advice where it does not hold: a busy team, a second world, a planet with something', () => {
+    const alone = { planets: state.planets!.slice(0, 1), construction: [], research: { ...state.research, active: null } };
+    const orders = (change: Partial<State>) => { cleanup(); renderOverview({ ...state, ...alone, ...change }); fireEvent.click(screen.getByRole('tab', { name: 'Ordens' })); return document.body.textContent!; };
+    const TEAM = 'Capacidade de construção disponível';
+    // One advice for the team of an empty planet, not two.
+    const empty = orders({});
+    expect(empty).toContain('Construa o Campo solar');
+    expect(empty).not.toContain(TEAM);
+    expect(orders({ capacities: { ...state.capacities, construction_slots_available: 0 } })).not.toContain('Construa o Campo solar');
+    const built = orders({ districts: { solar_field: 1 } });
+    expect(built).not.toContain('Construa o Campo solar');
+    expect(built).toContain(TEAM);
+    // The laboratory may stand on the other world.
+    const two = orders({ districts: { solar_field: 1 }, planets: state.planets });
+    expect(two).toContain('Pesquisa inativa');
+    expect(two).not.toContain('Sem Centro de Pesquisa');
+  });
+
   it('opens the current planet from its panel', () => {
     const { setActivePlanetId } = renderOverview();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir planeta' }));

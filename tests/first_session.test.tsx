@@ -68,7 +68,7 @@ describe('the guide of the first session',()=>{
   expect(done(newEmpire({first_session:['solar_field','ore_extractor','research']}))).toEqual(['energy']);expect(done(newEmpire({first_session:['solar_field','ore_extractor','civil_district','ship']}))).toEqual(['energy','base']);expect(done(newEmpire({first_session:['solar_field','orbital_shipyard','ship']}))).toEqual(['energy','ship']);
   expect(done(upTo('return'))).toEqual(['energy','ship','base','mission','research','industry','return']);
  });
- it('leaves who began with an older version where they were, and at the end who had finished',()=>{
+ it('keeps what who began with an older version has done, and leaves at the end who had finished',()=>{
   // The server writes the whole base for them, also where their record had no second processor.
   const at=(first_session:string[],skipped:string[]=[])=>{const p=guideProgress(upTo('return',{first_session}),{skipped},true);return p.current?.id??p.finished;};
   expect(at(BASE)).toBe('ship');expect(at([...BASE,'ship'])).toBe('mission');expect(at([...BASE,'ship','research'])).toBe('mission');expect(at([...BASE,'ship','mission'])).toBe('research');expect(at([...BASE,'ship'],['resources','processor','research'])).toBe('mission');expect(at(STEPS)).toBe(true);
