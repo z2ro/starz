@@ -115,6 +115,11 @@ o que ela perdeu não é dito ao alvo. Antes da hora: o dono da Stargrave cancel
 aceitaram a paz. Nesses dois casos a unidade fica livre na hora, a energia gasta não volta e o dono
 também lê o motivo. A preparação segue `STARZ_SPEED`.
 
+O dono conserta uma Stargrave danificada ou incapacitada na órbita de um planeta seu. O planeta paga na
+ordem, na medida do dano, e casco, escudo e subsistemas voltam inteiros só no fim. Uma batalha da unidade,
+uma viagem ou o cancelamento encerra o conserto: nada é restaurado, e volta a parte do preço do tempo que
+faltava. Só o dono lê isso no diário. Preço, prazo e medição em [Stargrave 4.6](game-design/stargrave.md).
+
 O mercado usa escrow: a oferta retira recursos; aceitar paga a contraparte atomicamente; duas
 entregas por timestamp têm taxa explícita de 10% e duração por distância. É um **contrato de
 courier**, não uma nave visual do jogador. Cancelar oferta aberta devolve o depósito
@@ -252,7 +257,8 @@ Enquanto a ordem espera, fica preso o que ela usa:
 - **Frota:** fica parada no destino e não aceita outra missão; a carga e os módulos continuam na
   ordem. O jogador pode chamá-la de volta, salvo em retorno, colonização ou transporte de núcleo.
 - **Stargrave:** em viagem continua em trânsito; em bombardeio continua ocupada até o dono cancelar ou a
-  guerra acabar.
+  guerra acabar; em conserto, até o dono cancelar ou mover a unidade, ou até uma batalha dela. Como o prazo
+  já passou, nada volta ao estoque.
 - **Núcleo, módulo em fabricação e fase:** continuam na etapa em que estavam.
 - **Contrato e mísseis:** nada é entregue nem devolvido.
 - **Sistema:** o destino de uma colonização ou de uma viagem de Stargrave posta de lado não aceita
@@ -288,6 +294,26 @@ continua no universo. Se o jogador entra antes disso, ou usa uma sessão aberta,
 antigo, sem mensagem de extinção, e os 365 dias recomeçam. Uma falha do banco repete tudo no próximo heartbeat.
 
 #### Voltar à versão anterior
+
+**Com um conserto de Stargrave em curso**, qualquer versão sem essa regra encerra a ordem no vencimento sem
+consertar, e a unidade fica ocupada para sempre. Com esta versão ainda no ar, liste os consertos:
+
+```sql
+SELECT id, empire_id, due_at FROM universe_order WHERE NOT resolved AND kind = 'stargrave_repair';
+```
+
+Espere o vencimento ou peça ao dono que cancele. Se a lista não fica vazia, pare o servidor e solte as unidades;
+o preço não volta:
+
+```sql
+BEGIN;
+UPDATE stellar_unit SET payload = payload || '{"active_order_id": null, "active_action": null}'
+ WHERE payload->>'active_action' = 'repair';
+UPDATE universe_order SET resolved = true WHERE NOT resolved AND kind = 'stargrave_repair';
+COMMIT;
+```
+
+A regra do conserto não mudou o banco: para tirar só ela, isto basta e não há downgrade.
 
 A versão anterior, da revisão `d11000000001`, não põe ordens de lado. Nela, um erro numa ordem vencida ou
 numa extinção para o heartbeat e recusa as requisições de todos os jogadores; um império que não pode ser
