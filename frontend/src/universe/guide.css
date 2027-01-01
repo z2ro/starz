@@ -51,6 +51,8 @@
 }
 @media(max-width:700px) and (max-height:760px){
  .pixel-game .px-mission-confirm>.mission-orders>button{padding:2px 4px;font-size:12px}
+ /* A warning about the fuel fits whole above the order to send: higher than the page, it would stand behind a button of its own. */
+ .pixel-game .master-ui .px-mission-confirm .ux-warning{margin:0;padding:2px 8px;font-size:13px!important;line-height:1.25}
 }
 /* The time beside a missing resource takes a second line: on a low phone the button of the population stays above the bottom menu. */
 @media(max-width:700px) and (max-height:840px){
