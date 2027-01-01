@@ -7,19 +7,36 @@
 .pixel-game .ux-guide-steps>h3{margin:4px 0}
 .pixel-game .ux-guide-steps>ol{margin:0;padding:0;list-style:none}
 .pixel-game .ux-guide-steps li{min-width:0;padding:0;border:0;font-size:14px}
-.pixel-game .ux-guide-steps li>a{display:flex;align-items:center;min-height:36px}
+.pixel-game .ux-guide-steps li>a{display:flex;align-items:center;min-height:44px}
 .pixel-game .ux-guide-steps li[aria-current]>a{color:var(--px-amber);font-weight:700}
 .mission-wait{display:block;color:#ffc465;font-size:12px;line-height:1.35}
 .pixel-game .mission-orders{flex:none;display:flex;flex-wrap:wrap;gap:8px}
 .pixel-game .px-mission-confirm>.mission-orders>button{margin:0;flex:0 1 auto;width:auto;min-height:44px}
 @media(max-width:700px),(max-height:500px){
  .master-ui .px-header-actions .guide-open{font-size:12px;white-space:nowrap}
- .pixel-game .ux-guide-steps li>a{min-height:44px}
  .pixel-game .px-mission-confirm>.mission-orders>button{flex:1 1 0;padding:4px 8px;font-size:13px;line-height:1.2}
 }
 /* The message after an order stays until it is closed: it leaves the way to the guide free. */
 @media(max-width:700px),(max-height:500px){
  .pixel-game .toast{top:54px}
+}
+.pixel-game .toast.guide-end{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.pixel-game .app-root:has(>.toast) .toast.guide-end,.pixel-game.app-root:has(>.toast) .toast.guide-end{margin-top:72px}
+/* Beside the button of an order: what it did, or why it is grey. */
+.pixel-game .build-review .order-note{margin:0;font-size:13px;line-height:1.35;color:#ffc465}
+/* While a level is under way, its time and the button for another one stay above the edge of a high screen. */
+@media(min-width:701px) and (min-height:851px){
+ .pixel-game .ux-development .ux-inspector:has(>[data-working]) .installation-art{width:64px;height:64px}
+ .pixel-game .ux-development .ux-inspector>[data-working]>.px-industry-recipe{display:none}
+ .pixel-game .ux-development .ux-inspector>[data-working] .ux-benefits li{padding:2px 10px}
+}
+/* On a narrow panel the button that leads to the order takes two lines and leaves the number of the page free. */
+@media(min-width:701px) and (max-width:1100px){
+ .pixel-game .research-inspector>.content-pages>nav>button[aria-pressed]{max-width:108px;padding:2px 6px;font-size:12px;line-height:1.2;white-space:normal}
+}
+/* In Produção what is missing takes a line under the name and the price. */
+@media(min-width:901px) and (min-height:501px){
+ .master-ui .economy-board .economy-next .ux-costs li.ux-missing>small{grid-column:2/-1;grid-row:2}
 }
 @media(max-height:500px){
  .master-ui .workspace-dialog .px-help[data-guide]{display:flex;padding:0}

@@ -27,8 +27,8 @@ export type State = {
   storage?:Record<string,number>;
   /** Universe speed multiplier; 1 is the designed pace. */
   speed?:number;
-  /** Systems that the empire knows, with its own. */
-  surveyed_systems?:number;
+  /** Steps of the first session that the server has recorded; null in an empire without this record. */
+  first_session?:string[]|null;
   /** True only on a local development server started with STARZ_DEV_UNLOCK=1. */
   dev_unlock?:boolean;
   research_domains: Record<ResearchDomain,ResearchJob>;

@@ -4,42 +4,77 @@ import type { Catalog, Fleet, State } from '../types/game';
 export const missionNames: Record<string,string> = { STELLAR_DELIVERY:'Entregar módulos estelares', RECON:'Reconhecimento', REINFORCE:'Reforçar planeta', MOVE:'Reposicionar', SURVEY:'Explorar sistema', COLONIZE:'Fundar colônia', TRANSPORT:'Transportar recursos', ESPIONAGE:'Espionar', ATTACK:'Atacar', EXPEDITION:'Expedição científica', RETURN:'Retornar à origem', STATIONED:'Estacionada' };
 export const categoryNames: Record<string,string> = {all:'Todas',energy:'Energia',industry:'Indústria',expansion:'Expansão',science:'Ciência',military:'Defesa e combate'};
 export const effectNames: Record<string,string> = {energy:'Geração de energia',mining:'Extração',processing:'Rendimento industrial',components:'Componentes',fleet_slots:'Frotas simultâneas',sensors:'Sensores',espionage:'Espionagem',counter_intelligence:'Proteção contra espionagem',speed:'Velocidade de viagem',weapons:'Poder militar',shields:'Escudos',armor:'Blindagem',cargo:'Carga',fuel:'Eficiência de combustível',colonies:'Mundos adicionais',workforce:'Eficiência dos trabalhadores',research:'Velocidade de pesquisa',ship_speed:'Velocidade de montagem',defense:'Defesa planetária',carrier:'Alas embarcadas',transport:'Eficiência de transporte',build_speed:'Velocidade de construção',alloy:'Produção de ligas',population:'Capacidade habitacional',expedition:'Coleta científica',storage:'Armazenamento',recruitment:'Acolhimento populacional'};
+import {shortage} from './shortage';
 export {lacks,shortage} from './shortage';
+// What the level of an installation adds: `economic_catalog` and `ENERGY_GROWTH` in starz/simulation.py, `GROWTH` in starz/storage.py.
+const OUTPUT_GROWTH=1.08,ENERGY_GROWTH=1.15,DEPOT_GROWTH=1.6;
+// What a research may change in the production of a planet. Energy and workers count only where they are short.
+const RESEARCH={output:['mining','processing','components','alloy','storage'],energy:['energy','energy_efficiency'],workers:['workforce']};
+// Missions that bring nothing to a planet of the player.
+const EMPTY_HANDED=['SURVEY','MOVE','REINFORCE','COLONIZE','RECON','ESPIONAGE'];
 /**
- * Seconds until production alone brings a stock to `price`, or the reason why it never does; undefined when the production is not known.
- * It follows `produce` in starz/economy.py, at the speed of the universe: a stock that ends or fills changes the rates.
+ * Seconds until production brings a stock to `price`, with the works under way, or the reason why it never does.
+ * It follows `produce` in starz/economy.py and the works of `Engine.advance`, at the speed of the universe.
+ * Undefined when the production is not known, or when something that the screen cannot foresee ends first: a research that changes the
+ * production, a defense, a fleet that may bring cargo.
  */
-export function timeToPay(state:State,resource:string,price:number):number|string|undefined{
- const {energy_coverage,workforce_coverage}=state.capacities,coverage=Math.min(energy_coverage,workforce_coverage),limits=state.storage??{},stocks={...state.stocks},stock=(r:string)=>stocks[r]??0;
- const districts=[...state.economic_districts??[]].filter(d=>(state.districts[d.id]??0)>0).sort((a,b)=>Number(Object.keys(a.processing).length>0)-Number(Object.keys(b.processing).length>0)||(a.id<b.id?-1:1));
- if(!Number.isFinite(coverage)||!districts.length)return undefined;
- if(limits[resource]<price)return `o armazém guarda só ${fmt(limits[resource])}`;
- const consumed=new Set(districts.flatMap(d=>Object.keys(d.processing))),full=(r:string)=>r in limits&&stock(r)>=limits[r];
+export function timeToPay(catalog:Catalog,state:State,resource:string,price:number):number|string|undefined{
+ const c=state.capacities,levels={...state.districts},limits={...state.storage},stocks={...state.stocks},stock=(r:string)=>stocks[r]??0,speed=state.speed??1;
+ const economic=(state.economic_districts??[]).map(d=>({...d,production:{...d.production},processing:{...d.processing}}));
+ let energy=c.energy_coverage,workers=c.workforce_coverage,generation=c.energy_generation,consumption=c.energy_consumption,demand=c.workforce_demand;
+ if(!Number.isFinite(Math.min(energy,workers))||!economic.some(d=>(levels[d.id]??0)>0))return undefined;
+ const start=state.observed_at??0,at=(stamp:number)=>Math.max(0,stamp-start)*speed/60,works=[...state.construction??[]].sort((a,b)=>a.complete_at-b.complete_at),slowed=Math.min(energy,workers)<1;
+ let energyShort=energy<1,workersShort=workers<1;
+ /** Does nothing that the screen cannot foresee end before this minute? */
+ const sure=(until:number)=>{
+  const ends=(stamp:number|null|undefined)=>typeof stamp==='number'&&at(stamp)<=until;
+  const sooner=slowed||(state.planets?.length??1)>1||works.some(w=>w.id.endsWith('_lab'));
+  const changes=Object.values(state.research_domains??{}).some(job=>{
+   if(!job.active||!sooner&&job.complete_at!==null&&!ends(job.complete_at))return false;
+   const tech=catalog.technologies.find(t=>t.id===job.active),effects=[tech?.effects??{},...Object.values(tech?.milestones??{})].flatMap(Object.keys),has=(keys:string[])=>effects.some(e=>keys.includes(e));
+   return !tech||has(RESEARCH.output)||energyShort&&has(RESEARCH.energy)||workersShort&&has(RESEARCH.workers);
+  });
+  const carries=(id:string)=>{const ship=state.ships?.find(s=>s.id===id);return (catalog.ships.find(h=>h.id===ship?.hull_id)?.cargo_capacity??1)>0;};
+  return !changes&&!works.some(w=>w.id==='orbital_battery'&&ends(w.complete_at))&&!(state.defenses?.queue??[]).some(j=>!j.repair&&ends(j.complete_at))
+   &&!(state.fleets??[]).some(f=>f.status==='TRANSIT'&&!EMPTY_HANDED.includes(f.operation??f.mission)&&ends(f.arrival_at)&&f.ship_ids.some(carries));
+ };
  let minutes=0,first:number|undefined;
- for(let event=0;event<100;event++){
-  const rates:Record<string,number>={},rate=(r:string)=>rates[r]??0;
-  for(const d of districts){
-   const inputs=Object.entries(d.processing),outputs=Object.entries(d.production);let batches=state.districts[d.id]*coverage;
+ for(let event=0;event<200;event++){
+  const active=economic.filter(d=>(levels[d.id]??0)>0).sort((a,b)=>Number(Object.keys(a.processing).length>0)-Number(Object.keys(b.processing).length>0)||(a.id<b.id?-1:1));
+  const consumed=new Set(active.flatMap(d=>Object.keys(d.processing))),full=(r:string)=>r in limits&&stock(r)>=limits[r],rates:Record<string,number>={},rate=(r:string)=>rates[r]??0;
+  for(const d of active){
+   const inputs=Object.entries(d.processing),outputs=Object.entries(d.production);let batches=levels[d.id]*Math.min(energy,workers);
    if(inputs.length&&outputs.every(([r])=>full(r)&&!consumed.has(r)))batches=0;
    for(const [r,n]of inputs)if(stock(r)<=0)batches=Math.min(batches,Math.max(0,rate(r))/n);
    for(const [r,n]of inputs)rates[r]=rate(r)-n*batches;
    for(const [r,n]of outputs)rates[r]=rate(r)+n*batches;
   }
   first??=rate(resource);
-  // When each stock ends or fills.
+  // When each stock ends or fills, and when the next work is done.
   const ends=Object.entries(rates).flatMap(([r,n])=>n<0&&stock(r)>0?[[r,stock(r)/-n,0]as const]:n>0&&stock(r)<limits[r]?[[r,(limits[r]-stock(r))/n,limits[r]]as const]:[]);
-  const interval=Math.min(...ends.map(end=>end[1])),needed=rate(resource)>0?(price-stock(resource))/rate(resource):Infinity;
-  if(needed<Infinity&&needed<=interval)return Math.max(0,minutes+needed)*60/(state.speed??1);
-  if(interval===Infinity)break;
+  const next=works[0]?at(works[0].complete_at)-minutes:Infinity,interval=Math.min(next,...ends.map(end=>end[1])),needed=rate(resource)>0&&!(limits[resource]<price)?(price-stock(resource))/rate(resource):Infinity;
+  if(needed<Infinity&&needed<=interval)return sure(minutes+needed)?Math.max(0,minutes+needed)*60/speed:undefined;
+  if(interval===Infinity)return !sure(Infinity)?undefined:limits[resource]<price?`o armazém guarda só ${fmt(limits[resource])}`:!first?'sem produção':first<0?'o consumo é maior que a produção':'a matéria-prima acaba antes';
   minutes+=interval;
   for(const [r,n]of Object.entries(rates))stocks[r]=r in limits&&stock(r)<limits[r]?Math.min(limits[r],stock(r)+n*interval):stock(r)+Math.min(0,n*interval);
-  for(const [r,at,value]of ends)if(at<=interval)stocks[r]=value;
+  for(const [r,after,value]of ends)if(after<=interval)stocks[r]=value;
+  if(next<=interval){
+   const d=economic.find(item=>item.id===works[0].id),n=levels[works[0].id]??0,grow=(growth:number)=>n>0?growth:1;
+   if(!d)return undefined;
+   // The next level, with the levels below it made better too.
+   generation+=d.energy_generation*((n+1)*grow(ENERGY_GROWTH)-n);d.energy_generation*=grow(ENERGY_GROWTH);consumption+=d.energy_consumption;demand+=d.workforce;
+   for(const flow of [d.production,d.processing])for(const r of Object.keys(flow))flow[r]*=grow(OUTPUT_GROWTH);
+   if(d.id==='storage_depot')for(const r of Object.keys(limits))limits[r]*=DEPOT_GROWTH;
+   levels[d.id]=n+1;works.shift();first=undefined;
+   energy=consumption<=0?1:Math.min(1,generation/consumption);workers=demand<=0?1:Math.min(1,c.workforce_supply/demand);
+   if(!Number.isFinite(Math.min(energy,workers)))return undefined;
+   energyShort||=energy<1;workersShort||=workers<1;
+  }
  }
- return !first?'sem produção':first<0?'o consumo é maior que a produção':'a matéria-prima acaba antes';
 }
 /** "Faltam 392, em cerca de 1h 6min", or why waiting does not help. */
-export function missingText(state:State,resource:string,price:number){
- const wait=timeToPay(state,resource,price),missing=`Faltam ${fmt(price-(state.stocks[resource]??0),1)}`;
+export function missingText(catalog:Catalog,state:State,resource:string,price:number){
+ const wait=timeToPay(catalog,state,resource,price),missing=`Faltam ${fmt(price-(state.stocks[resource]??0),1)}`;
  return wait===undefined?missing:typeof wait==='string'?`${missing}: ${wait}`:`${missing}, em cerca de ${duration(wait)}`;
 }
 
@@ -66,46 +101,45 @@ export const GUIDE_STEPS = [
  {id:'return',title:'Receba a nave de volta',text:'A Horizon volta sozinha. O sistema visitado já mostra seus planetas no mapa.',path:'/fleets',cta:'Ver a viagem'},
 ] as const;
 export type GuideStep = typeof GUIDE_STEPS[number];
-/** What the player chose in this browser. What is done comes from the server alone. */
-export type GuideChoice = {seen?:boolean;understood?:boolean;closed?:boolean;skipped?:string[]};
+/** What the player chose in this browser. What is done comes from the server, but for the first step, which only looks at a screen. */
+export type GuideChoice = {seen?:boolean;resources?:boolean;closed?:boolean;skipped?:string[]};
 const operation=(f:Fleet)=>f.operation??f.mission;
 const horizons=(state:State)=>state.ships.filter(s=>s.hull_id==='scout_hull');
 const withHorizon=(state:State)=>{const ids=new Set(horizons(state).map(s=>s.id));return state.fleets.filter(f=>f.ship_ids.some(id=>ids.has(id)));};
-/** An empire starts with one system known, one planet and one level of research: see `Engine.new` in starz/simulation.py. */
-export function doneByServer(state:State):string[]{
- const known=state.surveyed_systems??1,explored=known>1,fleets=withHorizon(state);
- // A survey that arrived has its way home ahead. Who explored twice has received a ship before, and other fleets do not count.
- const away=known<3&&fleets.some(f=>operation(f)==='RETURN'||operation(f)==='SURVEY'&&f.status==='ARRIVED');
- const done:Record<GuideStep['id'],boolean>={
-  resources:explored,
-  ship:explored||horizons(state).length>0,
-  processor:(state.districts.processor??0)>1||state.construction.some(j=>j.id==='processor'),
-  research:Object.values(state.research_domains??{}).some(j=>j.active)||Object.values(state.empire_levels??{}).reduce((a,b)=>a+b,0)>1,
-  mission:explored||fleets.some(f=>operation(f)==='SURVEY'),
-  return:explored&&!away,
- };
- return GUIDE_STEPS.filter(s=>done[s.id]).map(s=>s.id);
+/** The guide lives while the empire has a record of its first session and is still protected as a new one. `finished` says that every step is done or skipped. */
+export function guideProgress(state:State,choice:GuideChoice,isProtected:boolean){
+ const record=state.first_session??[],skipped=Array.isArray(choice.skipped)?choice.skipped:[];
+ // Who is further in another browser does not go back to the first step.
+ const done=new Set<string>([...(choice.resources||record.length?['resources']:[]),...record,...skipped]),next=GUIDE_STEPS.find(s=>!done.has(s.id));
+ const over=!state.first_session||!isProtected||!!choice.closed;
+ return {done,skipped,over,finished:!next,current:over?undefined:next,count:GUIDE_STEPS.filter(s=>done.has(s.id)).length};
 }
-export function guideProgress(state:State,choice:GuideChoice){
- const skipped=Array.isArray(choice.skipped)?choice.skipped:[],done=new Set<string>([...doneByServer(state),...(choice.understood?['resources']:[]),...skipped]);
- const current=GUIDE_STEPS.find(s=>!done.has(s.id));
- // An account with a second planet is not new. A server that does not count the systems says nothing about it.
- const finished=!current||!!choice.closed||(state.planets?.length??1)>1||state.surveyed_systems===undefined;
- return {done,skipped,current:finished?undefined:current,finished,count:GUIDE_STEPS.filter(s=>done.has(s.id)).length};
-}
-/** When a wait of the guide ends, on the clock of the server. */
-export function guideWait(state:State,step:GuideStep|undefined,now:number):{until:number;text:(left:string)=>string}|undefined{
- const fleets=withHorizon(state).filter(f=>f.status==='TRANSIT'),back=fleets.filter(f=>operation(f)==='RETURN').map(f=>f.arrival_at),first=(stamps:number[])=>stamps.sort((a,b)=>a-b)[0];
- if(step?.id==='mission'){
-  const flying=new Set(fleets.flatMap(f=>f.ship_ids)),home=horizons(state).filter(s=>!flying.has(s.id)),until=home.some(s=>s.ready_at<=now)?undefined:first(home.map(s=>s.ready_at));
-  if(until!==undefined)return {until,text:left=>`Sua Horizon fica pronta em ${left}. Pode fechar o jogo: tudo continua.`};
-  if(!home.length&&back.length)return {until:first(back),text:left=>`Sua Horizon volta em ${left}. Depois, explore com ela.`};
+/** What a step says now and where it leads. `until` is the end of a wait, on the clock of the server. */
+export function guideAdvice(state:State,step:GuideStep,now:number):{text:string;path:string;cta:string;until?:number}{
+ const fleets=withHorizon(state).filter(f=>f.status==='TRANSIT'),back=fleets.filter(f=>operation(f)==='RETURN'),soonest=(stamps:number[])=>Math.min(...stamps),left=(until:number)=>duration(until-now);
+ if(step.id==='mission'){
+  if(!horizons(state).length)return {text:'Falta a Horizon. Construa uma no Estaleiro.',path:'/shipyard',cta:'Ir ao Estaleiro'};
+  const flying=new Set(fleets.flatMap(f=>f.ship_ids)),home=horizons(state).filter(s=>!flying.has(s.id));
+  if(home.length&&home.every(s=>s.ready_at>now)){
+   const until=soonest(home.map(s=>s.ready_at)),price=state.building_quotes?.ore_extractor?.cost;
+   const extractor=(state.districts.ore_extractor??0)===1&&((state.districts.processor??0)>1||state.construction.some(j=>j.id==='processor'))&&!state.construction.some(j=>j.id==='ore_extractor')&&state.capacities.construction_slots_available>0&&!!price&&!shortage(state.stocks,price).length;
+   return extractor?{until,text:`Sua Horizon fica pronta em ${left(until)}. Enquanto isso, amplie o Extrator: o Processador vai gastar mais ferrita.`,path:'/development?building=ore_extractor',cta:'Ver o Extrator'}
+    :{...step,until,text:`Sua Horizon fica pronta em ${left(until)}. Pode fechar o jogo: tudo continua.`};
+  }
+  if(!home.length&&back.length){const until=soonest(back.map(f=>f.arrival_at));return {...step,until,text:until>now?`Sua Horizon volta em ${left(until)}. Depois, explore com ela.`:'A Horizon está chegando em casa.'};}
  }
- if(step?.id==='return'){
+ if(step.id==='return'){
+  // A fleet that was called back on its way still has the place where it started, which is where it goes.
+  const explored=back.filter(f=>f.x!==f.destination_x||f.y!==f.destination_y).map(f=>f.arrival_at),out=fleets.filter(f=>operation(f)==='SURVEY').map(f=>2*f.arrival_at-f.departure_at);
   // The way home takes as long as the way out.
-  const until=first([...back,...fleets.filter(f=>operation(f)==='SURVEY').map(f=>2*f.arrival_at-f.departure_at)]);
-  if(until!==undefined)return {until,text:left=>`A Horizon chega em casa em ${left}. Ela volta sozinha.`};
+  if(explored.length||out.length){
+   const until=soonest([...explored,...out]);
+   if(until<=now)return {...step,until,text:'A Horizon está chegando em casa.'};
+   return explored.length?{until,text:`A Horizon chega em casa em ${left(until)}. No mapa, toque na estrela que acendeu para ver os planetas.`,path:'/galaxy',cta:'Abrir o mapa'}
+    :{...step,until,text:`A Horizon chega em casa em ${left(until)}. Ela volta sozinha. Quando ela chega ao destino, a estrela acende no mapa.`};
+  }
  }
+ return step;
 }
 // What a browser without storage keeps until the page is closed.
 const unsaved=new Map<string,string>();
