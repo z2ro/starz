@@ -156,7 +156,7 @@
 .galaxy-space .spatial-system.selected .system-selection{animation:galaxy-bracket 1.6s steps(2) infinite}
 .stellar-core{fill:#fff;opacity:.9;shape-rendering:crispEdges;pointer-events:none}
 .stellar-sparks{fill:currentColor;opacity:.7;shape-rendering:crispEdges;pointer-events:none;animation:galaxy-twinkle 2.8s steps(3) infinite}
-.galaxy-space .unidentified-symbol{fill:#6497a8;stroke:none;opacity:.75;shape-rendering:crispEdges}
+:is(.galaxy-space,.spatial-legend) .unidentified-symbol{fill:#6497a8;stroke:none;opacity:.75;shape-rendering:crispEdges}
 .unidentified-scan{fill:#0b1c2b;fill-opacity:.6;stroke:#305363;stroke-width:1.5;stroke-dasharray:4 5;pointer-events:none;animation:galaxy-scan 9s linear infinite}
 .spatial-system:hover .unidentified-symbol{fill:#83e5e5;opacity:1}.spatial-system:hover .unidentified-scan{stroke:#6497a8}
 .spatial-system:hover :is(.stellar-glow){opacity:.22}
@@ -169,3 +169,4 @@
 .master-ui .galaxy-stars li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 8px;border:1px solid #305363;background:#0b1622;font-size:13px;color:#b5ccd2}
 .master-ui .galaxy-stars b{font:700 14px system-ui;color:#ffc465}
 @media(max-width:700px),(max-height:500px){.master-ui .galaxy-stars{gap:2px}.master-ui .galaxy-stars li{padding:1px 8px;line-height:20px}}
+.spatial-legend svg{vertical-align:-4px}.spatial-legend .unidentified-scan{animation:none}
