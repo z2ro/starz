@@ -139,12 +139,15 @@ it.each([[undefined,'6d 22h 40min'],[1,'6d 22h 40min'],[60,'2h 47min'],[600,'17m
  mount('modules',0,speed);expect(screen.getByText(/^Custo local:/)).toHaveTextContent(`Fabricação: ${text} com a indústria deste planeta.`);expect(screen.queryByText(/trabalho/)).toBeNull();
 });
 it('says that a planet without working industry makes no module',()=>{
- mock.industry={industrial_capacity:20,energy_coverage:0,workforce_coverage:1};mount('modules');expect(screen.getByText(/^Custo local:/)).toHaveTextContent('ele não pode fabricar.');
+ mock.industry={industrial_capacity:20,energy_coverage:0,workforce_coverage:1};mount('modules');expect(screen.getByText(/^Custo local:/)).toHaveTextContent('ele não pode fabricar.');cleanup();
+ // `manufacture` asks for one whole unit of industry.
+ mock.industry={industrial_capacity:2,energy_coverage:.25,workforce_coverage:1};mount('modules');expect(screen.getByText(/^Custo local:/)).toHaveTextContent('ele não pode fabricar.');cleanup();
+ mock.industry={industrial_capacity:2,energy_coverage:.5,workforce_coverage:1};mount('modules');expect(screen.getByText(/^Custo local:/)).toHaveTextContent('Fabricação:');
 });
 it('says what each phase does while one runs',()=>{
  mock.stellar.phases=[1,2,3,4].map(phase=>({phase,module_kind:(['containment','shielding','control','propulsion'] as const)[phase-1],research:[]}));
  const part=(kind:'containment'|'shielding'|'control',status:string)=>({id:kind,kind,status,origin_planet_id:'home',current_planet_id:null,project_id:'project',fleet_id:null,consumed_phase:null});
- mock.stellar.modules=[part('containment','consumed'),part('shielding','committed'),part('control','delivered')];
+ mock.stellar.modules=[part('containment','consumed'),part('shielding','committed'),part('control','delivered'),{...part('control','delivered'),id:'elsewhere',project_id:'other'},{...part('control','transit'),id:'travelling'}];
  mock.stellar.projects=[{id:'project',project_id:'project',source_id:'source',status:'building',completed_phases:1,active_phase:{phase:2,complete_at:null,completed:false},x:2,y:1,stocks:{},star_present:true,phase_records:[]}];
  mount();const text=(phase:number)=>screen.getByRole('heading',{name:new RegExp(`^Fase ${phase} `)}).closest('section')!.textContent;
  expect(text(1)).toMatch(/Concluída.*Módulo integrado/);expect(text(2)).toMatch(/Em andamento.*Módulo entregue, em integração/);expect(text(2)).not.toMatch(/Próxima etapa|Manifesto/);
