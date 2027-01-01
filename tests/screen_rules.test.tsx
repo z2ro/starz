@@ -129,6 +129,14 @@ describe('a fleet that cannot come home',()=>{
    const both=mount(0,[6,0],worlds,'casa',[{id:'outra',reserve:60}]);both.state.fleets[1].arrival_at=3;both.open();expect(document.querySelector('[data-page-title="Volta"]')).toBeNull();cleanup();
    mock.orders[3]=[];both.open();expect(help()).toMatch(/^Reforce/);
   });
+  it.each([['behind',-3600],['ahead',3600]])('is told by the time of the server with the clock of the browser an hour %s',(_,wrong)=>{
+   const now=1_700_000_000,worlds=[world('casa',0),world('perto',5)];vi.useFakeTimers({toFake:['Date'],now:(now+wrong)*1000});
+   try{
+    const f=mount(0,[6,0],worlds);f.state.observed_at=now;
+    mock.orders[1]=[order('frota',now-60)];f.open();only();cleanup();
+    mock.orders[1]=[order('frota',now+60)];f.open();expect(help()).toMatch(/^Reposicione 1 Horizon/);expect(back()).toBeDisabled();
+   }finally{vi.useRealTimers();}
+  });
   it('is found at the instant when its order is due',()=>expect(setAside([order('a',5),order('b',6)],5)).toEqual(['a']));
  });
  it('gives each step a part of its own on a phone',()=>{
