@@ -3,7 +3,9 @@ import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react
 import {MemoryRouter,Route,Routes} from 'react-router-dom';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
-import type {Catalog} from '../frontend/src/types/game';
+import type {Catalog,State} from '../frontend/src/types/game';
+import nextLevel from './fixtures/next-level.json';
+import {label} from '../frontend/src/app/format';
 
 const mocks=vi.hoisted(()=>({context:{} as Record<string,unknown>,universe:{} as Record<string,unknown>,send:(():Promise<unknown>=>Promise.resolve({}))}));
 // The screen takes the context of the test, or the one of the real shell around it.
@@ -17,7 +19,9 @@ vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.
 vi.mock('../frontend/src/pixel-command/ContentPages',async()=>{const {useState}=await import('react'),{WorkspaceDialog}=await import('../frontend/src/pixel-command/WorkspaceDialog');return {ContentPages:({children}:{children:React.ReactNode})=>{const [open,setOpen]=useState(false);return <div>{children}<button onClick={()=>setOpen(true)}>Abrir em tela cheia</button>{open&&<WorkspaceDialog title="Detalhe da instalação" onClose={()=>setOpen(false)}>{children}</WorkspaceDialog>}</div>;}};});
 import {shortage} from '../frontend/src/universe/experience';
 import {Costs} from '../frontend/src/universe/ExperienceUI';
+import {DefenseView} from '../frontend/src/universe/DefenseView';
 import {DevelopmentView} from '../frontend/src/universe/DevelopmentView';
+const live=rawCatalog as unknown as Catalog;
 import {AppShell} from '../frontend/src/components/shell/AppShell';
 
 afterEach(cleanup);
@@ -32,11 +36,11 @@ it('selects an installation and preserves the build action and shortage blocking
  render(<MemoryRouter><DevelopmentView/></MemoryRouter>);
  fireEvent.click(within(screen.getByRole('region',{name:'Instalações disponíveis'})).getByRole('button',{name:/Campo solar/}));
  expect(screen.getByRole('heading',{name:'Campo solar'})).toBeTruthy();
- fireEvent.click(screen.getByRole('button',{name:'Construir Campo solar'}));
+ fireEvent.click(screen.getByRole('button',{name:'Ampliar Campo solar'}));
  expect(execute).toHaveBeenCalledWith('build',{id:'solar_field',planet_id:'planet-test'});
  cleanup();state.stocks={raw_ore:0};execute.mockClear();
  render(<MemoryRouter><DevelopmentView/></MemoryRouter>);
- expect((screen.getByRole('button',{name:/Construir Extrator/}) as HTMLButtonElement).disabled).toBe(true);
+ expect((screen.getByRole('button',{name:/Ampliar Extrator/}) as HTMLButtonElement).disabled).toBe(true);
  expect(within(screen.getByRole('region',{name:'Detalhe da instalação'})).getByText(/Recursos insuficientes:/)).toBeTruthy();
  expect(execute).not.toHaveBeenCalled();
 });
@@ -128,7 +132,7 @@ describe('the rules from the war',()=>{
   mocks.universe={data:{buildings:districts.map(d=>({id:d.id,level,next_level:level+1,cost:{},duration:10,production_multiplier:1}))},isFetching:false};
   render(<MemoryRouter initialEntries={[`/development?building=${id}`]}><DevelopmentView/></MemoryRouter>);
   const detail=within(screen.getByRole('region',{name:'Detalhe da instalação'})),list=within(screen.getByRole('region',{name:'Instalações disponíveis'}));
-  return {execute,detail,list,build:detail.getByRole('button',{name:/^Construir/})};
+  return {execute,detail,list,build:detail.getByRole('button',{name:/^(Construir|Ampliar) /})};
  }
  it('builds the Poço without free workers and says that it will use them',()=>{
   const {detail,list,build,execute}=show('volatile_well');
@@ -183,23 +187,23 @@ describe('an order of a building is seen where it was given',()=>{
  }
  const view=()=><MemoryRouter><DevelopmentView/></MemoryRouter>,inspector=()=>screen.getByRole('region',{name:'Detalhe da instalação'});
  it('says the level under way, its time, and that the button asks for another one',()=>{
-  vi.useFakeTimers();panel([]);const shown=render(view());expect(inspector()).toHaveTextContent('NÍVEL 1 → 2');expect(screen.getByRole('button',{name:'Construir Processador'})).toBeEnabled();expect(inspector().querySelector('.order-note')).toBeNull();
+  vi.useFakeTimers();panel([]);const shown=render(view());expect(inspector()).toHaveTextContent('NÍVEL 1 → 2');expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeEnabled();expect(inspector().querySelector('.order-note')).toBeNull();
   panel([1380]);shown.rerender(view());expect(inspector()).toHaveTextContent('Nível 2 em obra: pronto em 23min.');expect(inspector().querySelector('.eyebrow')).toHaveTextContent(/^NÍVEL 1$/);expect(inspector()).toHaveTextContent('Resultado do nível 3');
-  const order=screen.getByRole('button',{name:'Pedir também o nível 3'});expect(screen.queryByRole('button',{name:'Construir Processador'})).toBeNull();
+  const order=screen.getByRole('button',{name:'Pedir também o nível 3'});expect(screen.queryByRole('button',{name:'Ampliar Processador'})).toBeNull();
   // Right after the button: in the full screen of a phone, what follows the first button stays in view.
   expect(order.nextElementSibling).toHaveClass('order-note');
   act(()=>void vi.advanceTimersByTime(1340000));expect(inspector()).toHaveTextContent('pronto em 40s');
  });
  it('names two levels under way in the order in which they end',()=>{panel([1380,600]);render(view());expect(inspector()).toHaveTextContent('Nível 2 em obra: pronto em 10min. Nível 3 em obra: pronto em 23min.');expect(screen.getByRole('button',{name:'Pedir também o nível 4'})).toBeTruthy();});
  it('sends one order for a double click, also when the answer comes between both clicks, and takes the next one later',async()=>{
-  vi.useFakeTimers();const execute=panel([]);const shown=render(view());fireEvent.click(screen.getByRole('button',{name:'Construir Processador'}));
+  vi.useFakeTimers();const execute=panel([]);const shown=render(view());fireEvent.click(screen.getByRole('button',{name:'Ampliar Processador'}));
   panel([1380],execute);await act(async()=>{await Promise.resolve();shown.rerender(view());});
   fireEvent.click(screen.getByRole('button',{name:'Pedir também o nível 3'}));expect(execute).toHaveBeenCalledTimes(1);
   await act(async()=>void await vi.advanceTimersByTimeAsync(800));fireEvent.click(screen.getByRole('button',{name:'Pedir também o nível 3'}));expect(execute).toHaveBeenCalledTimes(2);
  });
  it('takes an order again after a refusal',async()=>{
-  vi.useFakeTimers();const execute=panel([],vi.fn().mockRejectedValue(new Error('recusada')));render(view());fireEvent.click(screen.getByRole('button',{name:'Construir Processador'}));
-  await act(async()=>void await vi.advanceTimersByTimeAsync(800));fireEvent.click(screen.getByRole('button',{name:'Construir Processador'}));expect(execute).toHaveBeenCalledTimes(2);
+  vi.useFakeTimers();const execute=panel([],vi.fn().mockRejectedValue(new Error('recusada')));render(view());fireEvent.click(screen.getByRole('button',{name:'Ampliar Processador'}));
+  await act(async()=>void await vi.advanceTimersByTimeAsync(800));fireEvent.click(screen.getByRole('button',{name:'Ampliar Processador'}));expect(execute).toHaveBeenCalledTimes(2);
  });
  describe('when the server refuses it in the window of a phone',()=>{
   const why='slots de construção ocupados ou indisponíveis';
@@ -214,20 +218,71 @@ describe('an order of a building is seen where it was given',()=>{
   const refuse=()=>vi.fn().mockRejectedValue(new Error(why));
   it('says why right after the button, once, in a line that waited for it',async()=>{
    phone(refuse());open();const line=said()!;expect(line).toHaveAttribute('role','status');expect(line).toBeEmptyDOMElement();
-   await press(dialog(),'Construir Processador');expect(said()).toBe(line);expect(line).toHaveTextContent(why);expect(line.previousElementSibling).toBe(within(dialog()).getByRole('button',{name:'Construir Processador'}));
+   await press(dialog(),'Ampliar Processador');expect(said()).toBe(line);expect(line).toHaveTextContent(why);expect(line.previousElementSibling).toBe(within(dialog()).getByRole('button',{name:'Ampliar Processador'}));
    expect(within(dialog()).getAllByText(why)).toHaveLength(1);expect(toast()).toHaveTextContent(why);expect(toast()).toHaveAttribute('role','alert');
   });
   it('takes it away with the next order, before its answer',async()=>{
-   const send=refuse();phone(send);open();await press(dialog(),'Construir Processador');expect(said()).toHaveTextContent(why);
-   send.mockReturnValue(new Promise(()=>{}));await press(dialog(),'Construir Processador');expect(send).toHaveBeenCalledTimes(2);expect(said()).toBeEmptyDOMElement();
+   const send=refuse();phone(send);open();await press(dialog(),'Ampliar Processador');expect(said()).toHaveTextContent(why);
+   send.mockReturnValue(new Promise(()=>{}));await press(dialog(),'Ampliar Processador');expect(send).toHaveBeenCalledTimes(2);expect(said()).toBeEmptyDOMElement();
   });
   it('takes it away with the window',async()=>{
-   phone(refuse());open();await press(dialog(),'Construir Processador');expect(said()).toHaveTextContent(why);shut();expect(toast()).toHaveTextContent(why);open();expect(said()).toBeEmptyDOMElement();
+   phone(refuse());open();await press(dialog(),'Ampliar Processador');expect(said()).toHaveTextContent(why);shut();expect(toast()).toHaveTextContent(why);open();expect(said()).toBeEmptyDOMElement();
   });
   it('leaves a refusal outside the window to the message of the shell, also when a window opens later',async()=>{
-   phone(refuse());await press(inspector(),'Construir Processador');expect(toast()).toHaveTextContent(why);expect(screen.getAllByText(why)).toHaveLength(1);open();expect(said()).toBeEmptyDOMElement();
+   phone(refuse());await press(inspector(),'Ampliar Processador');expect(toast()).toHaveTextContent(why);expect(screen.getAllByText(why)).toHaveLength(1);open();expect(said()).toBeEmptyDOMElement();
   });
-  it('says nothing there when the order goes',async()=>{phone(vi.fn().mockResolvedValue({}));open();await press(dialog(),'Construir Processador');expect(toast()).toHaveTextContent('Construção iniciada.');expect(said()).toBeEmptyDOMElement();});
+  it('says nothing there when the order goes',async()=>{phone(vi.fn().mockResolvedValue({}));open();await press(dialog(),'Ampliar Processador');expect(toast()).toHaveTextContent('Construção iniciada.');expect(said()).toBeEmptyDOMElement();});
   it('says it of a demolition too',async()=>{phone(refuse(),2);open();await press(dialog(),'Demolir um nível');await press(dialog(),'Confirmar');expect(said()).toHaveTextContent(why);});
+ });
+});
+
+describe('a refresh, an order and the prices',()=>{
+ const NOW=1_800_000_000,source=rawCatalog as Catalog;
+ /** An answer of the server: the works and the prices of one moment. */
+ const answer=(level:number,works=0,price=10)=>{
+  const state=planetSnapshot();Object.assign(state,{observed_at:NOW,districts:{processor:level},construction:Array.from({length:works},(_,i)=>({id:'processor',started_at:NOW,complete_at:NOW+600*(i+1)})),building_quotes:{processor:{level:level+works,next_level:level+works+1,cost:{raw_ore:price},duration:10}}});state.population.available=100;state.stocks={raw_ore:100};
+  return state;
+ };
+ const districts=source.districts.slice(0,1).map(d=>({...d,id:'processor',name:'Processador',requires:[],workforce:0,energy_consumption:0}));
+ const show=(state:unknown,universe:Record<string,unknown>,execute=vi.fn().mockResolvedValue({}),more={})=>{mocks.context={state,catalog:{...source,districts,technologies:[]},activePlanetId:'planet-test',execute,busy:false,setFeedback:vi.fn(),...more};mocks.universe=universe;return execute;};
+ const view=()=><MemoryRouter><DevelopmentView/></MemoryRouter>;
+ afterEach(()=>vi.useRealTimers());
+ it('takes an order during a refresh in the background, and none while another is on its way or without a price',()=>{
+  const execute=show(answer(1),{data:{buildings:[]},isFetching:true}),shown=render(view());expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeEnabled();
+  fireEvent.click(screen.getByRole('button',{name:'Ampliar Processador'}));expect(execute).toHaveBeenCalledTimes(1);cleanup();
+  show(answer(1),{data:{buildings:[]},isFetching:false},execute,{busy:true});render(view());expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeDisabled();cleanup();
+  show({...answer(1),building_quotes:undefined},{isFetching:true});render(view());expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeDisabled();shown.unmount();
+ });
+ it('rests after an order until an answer counts it, however slow that answer is',async()=>{
+  vi.useFakeTimers();const first=answer(1),execute=show(first,{isFetching:false}),shown=render(view()),press=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
+  press('Ampliar Processador');await act(async()=>void await vi.advanceTimersByTimeAsync(5000));shown.rerender(view());
+  expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeDisabled();press('Ampliar Processador');expect(execute).toHaveBeenCalledTimes(1);
+  show(answer(1,1),{isFetching:false},execute);shown.rerender(view());press('Pedir também o nível 3');expect(execute).toHaveBeenCalledTimes(2);
+ });
+ it('says the next level from the answer that brings the works, when the other answer is older or newer',()=>{
+  const old={data:{buildings:[{id:'processor',level:1,next_level:2,cost:{raw_ore:10},duration:10,production_multiplier:2}]},isFetching:false};
+  // Another device has ordered level 2.
+  show(answer(1,1,16),old);render(view());expect(screen.getByRole('button',{name:'Pedir também o nível 3'})).toBeEnabled();expect(screen.getByText('Resultado do nível 3')).toBeTruthy();expect(screen.getByRole('region',{name:'Detalhe da instalação'}).querySelector('.ux-costs strong')).toHaveTextContent('16');cleanup();
+  show(answer(1),{data:{buildings:[{...old.data.buildings[0],level:2,next_level:3}]},isFetching:false});render(view());expect(screen.getByRole('region',{name:'Detalhe da instalação'})).toHaveTextContent('NÍVEL 1 → 2');
+ });
+ it('says "Construir" for the first level and "Ampliar" above it',()=>{show(answer(0),{});render(view());expect(screen.getByRole('button',{name:'Construir Processador'})).toBeEnabled();cleanup();show(answer(1),{});render(view());expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeEnabled();});
+});
+it('takes an order of a defense during a refresh in the background',()=>{
+ const state=planetSnapshot(),item={id:'point_defense',kind:'structure',name:'Defesa de ponto',description:'',hull_points:1,damage:1,shield:0,energy_consumption:0,workforce:0,industrial_requirement:0,duration:10,requires:[],level_requires:{},modifiers:{}};
+ mocks.context={state,catalog:{...rawCatalog as Catalog,defenses:[item]},activePlanetId:'planet-test',setFeedback:vi.fn()};
+ mocks.universe={isFetching:true,data:{players:[],defenses:{operational:1,inventory:{units:[],ammunition:{},queue:[]},options:[{id:'point_defense',cost:{},requirements:[]}],repairs:[],strikes:[],battles:[]}}};
+ vi.spyOn(window,'matchMedia').mockImplementation(query=>({matches:false,media:query,addEventListener(){},removeEventListener(){}} as unknown as MediaQueryList));
+ render(<MemoryRouter><DefenseView/></MemoryRouter>);expect(screen.getByRole('button',{name:'Construir defesa'})).toBeEnabled();vi.restoreAllMocks();
+});
+describe('what the next level adds, against the server',()=>{
+ it.each(Object.entries(nextLevel))('%s',(_,{id,district,state,gives,uses})=>{
+  const whole={...planetSnapshot(),...state} as unknown as State;mocks.context={state:whole,catalog:{...live,districts:[district],technologies:[]},activePlanetId:'planet-test',execute:vi.fn(),busy:false,setFeedback:vi.fn()};mocks.universe={};
+  render(<MemoryRouter initialEntries={[`/development?building=${id}`]}><DevelopmentView/></MemoryRouter>);
+  const said=[...screen.getByRole('region',{name:'Detalhe da instalação'}).querySelectorAll('.ux-benefits li')].map(li=>li.textContent!),number=(text:string)=>Number(text.match(/[\d.]+(,\d+)?/)![0].replaceAll('.','').replace(',','.'));
+  const close=(text:string|undefined,value:number)=>{expect(text).toBeDefined();expect(Math.abs(number(text!)-value)).toBeLessThanOrEqual(value<1000?.051:.51);};
+  for(const [r,n]of Object.entries(gives))close(said.find(text=>text.startsWith('+')&&(r==='energy'?text.endsWith(' de energia'):r==='research'?text.includes('trabalho/s'):text.endsWith(` ${label(live,r)}/min`))),n);
+  for(const [r,n]of Object.entries(uses))close(said.find(text=>text.startsWith('Consome mais')&&text.includes(` ${label(live,r)}/min`)),n);
+  expect(said).toHaveLength(Object.keys(gives).length+Object.keys(uses).length);expect(said.join()).not.toContain('nominal');
+  const tile=within(screen.getByRole('region',{name:'Instalações disponíveis'})).getByRole('button',{pressed:true});expect(tile).toHaveTextContent(said[0]);
  });
 });

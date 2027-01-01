@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { duration, fmt, label } from '../app/format';
-import type { Catalog, Fleet, State } from '../types/game';
+import { useEffect, useRef, useState } from 'react';
+import { duration, fmt, label, nominalRate } from '../app/format';
+import type { Catalog, District, Fleet, State } from '../types/game';
 export const missionNames: Record<string,string> = { STELLAR_DELIVERY:'Entregar módulos estelares', RECON:'Reconhecimento', REINFORCE:'Reforçar planeta', MOVE:'Reposicionar', SURVEY:'Explorar sistema', COLONIZE:'Fundar colônia', TRANSPORT:'Transportar recursos', ESPIONAGE:'Espionar', ATTACK:'Atacar', EXPEDITION:'Expedição científica', RETURN:'Retornar à origem', STATIONED:'Estacionada' };
 export const categoryNames: Record<string,string> = {all:'Todas',energy:'Energia',industry:'Indústria',expansion:'Expansão',science:'Ciência',military:'Defesa e combate'};
 export const effectNames: Record<string,string> = {energy:'Geração de energia',mining:'Extração',processing:'Rendimento industrial',components:'Componentes',fleet_slots:'Frotas simultâneas',sensors:'Sensores',espionage:'Espionagem',counter_intelligence:'Proteção contra espionagem',speed:'Velocidade de viagem',weapons:'Poder militar',shields:'Escudos',armor:'Blindagem',cargo:'Carga',fuel:'Eficiência de combustível',colonies:'Mundos adicionais',workforce:'Eficiência dos trabalhadores',research:'Velocidade de pesquisa',ship_speed:'Velocidade de montagem',defense:'Defesa planetária',carrier:'Alas embarcadas',transport:'Eficiência de transporte',build_speed:'Velocidade de construção',alloy:'Produção de ligas',population:'Capacidade habitacional',expedition:'Coleta científica',storage:'Armazenamento',recruitment:'Acolhimento populacional'};
@@ -72,6 +72,18 @@ export function timeToPay(catalog:Catalog,state:State,resource:string,price:numb
   }
  }
 }
+/**
+ * What level `next` of an installation adds, at the speed of this server. An order needs free energy and workers, so nothing slows the
+ * new level: amounts a minute and work a second are what the server gives while there is raw material and room in the stores.
+ * The effects of research are in `economic_districts`, whose numbers belong to the level that stands.
+ */
+export function levelGains(catalog:Catalog,state:State,district:District,next:number){
+ const real=state.economic_districts?.find(d=>d.id===district.id)??district,stands=Math.max(1,state.districts[district.id]??0),speed=state.speed??1;
+ /** A whole installation at this level, for one of a flow that is 1 at level 1. */
+ const whole=(level:number,growth:number)=>level>0?level*growth**(level-stands):0,added=(growth:number)=>whole(next,growth)-whole(next-1,growth);
+ const perMinute=(flow:Record<string,number>)=>Object.keys(flow).map(id=>[id,added(OUTPUT_GROWTH)*nominalRate(catalog,{...state,districts:{[district.id]:1},economic_districts:[{...real,production:flow}]},id)] as const);
+ return {production:perMinute(real.production),processing:perMinute(real.processing),energy:real.energy_generation*added(ENERGY_GROWTH),research:real.research_rate*speed};
+}
 /** "Faltam 392, em cerca de 1h 6min", or why waiting does not help. */
 export function missingText(catalog:Catalog,state:State,resource:string,price:number){
  const wait=timeToPay(catalog,state,resource,price),missing=`Faltam ${fmt(price-(state.stocks[resource]??0),1)}`;
@@ -90,6 +102,20 @@ export function useServerNow(state:State,waiting:boolean){
  const [,tick]=useState(0);
  useEffect(()=>{if(!waiting)return;const timer=setInterval(()=>tick(n=>n+1),1000);return()=>clearInterval(timer);},[waiting]);
  return serverNow(state);
+}
+
+/**
+ * One order for one click. Its button rests from the click until the first answer of the server that counts the order: what it says before
+ * is old. A refused order is free again after the time of a double click. A refresh in the background stops nothing.
+ */
+export function useSingleOrder(state:State){
+ const latest=useRef(state),[resting,rest]=useState<State|boolean>(false);latest.current=state;
+ const give=async(order:()=>Promise<unknown>)=>{
+  rest(true);const pause=new Promise(done=>setTimeout(done,700));let old:State|false=false;
+  try{await order();old=latest.current;}catch{/* The message of the shell says why. */}
+  await pause;rest(old);
+ };
+ return {resting:resting===true||resting===state,give};
 }
 
 export const GUIDE_STEPS = [
@@ -135,9 +161,12 @@ export function guideAdvice(state:State,step:GuideStep,now:number):{text:string;
   if(explored.length||out.length){
    const until=soonest([...explored,...out]);
    if(until<=now)return {...step,until,text:'A Horizon está chegando em casa.'};
-   return explored.length?{until,text:`A Horizon chega em casa em ${left(until)}. No mapa, toque na estrela que acendeu para ver os planetas.`,path:'/galaxy',cta:'Abrir o mapa'}
-    :{...step,until,text:`A Horizon chega em casa em ${left(until)}. Ela volta sozinha. Quando ela chega ao destino, a estrela acende no mapa.`};
+   const save='Enquanto espera, guarde ligas para o Processador.';
+   return explored.length?{until,text:`A Horizon chega em casa em ${left(until)}. No mapa, toque na estrela que acendeu para ver os planetas. ${save}`,path:'/galaxy',cta:'Abrir o mapa'}
+    :{...step,until,text:`A Horizon chega em casa em ${left(until)}. Ela volta sozinha. Quando ela chega ao destino, a estrela acende no mapa. ${save}`};
   }
+  // No ship is on its way: there is no voyage to look at.
+  return {text:step.text,path:'/galaxy',cta:'Abrir o mapa'};
  }
  return step;
 }
@@ -145,6 +174,7 @@ export function guideAdvice(state:State,step:GuideStep,now:number):{text:string;
 const unsaved=new Map<string,string>();
 export function readLocal<T>(key:string,fallback:T):T {try{return JSON.parse(unsaved.get(key)??localStorage.getItem(key)??'null')??fallback;}catch{return fallback;}}
 export function writeLocal(key:string,value:unknown){try{localStorage.setItem(key,JSON.stringify(value));unsaved.delete(key);}catch{unsaved.set(key,JSON.stringify(value));}}
+/** `at` is the moment of the answer, on the clock of the server. */
 export type Visit = {at:number;planet:string;stocks:Record<string,number>;levels:Record<string,number>;districts:Record<string,number>;fleets:Record<string,string>;unlocks:string[]; ships?:Record<string,number>; notices?:string[]};
 export function visitSnapshot(state:State):Visit{return {at:state.observed_at??Date.now()/1000,planet:state.active_planet?.id??'',stocks:{...state.stocks},levels:{...state.empire_levels},districts:{...state.districts},fleets:Object.fromEntries(state.fleets.map(f=>[f.id,f.status])),ships:Object.fromEntries(state.ships.map(s=>[s.id,s.ready_at])),notices:[...state.notices],unlocks:[...state.unlocked_content]};}
 export function changesSince(before:Visit,state:State,catalog:Catalog):string[]{
