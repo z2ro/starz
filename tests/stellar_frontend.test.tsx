@@ -7,18 +7,19 @@ import {custodyAttempts,stellarStateLabels,type StellarSnapshot,type StellarUnit
 import {confirmedSubsystems,IntelligenceReport,type IntelligenceReportData} from '../frontend/src/universe/IntelligenceReport';
 import {readMissionDraft,saveMissionDraft} from '../frontend/src/universe/missionDraft';
 import {duration} from '../frontend/src/app/format';
+import {ApiError} from '../frontend/src/api/client';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import catalog from './fixtures/fleet-api-catalog.json';
 const mock=vi.hoisted(()=>({api:vi.fn(),answeredAt:undefined as number|undefined,industry:{},stellar:{} as StellarSnapshot,custody:{units:[] as StellarUnit[],operations:[]},invalidate:vi.fn().mockResolvedValue(undefined)}));
 vi.mock('../frontend/src/universe/stellar',async importOriginal=>({...await importOriginal<typeof import('../frontend/src/universe/stellar')>(),useStellar:()=>({data:mock.stellar,dataUpdatedAt:mock.answeredAt}),useCustody:()=>({data:mock.custody,dataUpdatedAt:mock.answeredAt})}));
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{empire_id:'self',players:[{id:'self',name:'Meu império',self:true,planets:[{id:'home',x:0,y:0,index:0}]},{id:'other',name:'Outro império',self:false,planets:[{id:'target',x:1,y:0,index:0}]}],intelligence:[]}})}));
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:mock.invalidate})}));
-vi.mock('../frontend/src/api/client',()=>({apiRequest:mock.api}));
+vi.mock('../frontend/src/api/client',async importOriginal=>({...await importOriginal<typeof import('../frontend/src/api/client')>(),apiRequest:mock.api}));
 vi.mock('../frontend/src/components/ships/ShipPreviewScene',()=>({default:()=> <p>Modelo aprovado</p>}));
 beforeEach(()=>{mock.answeredAt=undefined;mock.industry={};mock.api.mockReset().mockResolvedValue({});const unit:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:'home',state:'operational',roles:{operational_owner:true,historical_owner:true,custodian:false,controller:true},payload:{hp:100,shield:50,energy:1000,subsystems:{containment:100,shielding:100,control:100,propulsion:100,weapons:100}}};mock.stellar={projects:[],modules:[],units:[unit],contacts:[],profile:'experimental-stellar-v1',experimental:true,module_cargo:50,module_cost:{components:100},module_work:600,phase_seconds:600,phases:[]};mock.custody={units:[unit],operations:[]};});
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks();});
 function mount(tab='projects',shipCount=0,speed?:number,setFeedback=vi.fn()){const state=planetSnapshot();state.speed=speed;Object.assign(state.capacities,mock.industry);if(shipCount)state.ships=Array.from({length:shipCount},(_,i)=>({id:`ship-${i}`,hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:1,mass:1,ready_at:0}));state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return render(<MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>);}
-it('keeps the UUID idempotency key on retry and surfaces the exact server blocker',async()=>{mock.api.mockRejectedValueOnce(new Error('Estrela já reservada.'));mount();fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));expect(await screen.findByRole('alert')).toHaveTextContent('Estrela já reservada.');fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));await waitFor(()=>expect(mock.api).toHaveBeenCalledTimes(2));const first=JSON.parse(mock.api.mock.calls[0][1].body),second=JSON.parse(mock.api.mock.calls[1][1].body);expect(first.planet_id).toBe('home');expect(first.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);expect(second.idempotency_key).toBe(first.idempotency_key);expect(mock.api.mock.calls[0][0]).toBe('/api/universe/stellar/reserve');});
+it('keeps the UUID idempotency key on retry and surfaces the exact server blocker',async()=>{mock.api.mockRejectedValueOnce(new ApiError('Estrela já reservada.',400));mount();fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));expect(await screen.findByRole('alert')).toHaveTextContent('Estrela já reservada.');fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));await waitFor(()=>expect(mock.api).toHaveBeenCalledTimes(2));const first=JSON.parse(mock.api.mock.calls[0][1].body),second=JSON.parse(mock.api.mock.calls[1][1].body);expect(first.planet_id).toBe('home');expect(first.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);expect(second.idempotency_key).toBe(first.idempotency_key);expect(mock.api.mock.calls[0][0]).toBe('/api/universe/stellar/reserve');});
 it('manufactures a real selected module at the selected planet',async()=>{mount('modules');fireEvent.change(screen.getByLabelText('Tipo de módulo'),{target:{value:'propulsion'}});fireEvent.click(screen.getByRole('button',{name:'Fabricar módulo'}));await waitFor(()=>expect(mock.api).toHaveBeenCalled());expect(JSON.parse(mock.api.mock.calls[0][1].body)).toMatchObject({planet_id:'home',kind:'propulsion'});});
 it('requires a fresh server preview when unit order input changes',async()=>{mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeEnabled());expect(JSON.parse(mock.api.mock.calls[0][1].body)).toMatchObject({unit_id:'unit',target_planet_id:'home',action:'move',preview:true});fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'attack'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();});
 it('does not turn a historical ownership role or terminal relic into operational rights',()=>{const sealed={...mock.stellar.units[0],state:'sealed_wreck',roles:{operational_owner:false,historical_owner:true,custodian:false,controller:false}};expect(custodyAttempts(sealed,[],'self')).toEqual([]);expect(custodyAttempts({...sealed,state:'sealed_relic',roles:{...sealed.roles,custodian:true}},[],'self')).toEqual([]);expect(custodyAttempts({...sealed,roles:{...sealed.roles,custodian:true}},[],'self')).toEqual(['offer','rebuild','repatriate','withdraw','decommission']);});
@@ -80,11 +81,70 @@ it('says why a system with several stars cannot be captured before the player tr
  fireEvent.click(reserve);expect(mock.api).not.toHaveBeenCalled();
 });
 
+describe('one order for a double click',()=>{
+ const press=(name:string)=>fireEvent.click(screen.getByRole('button',{name})),project=()=>{mock.stellar.projects=[{id:'project',project_id:'project',source_id:'source',status:'reserved',completed_phases:0,x:2,y:1,stocks:{},star_present:true,phase_records:[]}];};
+ const wait=(ms:number)=>act(async()=>void await vi.advanceTimersByTimeAsync(ms));
+ let answers=0;
+ /** The workspace with a clock of the test. `state` and `stellar` bring the next answer of each request. */
+ function open(tab:string){
+  vi.useFakeTimers();mock.answeredAt=++answers;
+  const next=()=>{const state=planetSnapshot();state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return state;};
+  let state=next();const setFeedback=vi.fn(),tree=()=><MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>,shown=render(tree());
+  return {state:()=>{state=next();shown.rerender(tree());},stellar:()=>{mock.answeredAt=++answers;shown.rerender(tree());}};
+ }
+ const operation=()=>fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));
+ /** Each order: its screen, what comes before it, its button, and the path and the body that it sends. */
+ const orders:[string,string,()=>void,()=>void|Promise<void>,string,string,object][]=[
+  ['the star of a project','projects',()=>{},()=>{},'Reservar estrela','stellar/reserve',{}],
+  ['a phase','projects',project,()=>{},'Iniciar próxima fase','stellar/phase',{project_id:'project'}],
+  ['the end of a project','projects',project,()=>{},'Cancelar projeto','stellar/cancel',{project_id:'project'}],
+  ['a module','modules',()=>{},()=>{},'Fabricar módulo','stellar/module',{kind:'containment'}],
+  ['the custody','custody',()=>{const unit=mock.stellar.units[0];unit.state='sealed_wreck';unit.roles={operational_owner:false,historical_owner:true,custodian:false,controller:true};},()=>press('Revisar custódia'),'Confirmar reivindicar custódia','stellar/custody',{action:'claim'}],
+  ['a unit','units',()=>{},async()=>{operation();fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});press('Calcular operação estelar');await wait(0);},'Confirmar operação estelar','stargrave',{action:'move',preview:false}],
+  ['the end of a bombardment','units',()=>{const unit=mock.stellar.units[0];unit.cancellable={order_id:'order',target_planet_id:'target',until:4e9};unit.payload={...unit.payload!,active_order_id:'order'};},async()=>{operation();press('Cancelar bombardeio');await wait(700);},'Confirmar','stargrave',{action:'cancel'}],
+ ];
+ const sent=(path:string,body:object)=>mock.api.mock.calls.filter(([url,init])=>url==='/api/universe/'+path&&Object.entries(body).every(([key,value])=>JSON.parse(init.body)[key]===value)).map(([,init])=>JSON.parse(init.body).idempotency_key);
+ const button=(name:string)=>screen.getByRole('button',{name});
+ /** The button of the order; the one that leads to it where the order closed its own, as an accepted order of a unit does with its quote. */
+ const first=(name:string)=>{
+  if(name==='Confirmar')return screen.queryByRole('button',{name})??button('Cancelar bombardeio');
+  return name==='Confirmar operação estelar'&&!screen.queryByText(/^Energia 20/)?button('Calcular operação estelar'):button(name);
+ };
+ beforeEach(()=>{mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});});
+ afterEach(()=>{vi.useRealTimers();});
+ it.each(orders)('%s, also when both answers come between the clicks; the next one goes after the rest',async(_,tab,prepare,before,name,path,body)=>{
+  for(const gap of [50,200,500,650]){
+   mock.api.mockClear();prepare();const view=open(tab);await before();fireEvent.click(button(name));await wait(20);view.state();view.stellar();await wait(gap-20);
+   expect(first(name),`${gap} ms`).toBeDisabled();fireEvent.click(first(name));await wait(0);expect(sent(path,body),`${gap} ms`).toHaveLength(1);
+   await wait(700-gap);expect(first(name)).toBeEnabled();if(!screen.queryByRole('button',{name})||name==='Confirmar operação estelar')await before();
+   fireEvent.click(button(name));await wait(0);const keys=sent(path,body);expect(keys,`the next after ${gap} ms`).toHaveLength(2);if(name!=='Confirmar')expect(keys[1]).not.toBe(keys[0]);cleanup();vi.useRealTimers();
+  }
+ });
+ it.each(orders)('%s rests until the state and the stellar answer both count it',async(_,tab,prepare,before,name)=>{
+  for(const [one,other] of [['state','stellar'],['stellar','state']] as const){
+   prepare();const view=open(tab);await before();fireEvent.click(button(name));await wait(3000);expect(first(name)).toBeDisabled();
+   view[one]();expect(first(name),`after ${one}`).toBeDisabled();view[other]();expect(first(name)).toBeEnabled();cleanup();vi.useRealTimers();
+  }
+ });
+ it.each(orders)('%s is free at once after a refusal, which is shown',async(_,tab,prepare,before,name)=>{
+  prepare();open(tab);await before();mock.api.mockRejectedValueOnce(new ApiError('Recusada.',400));fireEvent.click(button(name));await wait(0);
+  expect(first(name)).toBeEnabled();expect(screen.getByRole('alert')).toHaveTextContent('Recusada.');
+ });
+ it.each([50,200,500,650])('does not confirm the end of a bombardment with the second click, %i ms after the one that asks',async gap=>{
+  orders[6][2]();open('units');operation();press('Cancelar bombardeio');await wait(gap);press('Confirmar');await wait(0);expect(mock.api).not.toHaveBeenCalled();
+  await wait(700-gap);press('Confirmar');await wait(0);expect(mock.api).toHaveBeenCalledTimes(1);
+ });
+ it('gives no other order with the second click after a refusal, whose text moves the buttons',async()=>{
+  project();open('projects');mock.api.mockRejectedValueOnce(new ApiError('Recusada.',400));press('Cancelar projeto');await wait(650);press('Iniciar próxima fase');await wait(0);
+  expect(sent('stellar/phase',{})).toHaveLength(0);await wait(50);press('Iniciar próxima fase');await wait(0);expect(sent('stellar/phase',{})).toHaveLength(1);
+ });
+});
 describe('a bombardment under preparation',()=>{
  const NOW=1800000000,UNTIL=NOW+7200;
  function preparing(left=UNTIL-NOW){const unit=mock.stellar.units[0];unit.cancellable={order_id:'order',target_planet_id:'target',until:NOW+left};unit.payload={...unit.payload!,energy_at:NOW,active_order_id:'order',active_action:'bombard'};}
  const open=(notice=vi.fn())=>{const view=mount('units',0,undefined,notice);fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));return view;};
- const cancel=()=>screen.getByRole('button',{name:'Cancelar bombardeio'}),confirm=()=>screen.getByRole('button',{name:'Confirmar'});
+ const cancel=()=>screen.getByRole('button',{name:'Cancelar bombardeio'}),confirm=()=>{vi.spyOn(performance,'now').mockReturnValue(clock+=1000);return screen.getByRole('button',{name:'Confirmar'});};
+ let clock=1e6;
  const sent=()=>mock.api.mock.calls.map(([path,init])=>({path,...JSON.parse(init.body)}));
  beforeEach(()=>{vi.spyOn(Date,'now').mockReturnValue(NOW*1000);});
  afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
@@ -110,7 +170,7 @@ describe('a bombardment under preparation',()=>{
   let answer=(_:unknown)=>{};mock.api.mockReturnValue(new Promise(resolve=>{answer=resolve;}));preparing();open();fireEvent.click(cancel());
   const button=confirm();fireEvent.click(button);fireEvent.click(button);
   expect(mock.api).toHaveBeenCalledTimes(1);expect(button).toBeDisabled();
-  await act(async()=>{answer({});});expect(mock.api).toHaveBeenCalledTimes(1);expect(cancel()).toBeEnabled();
+  await act(async()=>{answer({});});expect(mock.api).toHaveBeenCalledTimes(1);expect(cancel()).toBeDisabled();
  });
  // The answer came 10 s before the screen opened, and the limit is 3 s after that.
  it.each([['420 s fast',420],['right',0],['420 s slow',-420]])('takes the button away at the limit, by the clock of the server, with a clock of the browser that is %s',(_,skew)=>{
