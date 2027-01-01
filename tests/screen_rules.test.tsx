@@ -134,7 +134,7 @@ describe('what a planet makes in a minute is what the server adds',()=>{
 });
 describe('a number without "até" holds for a minute',()=>{
  // Each level moves 10 a minute. `turn` and `back` feed each other.
- const recipes:Record<string,[Record<string,number>,Record<string,number>]>={mine:[{},{raw_ore:10}],smelter:[{raw_ore:10},{refined_alloy:10}],works:[{refined_alloy:10},{components:10}],kiln:[{raw_ore:10},{ion_fuel:10}],blend:[{raw_ore:10,volatiles:10},{ion_fuel:10}],twin:[{raw_ore:10},{refined_alloy:10,components:10}],turn:[{x:10},{y:10}],back:[{y:10},{x:10}],burner:[{raw_ore:10},{}],pit:[{},{raw_ore:7}],crusher:[{raw_ore:6},{refined_alloy:6}],vein:[{},{raw_ore:11}],mill:[{raw_ore:7},{refined_alloy:7}]};
+ const recipes:Record<string,[Record<string,number>,Record<string,number>]>={mine:[{},{raw_ore:10}],smelter:[{raw_ore:10},{refined_alloy:10}],works:[{refined_alloy:10},{components:10}],kiln:[{raw_ore:10},{ion_fuel:10}],blend:[{raw_ore:10,volatiles:10},{ion_fuel:10}],twin:[{raw_ore:10},{refined_alloy:10,components:10}],turn:[{x:10},{y:10}],back:[{y:10},{x:10}],burner:[{raw_ore:10},{}],pit:[{},{raw_ore:7}],crusher:[{raw_ore:6},{refined_alloy:6}],vein:[{},{raw_ore:11}],mill:[{raw_ore:7},{refined_alloy:7}],forge:[{refined_alloy:10},{x:10}]};
  const ids=['raw_ore','volatiles','refined_alloy','components','ion_fuel','x','y'];
  const flow=(districts:Record<string,number>,stocks:Record<string,number>,id:string,speed=1)=>flowOf({...catalog,districts:Object.entries(recipes).map(([key,[processing,production]])=>({id:key,name:key,processing,production})) as unknown as Catalog['districts']},
   {districts,stocks:{...Object.fromEntries(ids.map(key=>[key,500])),...stocks},speed,storage:Object.fromEntries(ids.map(key=>[key,1000])),capacities:{energy_coverage:1,workforce_coverage:1}} as unknown as State,id);
@@ -201,6 +201,10 @@ describe('a number without "até" holds for a minute',()=>{
  it('says "até" for a plant that will only have to make what is used once the store is full',()=>{
   expect(flow({smelter:3,works:1},{refined_alloy:985},'raw_ore')).toMatchObject({used:30,usedMost:true,fills:['refined_alloy']});
   expect(flow({smelter:3,works:1},{refined_alloy:975},'raw_ore')).toEqual(sure(0,30,-30));
+ });
+ it('does not doubt a plant whose full product is used up while its other store fills',()=>{
+  // When the components are full too, the twin goes on for the forge, at the same pace.
+  expect(flow({twin:1,forge:1},{refined_alloy:1000,components:995},'raw_ore')).toEqual(sure(0,10,-10));
  });
  it('says on the screen that a plant with a full store follows the use',()=>{
   const {state}=structuredClone(rules.minute.find(c=>c.planet==='alloy full, a plant that works'&&c.state.speed===1)!) as unknown as {state:State},base=planetSnapshot();
