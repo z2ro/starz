@@ -30,8 +30,9 @@ labels, foco, mensagens vivas e erros no fluxo implementado.
 ## O começo e o guia da primeira sessão
 
 Uma conta nova começa **sem nada construído**: nenhuma instalação, nave ou defesa. Tem 100
-pessoas, os estoques (ferrita 5.000, voláteis 3.000, liga 4.000, componentes 1.800, iônico
-400, fusão 100) e a Engenharia orbital. Depois de uma extinção é igual. Um império que já
+pessoas, os estoques (ferrita 5.000, voláteis 3.000, liga 13.000, componentes 3.600, iônico
+400, fusão 100: `FIRST_STOCKS` em `starz/simulation.py`) e a Engenharia orbital. Liga e componentes
+pagam o que a base pronta do começo antigo valia. Depois de uma extinção é igual. Um império que já
 existia fica como estava, e uma colônia continua a receber o seu pacote.
 
 - **Todo planeta tem pelo menos uma equipe de construção,** mesmo sem Distrito civil.
@@ -54,15 +55,22 @@ e o botão volta a ser "Ajuda".
 | # | Etapa | Está feita quando o servidor recebeu |
 |---|---|---|
 | 1 | Ligue a energia | a obra do Campo solar |
-| 2 | Tire ferrita e abrigue gente | as obras do Extrator e do Distrito civil |
-| 3 | Comece a pesquisar | a obra do Centro de Pesquisa e uma pesquisa |
-| 4 | Monte o Estaleiro e faça liga | as obras do Estaleiro e do Processador |
-| 5 | Construa a Horizon | `ship`: a montagem de uma Horizon |
-| 6 | Explore um sistema vizinho | `mission`: uma exploração está a caminho, ou chegou ao destino |
+| 2 | Construa a Horizon | a obra do Estaleiro e `ship`: a montagem de uma Horizon |
+| 3 | Abrigue gente e tire ferrita | as obras do Distrito civil e do Extrator |
+| 4 | Explore um sistema vizinho | `mission`: uma exploração está a caminho, ou chegou ao destino |
+| 5 | Comece a pesquisar | a obra do Centro de Pesquisa e uma pesquisa |
+| 6 | Faça liga | a obra do Processador |
 | 7 | Receba a nave de volta | `return`: uma nave que explorou chegou em casa |
 
-A pesquisa vem antes do Estaleiro porque um Campo solar dá 8 de energia: o Estaleiro pede 6 e
-só cabe com o segundo nível do campo, que leva 15 min. A pesquisa corre durante essa espera.
+A nave vem primeiro porque duas coisas demoram: a montagem da Horizon (17,5 min) e o segundo nível
+do Campo solar (14,7 min). Um campo dá 8 de energia, o que basta para o Estaleiro (6) e o Distrito
+civil (2). Depois disso o Extrator pede o segundo campo, e as duas esperas passam juntas. O Centro de
+Pesquisa (3) não cabe ao lado do Estaleiro antes do segundo campo; por isso resta uma espera longa,
+em que só há habitantes a acolher.
+
+Minuto em que cada etapa abriu a 1×, em 390×844, do cadastro ao fim: 1 em 0,4; 2 em 0,5; 3 em 3,2;
+4 em 18,9; 5 em 20,0; 6 e 7 em 21,4; fim em **26,2** (44 na ordem anterior). A maior espera sem nada a
+pedir foi de 14,7 min, pelo segundo Campo solar; a da Horizon, que era de 17, ficou em 1,1.
 
 - **Cada etapa diz por que a obra é feita** e leva a ela. O conselho nunca é uma ordem que o
   servidor recusa: sem energia, leva ao Campo solar; sem gente, a acolher habitantes; sem equipe livre,
@@ -82,9 +90,10 @@ só cabe com o segundo nível do campo, que leva 15 min. A pesquisa corre durant
 - **O navegador guarda só a escolha do jogador,** por ID do império: guia visto, guia
   fechado no fim e etapas puladas. Sem armazenamento, o guia funciona até a
   página fechar.
-- **As esperas dizem o que fazer,** com o relógio do servidor. Sem Horizon, a etapa 6
-  leva ao Estaleiro. Com a nave a caminho, a etapa 7 manda guardar ligas para o
-  Processador; sem nave enviada, ela leva ao mapa.
+- **As esperas dizem o que fazer,** com o relógio do servidor. Sem Horizon, a etapa 4
+  leva ao Estaleiro. Com a nave a caminho, a etapa 7 diz o que pedir enquanto isso; sem nave
+  enviada, ela leva ao mapa. Enquanto falta uma instalação da base, a espera não aconselha um segundo
+  nível nem o que tiraria a energia dela (`meanwhile` em `experience.ts`).
 - **O fim avisa.** Aparece a mensagem "Guia concluído. Veja o que vem depois.", e o
   botão diz "Guia concluído" até o jogador abrir o fim uma vez.
 - **O fim diz o que vem depois:** o que falta da base (Poço de voláteis e Refinaria), a segunda equipe (Distrito civil 2), Processador, Extrator, Astrofísica colonial, o
@@ -98,7 +107,7 @@ frota que pode trazer carga ou uma pesquisa que muda a produção), não aparece
 Os casos de `tests/fixtures/production-forecast.json` vêm do motor e prendem as duas
 contas uma à outra.
 
-Teste com um servidor real e descartável, só com toques e cliques, que escreve a hora de cada etapa e as esperas (cerca de 45 min a 1×, 4 min em `STARZ_SPEED=60`):
+Teste com um servidor real e descartável, só com toques e cliques, que escreve a hora de cada etapa e as esperas (cerca de 27 min a 1×, 3 min em `STARZ_SPEED=60`):
 `node tests/visual-qa/first-session.cjs ORIGEM 390x844 PASTA`. Cada etapa em nove
 tamanhos, com dados preparados e depois de `npm run build`:
 `node tests/visual-qa/guide.cjs PASTA`.
