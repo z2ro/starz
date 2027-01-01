@@ -20,6 +20,14 @@ it('renders distinct resource identities and the selected-planet quantities with
  const hud=screen.getByRole('region',{name:/Estoque local/});expect([...hud.querySelectorAll('.resource-indicator strong')].slice(0,6).map(n=>n.textContent)).toEqual(['10','20','30','40','50','60']);
  expect(hud.querySelectorAll('.px-icon-gas,.px-icon-fusion,.px-icon-ion')).toHaveLength(3);expect(hud.textContent).not.toMatch(/capacidade|%/i);
 });
+it('writes millions short for a narrow screen and whole for everyone else',()=>{
+ const state=planetSnapshot();state.stocks={components:999999.9,raw_ore:10021234.56,volatiles:99999.9};
+ render(<MemoryRouter initialEntries={['/universe']}><PixelShell state={state} catalog={catalog}>Overview</PixelShell></MemoryRouter>);
+ const amount=(id:string)=>document.querySelector(`.resource-${id} strong`)!;
+ expect(amount('components').querySelector('.amount-full')!.textContent).toBe('999.999,9');expect(amount('components').querySelector('.amount-short')!.textContent).toBe('999.999');expect(amount('volatiles').innerHTML).toBe('99.999,9');
+ expect(amount('raw_ore').querySelector('.amount-full')!.textContent).toBe('10.021.234,6');
+ expect(amount('raw_ore').querySelector('.amount-short')).toHaveTextContent('10,02 mi');expect(amount('raw_ore').querySelector('.amount-short')).toHaveAttribute('aria-hidden','true');
+});
 it('keeps the top planet picker bound to the existing selection callback',()=>{
  const state=planetSnapshot(),onPlanet=vi.fn();state.planets=[...state.planets!,{id:'second',name:'Colony',x:1,y:2,planet_index:0,population_total:12,home:false}];
  render(<MemoryRouter initialEntries={['/universe']}><PixelShell state={state} catalog={catalog} onPlanet={onPlanet}>Overview</PixelShell></MemoryRouter>);
