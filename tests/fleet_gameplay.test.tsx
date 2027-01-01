@@ -151,3 +151,15 @@ it('offers the return of a fleet that arrived and is not held', async () => {
   const panel = fleetView({ status: 'ARRIVED', operation: 'COLONIZE' }, [{ status: 'completed' }]);
   await waitFor(() => expect(fetch).toHaveBeenCalled()); expect(panel.getByRole('button', { name: 'Retornar à origem' })).toBeEnabled(); expect(panel.getByRole('link', { name: 'Nova missão com esta frota' })).toBeInTheDocument();
 });
+it('sends one return of a fleet for a double click, and rests until the state counts it', async () => {
+  vi.useFakeTimers(); const setFeedback = vi.fn(), client = new QueryClient(), source = systemWithFleet(), wait = (ms: number) => act(async () => void await vi.advanceTimersByTimeAsync(ms));
+  const state = (operation: string, status: string) => { const next = ready(); next.ships = source.ships as typeof next.ships; next.fleets = [{ ...source.fleets![0], mission: 'MOVE', fuel_cost: 4, fuel_reserve: 4, operation, status }] as typeof next.fleets; return next; };
+  const tree = (now: ReturnType<typeof ready>) => <QueryClientProvider client={client}><MemoryRouter><Routes><Route element={<Outlet context={{ catalog, state: now, execute, busy: false, activePlanetId: 'home', setFeedback }} />}><Route path="/" element={<FleetsView />} /></Route></Routes></MemoryRouter></QueryClientProvider>;
+  let refuse = true; const sent: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { if (url !== '/api/universe/recall') return new Response(JSON.stringify({ units: [], operations: [] })); sent.push(JSON.parse(init!.body as string)); return new Response(JSON.stringify(refuse ? { detail: 'Sem reserva de retorno.' } : {}), { status: refuse ? 400 : 200 }); }));
+  const shown = render(tree(state('MOVE', 'ARRIVED'))), back = () => screen.getByRole('button', { name: 'Retornar à origem' }); await wait(0);
+  fireEvent.click(back()); await wait(50); fireEvent.click(back()); await wait(0); expect(sent).toHaveLength(1); expect(setFeedback).toHaveBeenCalledWith({ kind: 'error', message: 'Sem reserva de retorno.' }); await wait(700); expect(back()).toBeEnabled();
+  refuse = false; sent.length = 0; fireEvent.click(back()); await wait(3000); expect(back()).toBeDisabled(); fireEvent.click(back()); await wait(0);
+  expect(sent).toEqual([{ planet_id: 'home', fleet_id: source.fleets![0].id }]); expect(setFeedback).toHaveBeenLastCalledWith({ kind: 'success', message: 'Retorno ordenado. Acompanhe a chegada à origem.' });
+  shown.rerender(tree(state('RETURN', 'TRANSIT'))); expect(screen.getByText('Já está voltando.')).toBeInTheDocument(); shown.rerender(tree(state('MOVE', 'ARRIVED'))); expect(back()).toBeEnabled();
+});
