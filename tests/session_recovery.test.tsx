@@ -137,6 +137,8 @@ it('does not remind an account that has a code',async()=>{
 
 // The session belongs to the browser: another tab changes the account under an open page.
 const other={...account,username:'yuri',empire_id:'e2'},is=(who:typeof account)=>():Answer=>[200,who];
+const extinct=(who:typeof account)=>({...who,extinction_notice_at:1800000000}) as unknown as typeof account;
+const asked=()=>fetcher.mock.calls.filter(([url])=>url==='/api/auth/me').length;
 const silent:[string,()=>Answer][]=[['no network',()=>{throw new TypeError('Failed to fetch');}],['an error of the server',()=>[503,{detail:'temporariamente indisponível'}]]];
 const check=()=>act(async()=>{await vi.advanceTimersByTimeAsync(31000);});
 const later=()=>{let answer!:(answer:Answer)=>void;const promise=new Promise<Answer>(resolve=>{answer=resolve;});return {promise,answer:(a:Answer)=>act(async()=>{answer(a);await promise;})};};
@@ -214,11 +216,26 @@ it('keeps the login form, what was typed and what it says through the checks, un
  answers['/api/auth/me']=is(other);await check();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();expect(document.querySelector('form')).toBeNull();
 });
 it('closes the notice of an extinct empire only for the account that read it',async()=>{
- vi.useFakeTimers({shouldAdvanceTime:true});const extinct=(who:typeof account)=>({...who,extinction_notice_at:1800000000}) as unknown as typeof account;
+ vi.useFakeTimers({shouldAdvanceTime:true});
  answers['/api/auth/me']=is(extinct(account));answers['/api/auth/extinction-notice']=()=>[409,{detail:'Recusado.'}];
  open();await screen.findByText('COMANDANTE zara');press('Assumir o novo império');await screen.findByText('Recusado.');expect(fetcher.mock.calls.filter(([url])=>url==='/api/auth/extinction-notice')).toHaveLength(1);
  answers['/api/auth/me']=is(extinct(other));press('Assumir o novo império');await screen.findByText('COMANDANTE yuri');
  expect(fetcher.mock.calls.filter(([url])=>url==='/api/auth/extinction-notice')).toHaveLength(1);expect(screen.queryByText('Recusado.')).toBeNull();expect(screen.getByRole('button',{name:'Assumir o novo império'})).toBeEnabled();
+});
+it('tells of the extinct empire before the form for a new code',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});await openForm();
+ answers['/api/auth/me']=is(extinct(account));await check();expect(screen.getByRole('heading',{name:'Seu império anterior foi extinto'})).toBeTruthy();noForm();
+});
+it('does not remind of the code that was just made, before the next check',async()=>{
+ const without={...account,has_recovery_code:false};answers['/api/auth/me']=is(without);answers['/api/auth/recovery-code']=()=>{answers['/api/auth/me']=is(account);return [200,{recovery_code:CODE}];};
+ open(shell());await screen.findByText(/Conta sem código de recuperação/);press('Fazer código');type('Senha atual',SECRET);press('Gerar código novo');
+ await screen.findByRole('heading',{name:'Seu código de recuperação'});const checks=asked();
+ fireEvent.click(screen.getByLabelText('Guardei o código'));press('Voltar ao jogo');expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();expect(screen.queryByText(/Conta sem código de recuperação/)).toBeNull();expect(asked()).toBe(checks);
+});
+it.each(silent)('says over the game that the session could not be checked after %s, and opens it again',async(_,answer)=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});answers['/api/auth/me']=is(account);open();await screen.findByText('PRIVATE EMPIRE');
+ answers['/api/auth/me']=answer;const checks=asked();await act(async()=>{await vi.advanceTimersByTimeAsync(30500);});expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível verificar sua sessão.');expect(screen.queryByText('PRIVATE EMPIRE')).toBeNull();expect(asked()).toBe(checks+1);
+ answers['/api/auth/me']=is(account);press('Tentar novamente');await screen.findByText('PRIVATE EMPIRE');expect(screen.queryByRole('alert')).toBeNull();
 });
 it('sends a registration once for a double click',async()=>{
  const answer=later();answers['/api/auth/register']=()=>answer.promise;open();await screen.findByRole('button',{name:'Entrar'});press('Criar uma conta independente');type('Comandante','zara');type(/^Senha/,SECRET);
