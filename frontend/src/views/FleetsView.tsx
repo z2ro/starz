@@ -17,7 +17,7 @@ import type { Fleet } from '../types/game';
 import type { Universe } from '../universe/types';
 import { useMedia } from './useMedia';
 import { CardPager, cardPages, useCardsPerPage } from './CardPages';
-import { berthsToAsk, CORE_HOLDS, LACKS_FUEL, ORDER_FAILED, repairRate, stranded, type Stranded } from './serverRules';
+import { berthsToAsk, CORE_HOLDS, freeToGo, LACKS_FUEL, ORDER_FAILED, readyHere, repairRate, stranded, type Stranded } from './serverRules';
 import { useHeldFleets } from './useHeldFleets';
 import { saveMissionDraft } from '../universe/missionDraft';
 
@@ -48,6 +48,13 @@ function ArrivedOrders({ fleet, planetId, children }: { fleet: Fleet; planetId?:
   if (failed.includes(fleet.id)) return children({ help: [ORDER_FAILED] }, true);
   const at = answers.findIndex(answer => answer.data?.defenses?.ships?.some(ship => fleet.ship_ids.includes(ship.id)));
   return children(stranded(catalog, state, fleet, at >= 0 ? berths[at].id : answers.every(answer => answer.data) ? null : undefined, n => fmt(n, 1), [...locked, ...failed]));
+}
+/** The number that "Planejar missão" says: it counts the ships of the fleets that are parked here too, and none that stands elsewhere. */
+function ReadyHere() {
+  const { state, activePlanetId } = useOutletContext<ShellContext>(), { locked, failed = [] } = useHeldFleets(state, activePlanetId);
+  const here = readyHere(state, freeToGo(state, [...locked, ...failed], state.observed_at ?? Date.now() / 1000)), parked = here.filter(ship => state.fleets.some(fleet => fleet.ship_ids.includes(ship.id))).length;
+  // Two lines of it still fit in a page of the smallest phone.
+  return <p style={{ lineHeight: 1.3 }}>{`Prontas em ${state.system.planet.name}: ${here.length}${parked ? `, com ${parked} de frotas paradas aqui` : ''}.`}</p>;
 }
 const shipCount = (n: number) => `${n} nave${n === 1 ? '' : 's'}`;
 /** Fleet cards that leave room for the panel: fewer on a phone, down to one on a short phone. */
@@ -91,7 +98,7 @@ export function FleetsView() {
   const orders = (fleet: Fleet, refusal?: Stranded, held?: boolean) => <div className="fleet-actions">{fleet.status==='ARRIVED'&&!held&&(advised(fleet, refusal) ?? <Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}${refusal?.target ? `&mission=REINFORCE&target=${encodeURIComponent(refusal.target)}` : ''}`}>Nova missão com esta frota</Link>)}{refusal?.refusal && <p>{refusal.refusal}</p>}<button type="button" disabled={resting || !!refusal?.refusal} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>;
   const cards = [
     ...state.fleets.map(item => ({ key: item.id, hull: hullOf(item.ship_ids[0]), title: missionOf(item), count: item.ship_ids.length, state: item.status === 'TRANSIT' ? 'transit' : 'arrived', text: item.status === 'TRANSIT' ? `Chega em ${duration(item.eta)}` : `Em ${item.x}:${item.y}`, progress: item.status === 'TRANSIT' ? progressOf(item) : undefined })),
-    ...(free.length ? [{ key: 'free', hull: hullOf(free[0].id), title: 'Naves disponíveis', count: ready.length, state: ready.length ? 'ready' : 'waiting', text: ready.length < free.length ? `Mais ${free.length - ready.length} em montagem` : 'Prontas para missão', progress: undefined }] : []),
+    ...(free.length ? [{ key: 'free', hull: hullOf(free[0].id), title: 'Naves sem frota', count: ready.length, state: ready.length ? 'ready' : 'waiting', text: ready.length < free.length ? `Mais ${free.length - ready.length} em montagem` : 'Prontas para missão', progress: undefined }] : []),
   ];
   const selectedCard = fleet?.id ?? 'free', choose = (key: string) => { setOperation(key); select(''); };
   const { page, pages, visible, firstOf } = cardPages(cards, cards.find(card => card.key === selectedCard), perPage);
@@ -103,6 +110,7 @@ export function FleetsView() {
     <ContentPages label="Dados da frota" resetKey={fleet.id}>
       {(phone ? refusal?.help ?? [] : refusal?.help ? [refusal.help.join(' ')] : []).map(step => <p className="ux-warning" role="status" data-page-title="Volta" key={step}>{step}</p>)}
       {refusal?.numbers && <p>{refusal.numbers}</p>}
+      <ReadyHere/>
       <dl className="installation-stats" aria-label="Viagem"><div><dt>Chegada</dt><dd>{inTransit ? duration(fleet.eta) : 'Chegou'}</dd></div>{fleet.fuel_reserve !== undefined && <div><dt>Combustível</dt><dd>{fmt(fleet.fuel_reserve, 1)}</dd></div>}<div><dt>Modo</dt><dd>{modeNames[fleet.mode] ?? label(catalog, fleet.mode)}</dd></div></dl>
       <p>{label(catalog, fleet.propulsion)}</p>
       <div className="fleet-composition" aria-label="Composição da frota">{catalog.ships.map(hull => { const count = members.filter(id => hullOf(id)?.id === hull.id).length; return count ? <span key={hull.id}>{count} × {hull.name}</span> : null; })}</div>
@@ -124,11 +132,12 @@ export function FleetsView() {
         <div className="px-building-heading"><span className="installation-art"><ShipThumb hull={hullOf(fleet.ship_ids[0])}/></span><div><h2>{missionOf(fleet)}</h2><span className="eyebrow">{inTransit ? 'EM VIAGEM' : 'NO SISTEMA'} · {shipCount(fleet.ship_ids.length)}</span></div></div>
         {inTransit ? body(fleet, recallRefusal(fleet)) : <ArrivedOrders fleet={fleet} planetId={activePlanetId}>{(refusal, held) => body(fleet, refusal, held)}</ArrivedOrders>}
       </> : free.length ? <>
-        <div className="px-building-heading"><span className="installation-art"><ShipThumb hull={hullOf(selected?.id)}/></span><div><h2>Naves disponíveis</h2><span className="eyebrow">{ready.length} {ready.length === 1 ? 'PRONTA' : 'PRONTAS'}{ready.length < free.length && ` · ${free.length - ready.length} EM MONTAGEM`}</span></div></div>
-        <ContentPages label="Naves disponíveis">{free.map(ship => row(ship.id))}{repair}</ContentPages>
+        <div className="px-building-heading"><span className="installation-art"><ShipThumb hull={hullOf(selected?.id)}/></span><div><h2>Naves sem frota</h2><span className="eyebrow">{ready.length} {ready.length === 1 ? 'PRONTA' : 'PRONTAS'}{ready.length < free.length && ` · ${free.length - ready.length} EM MONTAGEM`}</span></div></div>
+        <ContentPages label="Naves sem frota"><ReadyHere/>{free.map(ship => row(ship.id))}{repair}</ContentPages>
         <div className="fleet-actions"><Link className="button primary" to="/fleets?plan=1">Planejar missão</Link></div>
       </> : <>
         <div className="px-building-heading"><span className="installation-art"><ShipThumb hull={example}/></span><div><h2>Nenhuma frota</h2><span className="eyebrow">SEM NAVES</span></div></div>
+        <ReadyHere/>
         <p>Construa uma Horizon no Estaleiro. Quando ela ficar pronta, planeje sua primeira missão de exploração.</p>
         <div className="fleet-actions"><Link className="button primary" to="/shipyard">Construir minha primeira nave</Link></div>
       </>}</section>

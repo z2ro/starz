@@ -251,15 +251,15 @@ describe('around the guide',()=>{
   launch();
   for(const name of ['Calcular missão',/^Confirmar envio/])expect(screen.getByRole('button',{name}).closest('.content-pages')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Calcular missão'}));const result=await screen.findByText(/^Tempo de viagem: 6min/);
-  expect(result.closest('.page-items')!.querySelector('p')).toBe(result);expect(screen.getByRole('button',{name:'Confirmar envio de 1 nave(s)'})).toBeEnabled();
+  expect([...result.closest('.page-items')!.querySelectorAll('p')].slice(0,2).map(p=>p.textContent)).toEqual(['Explorar o sistema 1:1. Vão: 1 Horizon.',result.textContent]);expect(screen.getByRole('button',{name:'Confirmar envio de 1 nave(s)'})).toBeEnabled();
  });
  it('goes back to the first page when the calculation comes',async()=>{
   // Each text fills a page.
   vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(80);vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue({height:60,width:300,top:0,left:0,right:300,bottom:60,x:0,y:0,toJSON:()=>({})});
-  launch();const pager=within(screen.getByLabelText('Paginação · Revisão da missão'));await waitFor(()=>expect(pager.getByText('1 / 2')).toBeVisible());
-  fireEvent.click(pager.getByRole('button',{name:/^Próxima página/}));expect(pager.getByText('2 / 2')).toBeVisible();
-  fireEvent.click(screen.getByRole('button',{name:'Calcular missão'}));await waitFor(()=>expect(pager.queryByText(/ \/ 2$/)).toBeNull());
-  expect(pager.getByText(/^1 \/ /)).toBeVisible();expect(screen.getByText(/^Tempo de viagem: 6min/)).toBeVisible();
+  launch();const pager=within(screen.getByLabelText('Paginação · Revisão da missão'));await waitFor(()=>expect(pager.getByText('1 / 3')).toBeVisible());
+  fireEvent.click(pager.getByRole('button',{name:/^Próxima página/}));expect(pager.getByText('2 / 3')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Calcular missão'}));await waitFor(()=>expect(pager.queryByText(/ \/ 3$/)).toBeNull());
+  expect(pager.getByText(/^1 \/ /)).toBeVisible();expect(screen.getByText('Explorar o sistema 1:1.')).toBeVisible();
  });
  it('says that a fleet that stands is parked, not that it moves',()=>{
   planner(newEmpire({ships:[horizon()],fleets:[flight('STATIONED',{status:'ARRIVED',x:1})]}),'/fleets');
