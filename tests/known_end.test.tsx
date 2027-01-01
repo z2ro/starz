@@ -27,11 +27,14 @@ it.each<[string,object]>([
  await pass(14000);expect(asked()).toBe(2);await pass(1500);expect(asked()).toBe(3);expect(asked('universe')).toBe(2);
 });
 it('asks nothing more while nothing is under way, and for an end that is behind or far',async()=>{
- const now=clock();mock.answer=()=>quiet({observed_at:now(),ships:[{ready_at:START-9}],construction:[{complete_at:START+9000}],fleets:[{status:'ARRIVED',arrival_at:START+4}],research_domains:{civil:{active:null,complete_at:START+4}}});
+ const now=clock();mock.answer=()=>quiet({observed_at:now(),ships:[{ready_at:START-9}],construction:[{complete_at:START+3_000_000}],fleets:[{status:'ARRIVED',arrival_at:START+4}],research_domains:{civil:{active:null,complete_at:START+4}}});
  mount();await pass(0);await pass(44000);expect(asked()).toBe(3);expect(asked('universe')).toBe(1);
 });
 it('rests in a hidden page',async()=>{
  const now=clock();mock.answer=()=>quiet({observed_at:now(),construction:[{complete_at:START+4}]});mount();await pass(0);focusManager.setFocused(false);await pass(6000);expect(asked()).toBe(1);
 });
-it('forgets the end when the screen closes',async()=>{const now=clock();mock.answer=()=>quiet({observed_at:now(),construction:[{complete_at:START+4}]});const shown=mount();await pass(0);shown.unmount();await pass(6000);expect(asked()).toBe(1);});
+it('forgets the end that the next answer does not have any more',async()=>{
+ let work=[{complete_at:START+4}];const now=clock(),client=new QueryClient();mock.answer=()=>quiet({observed_at:now(),construction:work});render(<QueryClientProvider client={client}><Screen/></QueryClientProvider>);await pass(0);
+ work=[];await act(async()=>{await client.refetchQueries({queryKey:['state']});});expect(asked()).toBe(2);await pass(6000);expect(asked()).toBe(2);
+});
 it('knows the nearest of several ends, and none in a quiet empire',()=>{expect(nextEnd(quiet({construction:[{complete_at:START+9}],ships:[{ready_at:START+5},{ready_at:START}]}))).toBe(START+5);expect(nextEnd(quiet())).toBe(Infinity);});
