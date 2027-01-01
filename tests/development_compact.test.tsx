@@ -178,7 +178,7 @@ describe('an order of a building is seen where it was given',()=>{
  const view=()=><MemoryRouter><DevelopmentView/></MemoryRouter>,inspector=()=>screen.getByRole('region',{name:'Detalhe da instalação'});
  it('says the level under way, its time, and that the button asks for another one',()=>{
   vi.useFakeTimers();panel([]);const shown=render(view());expect(inspector()).toHaveTextContent('NÍVEL 1 → 2');expect(screen.getByRole('button',{name:'Construir Processador'})).toBeEnabled();expect(inspector().querySelector('.order-note')).toBeNull();
-  panel([1380]);shown.rerender(view());expect(inspector()).toHaveTextContent('Nível 2 em obra: pronto em 23min.');expect(inspector()).toHaveTextContent('NÍVEL 1 → 2 EM OBRA');expect(inspector()).toHaveTextContent('Resultado do nível 3');
+  panel([1380]);shown.rerender(view());expect(inspector()).toHaveTextContent('Nível 2 em obra: pronto em 23min.');expect(inspector().querySelector('.eyebrow')).toHaveTextContent(/^NÍVEL 1$/);expect(inspector()).toHaveTextContent('Resultado do nível 3');
   const order=screen.getByRole('button',{name:'Pedir também o nível 3'});expect(screen.queryByRole('button',{name:'Construir Processador'})).toBeNull();
   // Right after the button: in the full screen of a phone, what follows the first button stays in view.
   expect(order.nextElementSibling).toHaveClass('order-note');
