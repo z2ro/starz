@@ -117,10 +117,7 @@ def extinguish(store, session, account, now):
 def _aimed(session, empire, planets, order):
     """Is this order an act on the extinct empire, that must not arrive?"""
     p = order.payload
-    if order.kind == 'mission':
-        if p['mission'] not in DIRECTED:
-            return False
-    elif order.kind not in ('strategic_missile', 'stargrave_travel', 'stargrave_bombard'):
+    if order.kind == 'mission' and p['mission'] not in DIRECTED:
         return False
     unit_id = p.get('combat', {}).get('target_stellar_id')
     if unit_id:
