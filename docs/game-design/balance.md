@@ -31,9 +31,9 @@ Separar fórmulas executadas de hipóteses do [GDD §10 e §13](STARZ-GDD-v1.md)
 | Hipótese do GDD | Estado | O que falta comprovar |
 |---|---|---|
 | Tier II em 1–3 dias; III em 4–10 dias; IV em 2–4 semanas; V em 4–8 semanas. | `PROPOSED` | Caminho completo, custos, infraestrutura e padrões de atividade. |
-| Primeira Stargrave em 8–12 semanas. | `PROPOSED` | Cadeia estelar ainda não implementada. |
+| Primeira Stargrave em 8–12 semanas. | `PROPOSED` | Semanas de um jogador comum. Cadeia implementada; pronta no dia 37,55 da [partida com guerra](match-with-a-war.md). |
 | Stargrave equivalente a 30–50 Dominion em indústria, mais captura/infraestrutura. | `PROPOSED` | Custo econômico completo e contrajogo. |
-| Preparação de bombardeio em 12–24 h. | `PROPOSED` | Janela de resposta, interrupção e impacto offline. |
+| Preparação de bombardeio em 12–24 h. | `IMPLEMENTED`: 18 h a 1× | Janela de resposta e impacto offline. |
 | Uma Stargrave operacional por império. | `PROPOSED` | Definição de operacional, perda, reconstrução e armazenamento. |
 
 Não são prazos forçados, promessas de duração ou limites atuais do servidor.
