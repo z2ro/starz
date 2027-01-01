@@ -75,6 +75,59 @@ Nesta partida não encurtavam com `STARZ_SPEED`: proteção (7 dias reais), exti
 - **Travamento:** sem voláteis e sem trabalhadores livres, não dá para acolher habitantes nem abrir um poço. Aconteceu 5 vezes com frotas e 1 com casual; a saída foi demolir um processador.
 - **Integridade:** nenhum erro 500 em 2.501 requisições e nenhum ganho acima da produção nem perda acima do consumo sem explicação, com tolerância de 1 unidade + 0,2%.
 
+## O começo sem nada (01/01/2027)
+
+Uma conta nova começa sem nenhuma instalação, e no planeta natal o primeiro nível de oito delas não custa nada ([persistent-first-session.md](../ux/persistent-first-session.md)). As tabelas acima são do começo antigo, que dava também Campo solar 5 e Distrito civil 2: cerca de 8.900 de Liga e 1.780 de Componentes além desses primeiros níveis. Por isso os estoques do começo passaram de 4.000 para **13.000 de Liga** e de 1.800 para **3.600 Componentes**.
+
+"Antes" é o começo antigo, "sem nada" o começo vazio com os estoques antigos, e "agora" o começo vazio com os estoques novos. Essas três colunas e as faixas foram medidas antes da junção com a `main` de 01/01/2027, em que nenhum minério é gasto por nada ([balance.md](balance.md)). Os números do código junto estão em "Depois da junção", abaixo.
+
+**Sempre presente** (`python scripts/balance/simulate.py 45`; a faixa é de 7 passos de tempo, de 200 a 420 s):
+
+| Marco (dia) | Antes | Sem nada | Agora | Faixa antes | Faixa agora |
+|---|---|---|---|---|---|
+| Tier II | 1,08 | 1,67 | 0,93 | 1,08 | 0,78–0,93 |
+| Tier III | 5,21 | 5,77 | 5,03 | 4,97–5,21 | 5,02–5,03 |
+| Tier IV | 16,69 | 16,92 | 16,78 | 16,68–16,78 | 16,12–16,78 |
+| Tier V | 29,94 | 31,17 | 30,29 | 29,94–32,43 | 29,66–30,30 |
+| Ciência da Stargrave | 35,05 | 36,34 | 35,40 | 35,05–37,54 | 34,77–35,41 |
+
+**Uma visita a cada 6 h**, depois de uma primeira de 3 h (`python scripts/balance/simulate.py 45 6`):
+
+| Marco (dia) | Antes | Sem nada | Agora |
+|---|---|---|---|
+| Tier II | 2,62 | 5,38 | 1,62 |
+| Tier III | 6,12 | 9,62 | 6,12 |
+| Tier IV | 16,62 | 23,62 | 18,88 |
+| Tier V | 31,38 | 36,88 | 32,62 |
+| Ciência da Stargrave | 37,62 | 43,12 | 38,12 |
+
+Antes da junção, quem vem poucas vezes voltava aos tiers II e III de antes ou mais cedo. O IV vinha 2,3 dias depois, o V 1,2 e a ciência da Stargrave 0,5. O começo antigo tinha duas equipes de construção desde o primeiro minuto; agora a segunda vem com o nível 2 do Distrito civil, e o guia diz isso.
+
+**Depois da junção** com a `main`, no código de `1abef83`, com os dois comandos acima (a `main` é a de `b6764b8`, com o começo antigo e o mesmo `simulate.py`):
+
+| Marco (dia) | Sempre presente: `main` | Sempre presente: agora | A cada 6 h: `main` | A cada 6 h: agora |
+|---|---|---|---|---|
+| Tier II | 1,08 | 0,93 | 2,62 | 1,62 |
+| Tier III | 5,21 | 5,03 | 6,12 | 6,12 |
+| Tier IV | 16,31 | 16,11 | 16,88 | 18,88 |
+| Tier V | 29,51 | 30,57 | 30,12 | 32,12 |
+| Ciência da Stargrave | 34,62 | 36,11 | 35,62 | 38,88 |
+
+Os tiers II e III continuam iguais ou mais cedo. Quem está sempre presente chega ao V 1,1 dia depois e à ciência da Stargrave 1,5; quem vem a cada 6 h chega ao IV e ao V 2,0 dias depois e à ciência da Stargrave 3,3. A faixa dos passos de tempo não foi refeita.
+
+**A partida inteira** (`scripts/playtest/run.sh`, 1500×, 40 min, uma execução de cada; **todos os números desta tabela são de antes da junção**, e a partida não foi refeita), contra a de [match-with-a-war.md](match-with-a-war.md):
+
+| Marco (dia), antes → sem nada → agora | direta | frotas | casual | guarda |
+|---|---|---|---|---|
+| Base construída (sem nada → agora) | 0,40 → 0,46 | 0,43 → 0,49 | 0,45 → 0,59 | 0,39 → 0,38 |
+| Tier II | 0,71 → 1,42 → 1,07 | 4,33 → 4,98 → 4,22 | 2,53 → 3,45 → 2,28 | 5,60 → 6,01 → 5,41 |
+| Tier III | 4,49 → 5,42 → 4,98 | 5,18 → 6,09 → 5,23 | 5,03 → 8,45 → 5,78 | 6,31 → 6,79 → 6,14 |
+| Tier IV | 26,18 → 27,47 → 26,42 | 13,09 → 14,52 → 13,83 | 13,28 → 18,70 → 17,53 | — |
+| Tier V | 28,06 → 29,35 → 28,33 | 22,31 → 22,49 → 22,29 | 21,78 → 27,45 → 26,03 | — |
+| Stargrave existe | 37,57 → 38,81 → 37,89 | — | — | — |
+
+A 1500× o programa vê o fim de uma obra dezenas de minutos do ritmo depois, por isso a base leva 0,4 dia; a 1× um jogador presente a termina em menos de meia hora.
+
 ## Limites
 
 O programa não é um bom jogador: suas colônias não têm laboratórios, e ele só amplia voláteis quando faltam. As duas execuções rodaram juntas por 16 min, com outros trabalhos na mesma máquina. Os marcos variam entre execuções na mesma velocidade: o tier III de frotas a 1500× veio no dia 7,62 na partida e no 7,05 na comparação das velocidades.

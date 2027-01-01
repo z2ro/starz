@@ -80,7 +80,9 @@ def research_quote(catalog, state, key):
         missing = [ref for ref in catalog.get('districts', own).requires if ref in districts and ref not in tech.infrastructure and state.districts.get(ref, 0) < 1]
         reasons += [f'Construa o {districts[ref].name}, em Instalações.' for ref in (*missing, own)]
     capacity = science.get(tech.domain, {}).get('capacity', state.districts.get('research_lab', 0) + state.districts.get(own, 0))
-    if capacity < TIER_CAPACITY[tech.tier - 1]:
+    if capacity < 1 and tech.tier == 1 and 'research_lab' in districts:
+        reasons.append(f'Construa o {districts["research_lab"].name}, em Instalações.')
+    elif capacity < TIER_CAPACITY[tech.tier - 1]:
         makers = ' ou do '.join(districts[key].name for key in (own, 'research_lab') if key in districts)
         reasons.append(f'Capacidade científica {DOMAIN_LABELS[tech.domain]}: {capacity:g}/{TIER_CAPACITY[tech.tier - 1]}' + (f' (cada nível do {makers} soma 1)' if makers else ''))
     if tech.tier > 1 and not tech.advances_tier and level(state, f'{tech.domain}_tier_{tech.tier}') < 1:
@@ -90,9 +92,19 @@ def research_quote(catalog, state, key):
     return {'id': key, 'level': current, 'next_level': target, 'cost': costs, 'work': work, 'requirements': reasons, 'domain': tech.domain, 'tier': tech.tier, 'kind': tech.kind, 'max_level': 1 if tech.kind == 'breakthrough' else 50, 'milestones': tech.milestones, 'effects': {k: {'current': technology_effects(tech,current).get(k,0), 'next': technology_effects(tech,target).get(k,0)} for k in set(technology_effects(tech,current)) | set(technology_effects(tech,target))}, 'cost_growth': tech.level_cost_growth, 'work_growth': tech.level_work_growth}
 
 
+# The parts of these came with the ship that landed on the home planet: there the first level costs nothing and takes
+# this share of its time. The guide of the first session builds with them.
+LANDED = frozenset({'civil_district', 'solar_field', 'ore_extractor', 'processor', 'volatile_well', 'fuel_refinery', 'research_lab', 'orbital_shipyard'})
+LANDED_TIME = 1 / 20
+# Alloy pays for everything, and these make it. Their first level on the home planet waits for no free energy and no free worker:
+# else an empire whose people fill its houses, or whose ships and guns hold its people, could stand still for ever.
+LIFELINE = frozenset({'solar_field', 'volatile_well', 'ore_extractor', 'processor'})
+
+
 def building_quote(catalog, state, key):
     district = catalog.get('districts', key)
     current = state.districts.get(key, 0) + sum(j['id'] == key for j in state.construction)
     if current >= 50:
         raise DataValidationError('Limite de segurança: construção nível 50.')
-    return {'id': key, 'level': current, 'next_level': current + 1, 'cost': {r: ceil(v * 1.6 ** current) for r, v in district.cost.items()}, 'duration': pace.seconds(district.duration * 1.4 ** current / (1 + effect(catalog, state, 'build_speed'))), 'production_multiplier': (current + 1) * 1.08 ** current, 'cost_growth': 1.6, 'time_growth': 1.4}
+    landed = current == 0 and key in LANDED and state.planet_id == state.home_planet_id
+    return {'id': key, 'level': current, 'next_level': current + 1, 'cost': {} if landed else {r: ceil(v * 1.6 ** current) for r, v in district.cost.items()}, 'duration': pace.seconds(district.duration * (LANDED_TIME if landed else 1.4 ** current) / (1 + effect(catalog, state, 'build_speed'))), 'production_multiplier': (current + 1) * 1.08 ** current, 'cost_growth': 1.6, 'time_growth': 1.4} | ({'asks_free_capacity': False} if landed and key in LIFELINE else {})

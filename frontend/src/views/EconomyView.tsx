@@ -2,7 +2,7 @@ import {WorkspaceHeader} from '../pixel-command/master/MasterUI';
 import {ContentPages} from '../pixel-command/ContentPages';
 import { useRef, useState } from 'react';
 import { Tabs } from '../components/ui/Tabs';
-import { Costs } from '../universe/ExperienceUI';
+import { LevelCosts } from '../universe/ExperienceUI';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { coverage, duration, fmt, label, storeFull } from '../app/format';
 import { DataRow } from '../components/ui/DataRow';
@@ -177,7 +177,7 @@ export function EconomyView() {
 /** Cost of the next level, from the quote that the snapshot already carries. */
 const nextLevel = (catalog: ShellContext['catalog'], state: ShellContext['state'], district?: District) => {
   const quote = district && state.building_quotes?.[district.id];
-  return quote && <section className="build-review economy-next" data-page-title="Próximo nível"><h3 className="installation-cost-title">{district.name} · nível {quote.next_level}</h3><Costs catalog={catalog} state={state} values={quote.cost}/></section>;
+  return quote && <section className="build-review economy-next" data-page-title="Próximo nível"><h3 className="installation-cost-title">{district.name} · nível {quote.next_level}</h3><LevelCosts catalog={catalog} state={state} values={quote.cost}/></section>;
 };
 const order = (state: ShellContext['state'], district?: District) => district && <div className="fleet-actions"><Link className="button primary" to={`/development?building=${district.id}`}>{(state.districts[district.id] ?? 0) > 0 ? 'Ampliar' : 'Construir'} em Instalações</Link></div>;
 

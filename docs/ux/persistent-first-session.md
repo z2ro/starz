@@ -27,40 +27,82 @@ explicados só por estilo/opacidade e longas listas sem um foco de decisão. Cap
 não comprovam contraste WCAG completo nem uso com leitor de tela; validar teclado,
 labels, foco, mensagens vivas e erros no fluxo implementado.
 
-## O guia da primeira sessão
+## O começo e o guia da primeira sessão
 
-Meta: uma pessoa aprende a jogar sem ajuda. Para um império novo, o guia abre
-sozinho uma vez em cada navegador, enquanto dura a proteção de novato e o guia não
-terminou. Nesse tempo o botão "Ajuda" diz `Guia 2/6` em toda tela e todo tamanho, e o
+Uma conta nova começa **sem nada construído**: nenhuma instalação, nave ou defesa. Tem 100
+pessoas, os estoques (ferrita 5.000, voláteis 3.000, liga 13.000, componentes 3.600, iônico
+400, fusão 100: `FIRST_STOCKS` em `starz/simulation.py`) e a Engenharia orbital. Liga e componentes
+pagam o que a base pronta do começo antigo valia. Depois de uma extinção é igual. Um império que já
+existia fica como estava, e uma colônia continua a receber o seu pacote.
+
+- **Todo planeta tem pelo menos uma equipe de construção,** mesmo sem Distrito civil.
+- **No planeta natal, o primeiro nível destas oito não custa nada e leva 1/20 do tempo:**
+  Campo solar, Extrator, Processador, Poço de voláteis, Refinaria, Distrito civil, Centro de
+  Pesquisa e Estaleiro (`LANDED` em `starz/progression.py`). Do nível 2 em diante, e numa
+  colônia, o preço e o tempo são os de sempre. Um nível demolido volta a ser grátis, e a
+  demolição dele não devolve nada.
+- **O primeiro Campo solar, Poço, Extrator e Processador não esperam energia nem gente
+  livre** (`LIFELINE`). Sem isso havia um fim: um campo, o segundo Distrito civil cheio e
+  menos de 840 de liga. `python scripts/balance/newcomers.py 4000` procura outro com
+  jogadores ao acaso.
+
+Meta do guia: uma pessoa constrói a base e aprende a jogar sem ajuda. Para um império novo,
+ele abre sozinho uma vez em cada navegador, enquanto dura a proteção de novato e o guia não
+terminou. Nesse tempo o botão "Ajuda" diz `Guia 2/7` em toda tela e todo tamanho, e o
 manual geral fica escondido. Depois da proteção, um guia não terminado não abre mais,
 e o botão volta a ser "Ajuda".
 
-| # | Etapa | Está feita quando |
+| # | Etapa | Está feita quando o servidor recebeu |
 |---|---|---|
-| 1 | Veja o que você produz | O jogador seguiu "Ver produção" neste navegador, ou uma etapa posterior está feita |
-| 2 | Construa a Horizon | `ship`: a montagem de uma Horizon foi pedida |
-| 3 | Amplie o Processador | `processor`: a obra foi pedida |
-| 4 | Inicie uma pesquisa | `research`: uma pesquisa foi pedida |
-| 5 | Explore um sistema vizinho | `mission`: uma exploração está a caminho, ou chegou ao destino |
-| 6 | Receba a nave de volta | `return`: uma nave que explorou chegou em casa |
+| 1 | Ligue a energia | a obra do Campo solar |
+| 2 | Construa a Horizon | a obra do Estaleiro e `ship`: a montagem de uma Horizon |
+| 3 | Abrigue gente e tire ferrita | as obras do Distrito civil e do Extrator |
+| 4 | Explore um sistema vizinho | `mission`: uma exploração está a caminho, ou chegou ao destino |
+| 5 | Comece a pesquisar | a obra do Centro de Pesquisa e uma pesquisa |
+| 6 | Faça liga | a obra do Processador |
+| 7 | Receba a nave de volta | `return`: uma nave que explorou chegou em casa |
 
-- **O servidor lembra.** O império novo nasce com um registro vazio,
-  `state.universe.first_session`. Cada etapa é escrita uma vez, com a hora, na mesma
+A nave vem primeiro porque duas coisas demoram: a montagem da Horizon (17,5 min) e o segundo nível
+do Campo solar (14,7 min). Um campo dá 8 de energia, o que basta para o Estaleiro (6) e o Distrito
+civil (2). Depois disso o Extrator pede o segundo campo, e as duas esperas passam juntas. O Centro de
+Pesquisa (3) não cabe ao lado do Estaleiro antes do segundo campo; por isso resta uma espera longa,
+em que só há habitantes a acolher.
+
+Minuto em que cada etapa abriu a 1×, em 390×844, do cadastro ao fim: 1 em 0,4; 2 em 0,5; 3 em 3,2;
+4 em 18,9; 5 em 20,0; 6 e 7 em 21,4; fim em **26,2** (44 na ordem anterior). A maior espera sem nada a
+pedir foi de 14,7 min, pelo segundo Campo solar; a da Horizon, que era de 17, ficou em 1,1.
+
+- **Cada etapa diz por que a obra é feita** e leva a ela. O conselho é uma ordem que o servidor aceita
+  agora, ou uma espera com o motivo. O que falta a uma ordem vira a próxima pergunta (`advisor` em
+  `experience.ts`, com as regras das telas): energia leva ao Campo solar; gente, a acolher habitantes ou
+  antes ao Distrito civil; um recurso, à instalação que o produz, ou ao tempo até ele chegar; uma equipe
+  ocupada, ao fim da obra dela. Se gente, casa e energia esperam uma pela outra, o guia manda demolir um
+  nível. Vale também depois de pular etapas: sem Estaleiro, a etapa 4 manda construí-lo antes da Horizon.
+  Visão geral, a ordem "Sem Centro de Pesquisa" de Colônias e o fim do guia perguntam ao mesmo lugar.
+- **A prova:** `tests/fixtures/guide-advice.json` tem estados de jogadores ao acaso com as ordens que o
+  servidor aceita em cada um (`PYTHONPATH=tests:. python tests/test_start_from_nothing.py write` o refaz).
+  `PYTHONPATH=.:tests python tests/guide_probe.py` procura outros: em cada estado, dá ao motor a ordem de
+  cada conselho, e depois segue o guia até o fim.
+- **O servidor lembra.** O império novo nasce com o registro `state.universe.first_session`, que
+  só tem `landed`, a hora do começo. Cada obra da base e cada etapa é escrita uma vez, com a hora, na mesma
   transação da ação. Nada tira uma etapa: nem demolir, nem perder a nave, nem chamar
-  outra frota de volta. `GET /api/state` traz a lista das etapas em `first_session`.
+  outra frota de volta. `GET /api/state` traz a lista do que foi feito em `first_session`.
+- **Um registro sem `landed` é de um império que recebeu a base pronta:** as obras contam como
+  feitas. Quem estava no meio do guia guarda o que fez e segue na ordem nova, e quem terminou não volta.
 - **Exploração chamada de volta antes de chegar não conta.** Por isso `mission` é
   escrita na chegada; na ida, a própria frota marca a etapa.
 - **Império sem o registro não tem guia:** `first_session` é nulo. São os impérios
   criados antes dele. Um império fundado após uma extinção nasce com o registro.
 - **O navegador guarda só a escolha do jogador,** por ID do império: guia visto, guia
-  fechado no fim, etapas puladas e a etapa 1. Sem armazenamento, o guia funciona até a
+  fechado no fim e etapas puladas. Sem armazenamento, o guia funciona até a
   página fechar.
-- **As esperas dizem o que fazer,** com o relógio do servidor. Sem Horizon, a etapa 5
-  leva ao Estaleiro. Com a nave a caminho, a etapa 6 manda guardar ligas para o
-  Processador; sem nave enviada, ela leva ao mapa.
+- **As esperas dizem o que fazer,** com o relógio do servidor. Sem Horizon, a etapa 4
+  leva ao Estaleiro. Com combustível para menos que ida e volta, diz quanto falta. Com a nave a caminho, a etapa 7
+  diz o que pedir enquanto isso; sem nave enviada, ela diz o mesmo que a etapa 4. Enquanto falta uma instalação da base, a espera não aconselha um segundo
+  nível nem o que tiraria a energia dela (`meanwhile` em `experience.ts`).
 - **O fim avisa.** Aparece a mensagem "Guia concluído. Veja o que vem depois.", e o
   botão diz "Guia concluído" até o jogador abrir o fim uma vez.
-- **O fim diz o que vem depois:** Processador, Extrator, Astrofísica colonial, o
+- **O fim diz o que vem depois:** a próxima ordem para o que falta da base (Poço de voláteis e Refinaria) ou para a segunda equipe (Distrito civil 2), Processador, Extrator, Astrofísica colonial, o
   Laboratório de Engenharia Civil (enquanto o império não tem um), a data da proteção, colônias, alianças, guerras e a Stargrave.
 
 Ao lado de "Faltam N" aparece o tempo até ter o recurso. `timeToPay` refaz a conta de
@@ -71,8 +113,8 @@ frota que pode trazer carga ou uma pesquisa que muda a produção), não aparece
 Os casos de `tests/fixtures/production-forecast.json` vêm do motor e prendem as duas
 contas uma à outra.
 
-Teste com um servidor real e descartável em `STARZ_SPEED=60`, só com toques e cliques:
-`node tests/visual-qa/first-session.cjs ORIGEM 390x844 PASTA`. Cada etapa em nove
+Teste com um servidor real e descartável, só com toques e cliques, que escreve a hora de cada etapa e as esperas (cerca de 27 min a 1×, 3 min em `STARZ_SPEED=60`):
+`node tests/visual-qa/first-session.cjs ORIGEM 390x844 PASTA` (com `ship` no fim, pula a etapa 2). Cada etapa em nove
 tamanhos, com dados preparados e depois de `npm run build`:
 `node tests/visual-qa/guide.cjs PASTA`.
 
@@ -139,7 +181,7 @@ império, e não sincronizam entre dispositivos. As etapas feitas ficam no servi
    nomes em texto e rolagem horizontal controlada; listas e inspectors empilham.
    Estados usam texto, foco visível, controles nativos e regiões de status/alerta.
 
-O guia desta entrega foi substituído: veja "O guia da primeira sessão" acima.
+O guia desta entrega foi substituído: veja "O começo e o guia da primeira sessão" acima.
 
 O painel global de operações anterior fica preservado para os modos antigos;
 no universo persistente suas atividades passam a compor as telas relevantes,

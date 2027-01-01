@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
-import {MemoryRouter,Route,Routes} from 'react-router-dom';
+import {Link,MemoryRouter,Route,Routes} from 'react-router-dom';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
 import type {Catalog,State} from '../frontend/src/types/game';
@@ -265,7 +265,7 @@ describe('a refresh, an order and the prices',()=>{
   show(answer(1,1,16),old);render(view());expect(screen.getByRole('button',{name:'Pedir também o nível 3'})).toBeEnabled();expect(screen.getByText('Resultado do nível 3')).toBeTruthy();expect(screen.getByRole('region',{name:'Detalhe da instalação'}).querySelector('.ux-costs strong')).toHaveTextContent('16');cleanup();
   show(answer(1),{data:{buildings:[{...old.data.buildings[0],level:2,next_level:3}]},isFetching:false});render(view());expect(screen.getByRole('region',{name:'Detalhe da instalação'})).toHaveTextContent('NÍVEL 1 → 2');
  });
- it('says "Construir" for the first level and "Ampliar" above it',()=>{show(answer(0),{});render(view());expect(screen.getByRole('button',{name:'Construir Processador'})).toBeEnabled();cleanup();show(answer(1),{});render(view());expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeEnabled();});
+ it('says "Construir" for the first level and "Ampliar" above it',()=>{show(answer(0),{});render(view());expect(screen.getByRole('button',{name:'Construir Processador'})).toBeEnabled();expect(screen.getByText('Resultado da construção')).toBeTruthy();cleanup();show(answer(1),{});render(view());expect(screen.getByRole('button',{name:'Ampliar Processador'})).toBeEnabled();expect(screen.getByText('Resultado da ampliação')).toBeTruthy();});
 });
 it('takes an order of a defense during a refresh in the background',()=>{
  const state=planetSnapshot(),item={id:'point_defense',kind:'structure',name:'Defesa de ponto',description:'',hull_points:1,damage:1,shield:0,energy_consumption:0,workforce:0,industrial_requirement:0,duration:10,requires:[],level_requires:{},modifiers:{}};
@@ -314,5 +314,51 @@ describe('what the next level adds, against the server',()=>{
   for(const [r,n]of Object.entries(uses))close(said.find(text=>text.startsWith('Consome mais')&&text.includes(` ${label(live,r)}/min`)),n);
   expect(said).toHaveLength(Object.keys(gives).length+Object.keys(uses).length);expect(said.join()).not.toContain('nominal');
   const tile=within(screen.getByRole('region',{name:'Instalações disponíveis'})).getByRole('button',{pressed:true});expect(tile).toHaveTextContent(said[0]);
+ });
+});
+describe('a planet with nothing built',()=>{
+ /** An empty home planet: the field is free, the yard asks for energy. The extractor is what this screen shows first on a planet with a base. */
+ const empty=(districts:Record<string,number>={})=>{
+  const state=planetSnapshot();state.districts=districts;state.population.available=100;state.stocks={refined_alloy:4000,components:1800};Object.assign(state.capacities,{energy_generation:0,energy_consumption:0,construction_slots:1,construction_slots_available:1});
+  const list=(rawCatalog as Catalog).districts.filter(d=>['ore_extractor','solar_field','orbital_shipyard','processor','civil_district'].includes(d.id)).map(d=>({...d,requires:[]}));
+  const free={cost:{},duration:32,level:0,next_level:1};state.building_quotes={solar_field:{...free,asks_free_capacity:false},ore_extractor:{...free,asks_free_capacity:false},processor:{...free,asks_free_capacity:false},orbital_shipyard:free,civil_district:free};
+  mocks.context={state,catalog:{...rawCatalog,districts:list,technologies:[]},activePlanetId:'planet-test',execute:vi.fn().mockResolvedValue({}),busy:false,setFeedback:vi.fn()};mocks.universe={data:undefined,isFetching:false};
+ };
+ const detail=()=>screen.getByRole('region',{name:'Detalhe da instalação'});
+ const installation=(id:string)=>render(<MemoryRouter initialEntries={['/development?building='+id]}><DevelopmentView/></MemoryRouter>);
+ it('begins with the solar field, says that it is free and sends its order',async()=>{
+  empty();render(<MemoryRouter><DevelopmentView/></MemoryRouter>);expect(within(detail()).getByRole('heading',{name:'Campo solar'})).toBeTruthy();
+  expect(detail()).toHaveTextContent('Não custa nada: as peças vieram com a nave que pousou.');const order=screen.getByRole('button',{name:'Construir Campo solar'});expect(order).toBeEnabled();
+  await act(async()=>void fireEvent.click(order));expect((mocks.context.execute as ReturnType<typeof vi.fn>).mock.calls).toEqual([['build',{id:'solar_field',planet_id:'planet-test'}]]);cleanup();
+  // With something built it begins with the extractor.
+  empty({solar_field:1});render(<MemoryRouter><DevelopmentView/></MemoryRouter>);expect(within(detail()).getByRole('heading',{name:'Extrator de ferrita'})).toBeTruthy();
+ });
+ it('promises one more team from the second civil district on, and none from the first',()=>{
+  empty();installation('civil_district');expect(detail()).toHaveTextContent('Resultado da construção');expect(detail()).not.toHaveTextContent('equipe(s) de construção');cleanup();
+  // Nor a level that has no price: there is none to order.
+  empty();delete (mocks.context.state as State).building_quotes!.civil_district;installation('civil_district');expect(detail()).not.toHaveTextContent('equipe(s) de construção');cleanup();
+  empty({civil_district:1});(mocks.context.state as State).building_quotes!.civil_district={cost:{},duration:32,level:1,next_level:2};installation('civil_district');expect(detail()).toHaveTextContent('+1 equipe(s) de construção');
+ });
+ it('names what gives more houses, and orders nothing: the district may be refused too',()=>{
+  empty();Object.assign((mocks.context.state as State).population,{total:100,capacity:100});render(<MemoryRouter><DevelopmentView/></MemoryRouter>);expect(screen.getByText('Não há casa para mais 10 habitantes. O Distrito civil dá mais lugares.')).toBeTruthy();
+ });
+ it('goes to the installation of a link that is followed from this screen',()=>{
+  empty({solar_field:1});render(<MemoryRouter initialEntries={['/development?building=solar_field']}><Link to="/development?building=orbital_shipyard">Ver o Estaleiro</Link><DevelopmentView/></MemoryRouter>);
+  const follow=()=>fireEvent.click(screen.getByRole('link',{name:'Ver o Estaleiro'}));follow();expect(within(detail()).getByRole('heading',{name:/Estaleiro/})).toBeTruthy();
+  // The same link works again after another choice.
+  fireEvent.click(within(screen.getByRole('region',{name:'Instalações disponíveis'})).getByRole('button',{name:/Campo solar/}));expect(within(detail()).getByRole('heading',{name:'Campo solar'})).toBeTruthy();follow();expect(within(detail()).getByRole('heading',{name:/Estaleiro/})).toBeTruthy();
+  // It is shown also when the list shows only other installations.
+  fireEvent.click(screen.getByRole('button',{name:'Gerar recursos'}));expect(within(detail()).getByRole('heading',{name:'Extrator de ferrita'})).toBeTruthy();follow();expect(within(detail()).getByRole('heading',{name:/Estaleiro/})).toBeTruthy();
+ });
+ it('asks for energy only where the server does',()=>{
+  empty();render(<MemoryRouter initialEntries={['/development?building=orbital_shipyard']}><DevelopmentView/></MemoryRouter>);expect(detail()).toHaveTextContent('de energia livre; há 0. O Campo solar dá mais.');expect(screen.getByRole('button',{name:/^Construir Estaleiro/})).toBeDisabled();cleanup();
+  render(<MemoryRouter initialEntries={['/development?building=processor']}><DevelopmentView/></MemoryRouter>);expect(screen.getByRole('button',{name:/^Construir Processador/})).toBeEnabled();cleanup();
+  empty({solar_field:1});installation('orbital_shipyard');expect(detail()).toHaveTextContent('de energia livre; há 0. O Campo solar dá mais.');
+ });
+ it('asks for free workers only where the server does, in the panel and in the list',()=>{
+  const nobody=()=>{empty({solar_field:1});const s=mocks.context.state as State;s.population.available=0;s.capacities.energy_generation=20;};
+  nobody();installation('orbital_shipyard');expect(detail()).toHaveTextContent('Precisa de 10 trabalhadores livres; há 0.');expect(screen.getByRole('button',{name:/^Construir Estaleiro/})).toBeDisabled();
+  const tile=(name:RegExp)=>within(screen.getByRole('region',{name:'Instalações disponíveis'})).getByRole('button',{name});expect(tile(/^Estaleiro/)).toHaveTextContent('Trabalhadores insuficientes');cleanup();
+  nobody();installation('processor');expect(screen.getByRole('button',{name:/^Construir Processador/})).toBeEnabled();expect(tile(/^Processador/)).toHaveTextContent('Pronto para construir');
  });
 });

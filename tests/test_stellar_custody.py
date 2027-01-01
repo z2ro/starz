@@ -889,11 +889,11 @@ class CustodyPersistence(unittest.TestCase):
     def test_t63_postgres_cross_universe_custody_isolation(self):
         from sqlalchemy import update
         from sqlalchemy.exc import IntegrityError
-        from starz.persistent.service import PersistentStore
+        from tests.universe_state import SettledStore
 
         store, now, a, b, project, unit, home = self.wreck()
         foreign_id = uuid4()
-        other = PersistentStore(self.db, self.catalog, clock=lambda: now[0])
+        other = SettledStore(self.db, self.catalog, clock=lambda: now[0])
         with Session(self.db) as session, session.begin():
             session.add(m.Universe(id=foreign_id, name='t63-' + uuid4().hex, seed='T63', created_at=utc(now[0])))
         with patch.object(other, 'universe', side_effect=lambda session: session.get(m.Universe, foreign_id)):
@@ -959,9 +959,9 @@ class CustodyPersistence(unittest.TestCase):
         from alembic import command
         from alembic.config import Config
         from sqlalchemy import inspect, text
-        from starz.persistent.service import PersistentStore
+        from tests.universe_state import SettledStore
 
-        store = PersistentStore(self.db, self.catalog, clock=lambda: 1000)
+        store = SettledStore(self.db, self.catalog, clock=lambda: 1000)
         with Session(self.db) as session, session.begin():
             empire = store.create_player(session, 'migration_' + uuid4().hex[:12])
             order = m.UniverseOrder(id=uuid4(), universe_id=empire.universe_id, empire_id=empire.id,
@@ -994,10 +994,10 @@ class CustodyPersistence(unittest.TestCase):
         from alembic import command
         from alembic.config import Config
         from sqlalchemy import inspect
-        from starz.persistent.service import PersistentStore
+        from tests.universe_state import SettledStore
 
         config = Config('alembic.ini')
-        store = PersistentStore(self.db, self.catalog, clock=lambda: 1000)
+        store = SettledStore(self.db, self.catalog, clock=lambda: 1000)
         with Session(self.db) as session, session.begin():
             empire = store.create_player(session, 'migration_' + uuid4().hex[:12])
             foreign = m.Universe(id=uuid4(), name='migration_' + uuid4().hex, seed='T63', created_at=utc(1000))

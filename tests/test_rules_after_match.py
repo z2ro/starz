@@ -16,10 +16,9 @@ from starz.defenses import regenerate_shields
 from starz.persistent import routes, stargrave
 from starz.persistent.combat import defense_units, fleet_units, resolve_missiles, strategic_damage
 from starz.persistent.combat_rules import STELLAR_RULES, SUBSYSTEMS
-from starz.persistent.service import PersistentStore
 from starz.settings import Settings
 from tests import test_api, test_persistent_universe as sql_fixtures, test_postgres as sql
-from tests.universe_state import new_engine, universe_catalog
+from tests.universe_state import SettledStore, new_engine, universe_catalog
 
 ADVANCED = {'civil_district': 8, 'solar_field': 12, 'ore_extractor': 9, 'volatile_well': 6, 'fuel_refinery': 2, 'processor': 14, 'manufacturing': 7,
             'research_lab': 8, 'civil_lab': 7, 'military_lab': 7, 'fundamental_lab': 7, 'orbital_shipyard': 3, 'storage_depot': 4}
@@ -185,7 +184,7 @@ class StuckAccount(unittest.TestCase):
 
     def setUp(self):
         self.now = 1000
-        self.store = PersistentStore(self.db, api.catalog, 'STARZ-ALPHA', clock=lambda: self.now)
+        self.store = SettledStore(self.db, api.catalog, 'STARZ-ALPHA', clock=lambda: self.now)
         override = patch.object(api.app.state, 'store', self.store, create=True)
         override.start()
         self.addCleanup(override.stop)

@@ -28,7 +28,8 @@ def live(account, stop, errors):
             traceback.print_exc()
             time.sleep(1)
         # Sleeping until the next event keeps the server free: every request takes the lock of the whole universe.
-        pause = began + account.pause / account.home.speed if account.pause else account.next
+        # The first visit of whoever comes a few times a day is a long one: it lasts until the base is built.
+        pause = began + account.pause / account.home.speed if account.pause and 'Base construída' in account.marks else account.next
         if isinstance(account, Fleets):  # It gives many orders: a third of the time it leaves the queue to the others.
             pause = max(pause, 1.5 * time.time() - .5 * began)
         stop.wait(max(.05, pause - time.time()))

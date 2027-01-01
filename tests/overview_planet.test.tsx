@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { PixelCommand } from '../frontend/src/pixel-command/PixelCommand';
-import { planetSnapshot, planetCatalog } from './fixtures/planetIntegration';
+import type { Catalog } from '../frontend/src/types/game';
+import catalog from './fixtures/fleet-api-catalog.json';
+import { planetSnapshot } from './fixtures/planetIntegration';
 const gpu = vi.hoisted(() => ({ mount: vi.fn(), dispose: vi.fn() }));
 vi.mock('../frontend/src/universe/useUniverse', () => ({ useUniverse: () => ({}) }));
 vi.mock('../frontend/src/components/planet/PlanetProceduralView', async () => {
@@ -14,7 +16,7 @@ vi.mock('../frontend/src/components/planet/PlanetProceduralView', async () => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 it('keeps Overview visual mode, interactive mount and contained guide synchronized through repeated switches', () => {
-  render(<MemoryRouter><Routes><Route element={<Outlet context={{ state: planetSnapshot(), catalog: planetCatalog, snapshotReady: true }}/> }><Route path="/" element={<PixelCommand/>}/></Route></Routes></MemoryRouter>);
+  render(<MemoryRouter><Routes><Route element={<Outlet context={{ state: planetSnapshot(), catalog: catalog as unknown as Catalog, snapshotReady: true }}/> }><Route path="/" element={<PixelCommand/>}/></Route></Routes></MemoryRouter>);
   const scene = document.querySelector('.strategy-world-scene')!;
   expect(scene).toHaveAttribute('data-visual-mode', 'procedural');
   expect(scene.querySelector('.master-orbit-guide')).toBeTruthy();

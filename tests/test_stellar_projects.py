@@ -17,7 +17,7 @@ from starz.data import Catalog, DataValidationError
 from starz.db import models as m
 from starz.db.store import load, utc
 from starz.persistent import stellar
-from starz.persistent.service import PersistentStore
+from tests.universe_state import SettledStore
 from starz.simulation import Engine
 from starz.universe import star_count
 
@@ -138,7 +138,7 @@ class StellarProjects(unittest.TestCase):
     def setUp(self):
         type(self).sequence += 1
         self.now = 1000.0
-        self.store = PersistentStore(self.db, self.catalog, clock=lambda: self.now)
+        self.store = SettledStore(self.db, self.catalog, clock=lambda: self.now)
         alone = [x for x in range(31, 90) if star_count(self.store.seed, x, 20, self.catalog) == 1]
         self.x, self.y = alone[self.sequence - 1], 20
         with Session(self.db) as session, session.begin():

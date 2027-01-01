@@ -1,7 +1,8 @@
 """Pacing probe: plays one always-online planet with the real engine rules and prints when each milestone lands.
 
 It is a measuring stick for balancing, not a strategy guide: one planet, no fleets, no combat, greedy choices.
-Usage: python scripts/balance/simulate.py [days]
+Usage: python scripts/balance/simulate.py [days] [hours between visits]
+With the second number the player stays for the first 3 hours and then only comes back after that many hours.
 ``run(scale=..., tiers=..., start=...)`` tries other numbers without touching the catalogue.
 """
 import sys
@@ -33,6 +34,8 @@ def remembered_effects():
 STARGRAVE = ('stellar_extraction', 'megastructure_engineering', 'stellar_containment', 'extreme_materials',
              'mobile_stellar_confinement', 'gravitational_propulsion', 'stellar_armaments', 'precision_manufacturing')
 DOMAINS = ('civil', 'military', 'fundamental')
+# The quickest order to grow from nothing that was found. The shipyard and the refinery come when the plan asks for them.
+BASE = ('solar_field', 'processor', 'ore_extractor', 'civil_district', 'research_lab', 'volatile_well')
 
 
 def new_engine(catalog):
@@ -79,7 +82,7 @@ class Player:
         limits = self.e.storage_limits()
         if any(n > limits[r] for r, n in quote['cost'].items()) and key != 'storage_depot':
             return self.build('storage_depot', now, depth + 1)
-        if caps['available_population'] < district.workforce and not district.builds_without_free_workers:
+        if quote.get('asks_free_capacity', True) and caps['available_population'] < district.workforce and not district.builds_without_free_workers:
             housing = (100 + sum(self.c.get('districts', k).population_capacity * n for k, n in self.s.districts.items()))
             room = housing - self.s.population_total
             amount = min(room, max(20, district.workforce))
@@ -92,7 +95,7 @@ class Player:
                 return self.build('civil_district', now, depth + 1)
             else:
                 return False
-        if district.energy_consumption > 0 and caps['energy_generation'] - caps['energy_consumption'] < district.energy_consumption:
+        if quote.get('asks_free_capacity', True) and district.energy_consumption > 0 and caps['energy_generation'] - caps['energy_consumption'] < district.energy_consumption:
             return self.build('solar_field', now, depth + 1)
         if not self.afford(quote['cost']): return False
         try:
@@ -131,7 +134,7 @@ class Player:
                              and all(level(self.s, r) >= m for r, m in self.c.get('technologies', k).level_requires.items())), default=1)
             if open_tier > 1 and special < 1: options.append(f'{domain}_lab')
             elif general + special < TIER_CAPACITY[min(open_tier, 5) - 1]: options += ['research_lab', f'{domain}_lab']
-        cost = lambda key: building_quote(self.c, self.s, key)['cost']['refined_alloy']
+        cost = lambda key: building_quote(self.c, self.s, key)['cost'].get('refined_alloy', 0)
         return min(options, key=cost) if options else None
 
     def economy_building(self):
@@ -149,6 +152,11 @@ class Player:
         # Half of the alloy income is earmarked for growing the economy; research and labs may use everything.
         self.budget = getattr(self, 'budget', 0) + .5 * dt / 60 * self.s.districts.get('processor', 0) * 1.08 ** max(0, self.s.districts.get('processor', 0) - 1) * 6
         self.research(now)
+        # A new empire has nothing: first the base, and then what needs more energy.
+        base = next((key for key in BASE if self.pending(key) < 1), None)
+        if base:
+            self.build(base, now)
+            return
         caps = self.e.capacities()
         housing = 100 + sum(self.c.get('districts', k).population_capacity * n for k, n in self.s.districts.items())
         # Housing first: a civil district itself needs free workers, so running out of both is a dead end.
@@ -156,7 +164,7 @@ class Player:
         if target: self.build(target, now)
         for _ in range(3):
             key = self.economy_building()
-            cost = building_quote(self.c, self.s, key)['cost']['refined_alloy']
+            cost = building_quote(self.c, self.s, key)['cost'].get('refined_alloy', 0)
             if cost > self.budget or not self.build(key, now): break
             self.budget -= cost
 
@@ -180,7 +188,7 @@ WHAT_IF_BASE = {'raw': 140000.0, 'processed': 87500.0, 'fuel': 70000.0}
 
 
 @remembered_effects()
-def run(days=90.0, step=300, verbose=True, scale=1.0, tiers=None, start=1.0):
+def run(days=90.0, step=300, verbose=True, scale=1.0, tiers=None, start=1.0, visits=None):
     catalog, start = scaled(Catalog.load(ROOT / 'game_data', ROOT / 'persistent_data'), scale, tiers, start)
     goals = [f'{d}_tier_{t}' for t in range(2, 6) for d in DOMAINS] + list(STARGRAVE)
     player = Player(new_engine(catalog), goals)
@@ -189,8 +197,9 @@ def run(days=90.0, step=300, verbose=True, scale=1.0, tiers=None, start=1.0):
     watch = {f'Tier {t} nos três domínios': [f'{d}_tier_{t}' for d in DOMAINS] for t in range(2, 6)}
     watch['Ciência da Stargrave completa'] = list(STARGRAVE)
     while now < end and len(marks) < len(watch):
-        now += step
-        player.step(now, step)
+        passed = visits * 3600 if visits and now >= 3 * 3600 else step
+        now += passed
+        player.step(now, passed)
         for name, keys in watch.items():
             if name not in marks and all(level(player.s, k) >= 1 for k in keys):
                 marks[name] = now
@@ -206,4 +215,4 @@ def run(days=90.0, step=300, verbose=True, scale=1.0, tiers=None, start=1.0):
 
 
 if __name__ == '__main__':
-    run(float(sys.argv[1]) if len(sys.argv) > 1 else 90.0)
+    run(float(sys.argv[1]) if len(sys.argv) > 1 else 90.0, visits=float(sys.argv[2]) if len(sys.argv) > 2 else None)

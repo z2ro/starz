@@ -31,7 +31,8 @@ class CapacityTests(unittest.TestCase):
                 self.assertEqual(self.e.capacities()['industrial_capacity'], 0)
         self.e.state.districts = {'processor': 3}
         self.assertEqual(self.e.capacities()['industrial_capacity'], 6)
-        self.assertEqual(self.e.capacities()['construction_slots'], 0)
+        # No civil district: the people of the planet are still one team.
+        self.assertEqual(self.e.capacities()['construction_slots'], 1)
 
     def test_each_level_of_a_generator_adds_fifteen_percent_to_all_of_them(self):
         one = self.catalog.get('districts', 'solar_field').energy_generation

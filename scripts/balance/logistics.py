@@ -96,7 +96,7 @@ def snapshot(player, now, name, fleet, drive, distance, refinery):
         'viagem, h da refinaria nível 1': f'{need / refinery[fuel] / 60:,.1f}',
         'refinaria para uma viagem por dia': f'nível {daily}',
         'essa refinaria, h de liga + comp.': f'{upgrade / metal:.1f}',
-        'voláteis sem uso, com essa refinaria': f'{1 - (used["volatiles"] + 180 * (growth(daily) - growth(state.districts["fuel_refinery"]))) / made["volatiles"]:.0%}',
+        'voláteis sem uso, com essa refinaria': f'{1 - (used["volatiles"] + 180 * (growth(daily) - growth(state.districts.get("fuel_refinery", 0)))) / made["volatiles"]:.0%}',
     }
 
 

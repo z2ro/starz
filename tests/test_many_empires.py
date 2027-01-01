@@ -14,7 +14,7 @@ from starz.data import DataValidationError
 from starz.db import models as m
 from starz.db.store import epoch, utc
 from starz.defenses import build_defense
-from starz.persistent.service import PersistentStore
+from tests.universe_state import SettledStore
 import test_empire_lifecycle as lifecycle_fixtures
 import test_stellar_custody as stellar_fixtures
 
@@ -111,7 +111,7 @@ class ManyEmpires(Universe):
             with self.db.connect() as connection:
                 outer = connection.begin()
                 now = [start]
-                store = PersistentStore(connection, self.catalog, clock=lambda: now[0])
+                store = SettledStore(connection, self.catalog, clock=lambda: now[0])
                 for step in range(1, steps + 1):
                     now[0] = start + (end - start) * step / steps
                     state = store.run(empire, lambda e: e.state.to_dict(), planet_id=colony)
