@@ -134,6 +134,28 @@ it('reminds an account without a code on the first screen until it is closed, an
 it('does not remind an account that has a code',async()=>{
  answers['/api/auth/me']=()=>[200,account];open(shell());await screen.findByText('PRIVATE EMPIRE');expect(screen.queryByText(/Conta sem código de recuperação/)).toBeNull();
 });
+it('does not remind when the server says nothing of a code',async()=>{
+ answers['/api/auth/me']=()=>[200,{...account,has_recovery_code:undefined}];open(shell());await screen.findByText('PRIVATE EMPIRE');expect(screen.queryByText(/Conta sem código de recuperação/)).toBeNull();
+});
+it('keeps the reminder closed after a login of an account that has a code',async()=>{
+ const without={...account,has_recovery_code:false};answers['/api/auth/me']=()=>[200,without];open(shell());await screen.findByText(/Conta sem código de recuperação/);press('Fechar o aviso do código');cleanup();
+ answers['/api/auth/me']=noSession;answers['/api/auth/login']=()=>[200,account];open();await screen.findByRole('button',{name:'Entrar'});type('Comandante','zara');type(/^Senha/,SECRET);press('Entrar');await vi.waitFor(()=>expect(reloads).toBe(1));cleanup();
+ answers['/api/auth/me']=()=>[200,without];open(shell());await screen.findByText('PRIVATE EMPIRE');expect(screen.queryByText(/Conta sem código de recuperação/)).toBeNull();
+});
+it('reminds, closes the reminder and logs in where the browser refuses its storage',async()=>{
+ for(const method of ['getItem','setItem','removeItem'] as const)vi.spyOn(Storage.prototype,method).mockImplementation(()=>{throw new DOMException('refused','SecurityError');});
+ const without={...account,has_recovery_code:false};answers['/api/auth/me']=()=>[200,without];open(shell());await screen.findByText(/Conta sem código de recuperação/);press('Fechar o aviso do código');expect(screen.queryByText(/Conta sem código de recuperação/)).toBeNull();expect(screen.getByText('PRIVATE EMPIRE')).toBeTruthy();cleanup();
+ answers['/api/auth/me']=noSession;answers['/api/auth/login']=()=>[200,without];open();await screen.findByRole('button',{name:'Entrar'});type('Comandante','zara');type(/^Senha/,SECRET);press('Entrar');await vi.waitFor(()=>expect(reloads).toBe(1));expect(screen.queryByRole('alert')).toBeNull();
+});
+it('takes the code and the password of a recovery off the form when it is left, and hides the next one',async()=>{
+ open();await screen.findByRole('button',{name:'Entrar'});type(/^Senha/,SECRET);press('Criar uma conta independente');expect(screen.getByLabelText(/^Senha/)).toHaveValue(SECRET);press('Já tenho conta');
+ press('Esqueci a senha');type('Código de recuperação',CODE);type(/^Senha nova/,SECRET);press('Mostrar senha');press('Voltar');expect(screen.getByLabelText(/^Senha/)).toHaveValue('');
+ press('Esqueci a senha');expect(screen.getByLabelText('Código de recuperação')).toHaveValue('');expect(screen.getByLabelText(/^Senha nova/)).toHaveValue('');expect(screen.getByLabelText(/^Senha nova/)).toHaveAttribute('type','password');
+});
+it('says nothing of the session before the first check answers',async()=>{
+ const first=later();answers['/api/auth/me']=()=>first.promise;open();expect(screen.getByText('Conectando ao universo…')).toBeTruthy();expect(screen.queryByRole('alert')).toBeNull();expect(screen.queryByRole('button')).toBeNull();
+ await first.answer([200,account]);await screen.findByText('PRIVATE EMPIRE');
+});
 
 // The session belongs to the browser: another tab changes the account under an open page.
 const other={...account,username:'yuri',empire_id:'e2'},is=(who:typeof account)=>():Answer=>[200,who];
@@ -206,6 +228,23 @@ it('leaves the code when a check from before the registration answers late',asyn
  press('Criar uma conta independente');type('Comandante','zara');type(/^Senha/,SECRET);press('Criar conta e império');await screen.findByRole('heading',{name:'Seu código de recuperação'});
  await old.answer(noSession());await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});expect(document.querySelector('code')).toHaveTextContent(CODE);
 });
+it('leaves the code when the empire is extinct, and tells of it after the code is kept',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});await openCode(false);answers['/api/auth/me']=is(extinct(account));await check();expect(document.querySelector('code')).toHaveTextContent(CODE);
+ fireEvent.click(screen.getByLabelText('Guardei o código'));press('Voltar ao jogo');expect(screen.getByRole('heading',{name:'Seu império anterior foi extinto'})).toBeTruthy();noCode();
+});
+it('does not let the form close while a new code is on its way',async()=>{
+ const code=later();answers['/api/auth/recovery-code']=()=>code.promise;await openForm();press('Gerar código novo');await vi.waitFor(()=>expect(posts('/api/auth/recovery-code')).toHaveLength(1));
+ press('Voltar ao jogo');await code.answer([200,{recovery_code:CODE}]);await screen.findByRole('heading',{name:'Seu código de recuperação'});expect(document.querySelector('code')).toHaveTextContent(CODE);
+});
+it('checks at once who is in when the form is closed',async()=>{
+ await openForm();answers['/api/auth/me']=noSession;press('Voltar ao jogo');await screen.findByRole('button',{name:'Entrar'});noForm();
+});
+it('reminds another account although the one before closed its reminder',async()=>{
+ vi.useFakeTimers({shouldAdvanceTime:true});const without=(who:typeof account)=>is({...who,has_recovery_code:false});
+ answers['/api/auth/me']=without(account);open(shell());await screen.findByText(/Conta sem código de recuperação/);press('Fechar o aviso do código');expect(screen.queryByText(/Conta sem código de recuperação/)).toBeNull();
+ answers['/api/auth/me']=without(other);await check();expect(screen.getByText(/Conta sem código de recuperação/)).toBeTruthy();
+ answers['/api/auth/me']=without(account);await check();expect(screen.queryByText(/Conta sem código de recuperação/)).toBeNull();
+});
 it.each([['a code',()=>openCode(false)],['a form',openForm]])('checks at once when the player comes back to %s of one account',async(_,show)=>{
  await show();answers['/api/auth/me']=is(other);act(()=>{document.dispatchEvent(new Event('visibilitychange',{bubbles:true}));});await screen.findByText('PRIVATE EMPIRE');noCode();noForm();
 });
@@ -221,6 +260,11 @@ it('closes the notice of an extinct empire only for the account that read it',as
  open();await screen.findByText('COMANDANTE zara');press('Assumir o novo império');await screen.findByText('Recusado.');expect(fetcher.mock.calls.filter(([url])=>url==='/api/auth/extinction-notice')).toHaveLength(1);
  answers['/api/auth/me']=is(extinct(other));press('Assumir o novo império');await screen.findByText('COMANDANTE yuri');
  expect(fetcher.mock.calls.filter(([url])=>url==='/api/auth/extinction-notice')).toHaveLength(1);expect(screen.queryByText('Recusado.')).toBeNull();expect(screen.getByRole('button',{name:'Assumir o novo império'})).toBeEnabled();
+});
+it('asks once to close the notice of an extinct empire for a double click, and opens the game at once',async()=>{
+ const answer=later(),closes=()=>fetcher.mock.calls.filter(([url])=>url==='/api/auth/extinction-notice');answers['/api/auth/me']=is(extinct(account));answers['/api/auth/extinction-notice']=()=>answer.promise;
+ open();const button=await screen.findByRole('button',{name:'Assumir o novo império'});fireEvent.click(button);fireEvent.click(button);await vi.waitFor(()=>expect(closes().length).toBeGreaterThan(0));await act(async()=>{await new Promise(done=>setTimeout(done,50));});expect(closes()).toHaveLength(1);
+ answers['/api/auth/me']=is(account);await answer.answer([200,{}]);await screen.findByText('PRIVATE EMPIRE');
 });
 it('tells of the extinct empire before the form for a new code',async()=>{
  vi.useFakeTimers({shouldAdvanceTime:true});await openForm();
