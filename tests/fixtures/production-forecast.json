@@ -1,0 +1,1421 @@
+{
+ "the first 392 of alloy at the designed pace": {
+  "resource": "refined_alloy",
+  "price": 4392,
+  "seconds": 3920.0,
+  "state": {
+   "stocks": {
+    "raw_ore": 5000,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 1,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.0,
+      "components": 3.0
+     },
+     "processing": {
+      "raw_ore": 6.0,
+      "volatiles": 2.0
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "the same in a universe 600 times as fast": {
+  "resource": "refined_alloy",
+  "price": 4392,
+  "seconds": 6.533333,
+  "state": {
+   "stocks": {
+    "raw_ore": 5000,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 1,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 600.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.0,
+      "components": 3.0
+     },
+     "processing": {
+      "raw_ore": 6.0,
+      "volatiles": 2.0
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "ore with an extractor that the processor leaves something": {
+  "resource": "raw_ore",
+  "price": 5100.5,
+  "seconds": 1005.0,
+  "state": {
+   "stocks": {
+    "raw_ore": 5000,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 1,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.0,
+      "components": 3.0
+     },
+     "processing": {
+      "raw_ore": 6.0,
+      "volatiles": 2.0
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "half of the energy": {
+  "resource": "refined_alloy",
+  "price": 4100,
+  "seconds": 3000.0,
+  "state": {
+   "stocks": {
+    "raw_ore": 5000,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 1,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 1,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 0.3333333333333333,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.0,
+      "components": 3.0
+     },
+     "processing": {
+      "raw_ore": 6.0,
+      "volatiles": 2.0
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "the processor lives on the extractor when the ore ends": {
+  "resource": "refined_alloy",
+  "price": 5000,
+  "seconds": 4550.0,
+  "state": {
+   "stocks": {
+    "raw_ore": 90,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 4,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 7.5582720000000005,
+      "components": 3.7791360000000003
+     },
+     "processing": {
+      "raw_ore": 7.5582720000000005,
+      "volatiles": 2.5194240000000003
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "the ore ends and nothing brings more": {
+  "resource": "refined_alloy",
+  "price": 4100,
+  "seconds": null,
+  "state": {
+   "stocks": {
+    "raw_ore": 60,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 0,
+    "research_lab": 1,
+    "processor": 1,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.0,
+      "components": 3.0
+     },
+     "processing": {
+      "raw_ore": 6.0,
+      "volatiles": 2.0
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "alloy goes on when the components are full": {
+  "resource": "refined_alloy",
+  "price": 4100,
+  "seconds": 1000.0,
+  "state": {
+   "stocks": {
+    "raw_ore": 5000,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 87500.0,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 1,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.0,
+      "components": 3.0
+     },
+     "processing": {
+      "raw_ore": 6.0,
+      "volatiles": 2.0
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "up to the last place of the store": {
+  "resource": "refined_alloy",
+  "price": 87500.0,
+  "seconds": 500.0,
+  "state": {
+   "stocks": {
+    "raw_ore": 5000,
+    "volatiles": 3000,
+    "refined_alloy": 87450.0,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 1,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.0,
+      "components": 3.0
+     },
+     "processing": {
+      "raw_ore": 6.0,
+      "volatiles": 2.0
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "more than the store holds": {
+  "resource": "refined_alloy",
+  "price": 87501.0,
+  "seconds": null,
+  "state": {
+   "stocks": {
+    "raw_ore": 5000,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 1,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.0,
+      "components": 3.0
+     },
+     "processing": {
+      "raw_ore": 6.0,
+      "volatiles": 2.0
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "no production": {
+  "resource": "components",
+  "price": 1900,
+  "seconds": null,
+  "state": {
+   "stocks": {
+    "raw_ore": 5000,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 0,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.0,
+      "components": 3.0
+     },
+     "processing": {
+      "raw_ore": 6.0,
+      "volatiles": 2.0
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ },
+ "a stock that falls": {
+  "resource": "raw_ore",
+  "price": 5001,
+  "seconds": 857005.0,
+  "state": {
+   "stocks": {
+    "raw_ore": 5000,
+    "volatiles": 3000,
+    "refined_alloy": 4000,
+    "components": 1800,
+    "ion_fuel": 400,
+    "fusion_fuel": 100
+   },
+   "districts": {
+    "civil_district": 2,
+    "solar_field": 5,
+    "ore_extractor": 1,
+    "research_lab": 1,
+    "processor": 3,
+    "volatile_well": 1,
+    "fuel_refinery": 1,
+    "orbital_shipyard": 1
+   },
+   "storage": {
+    "raw_ore": 140000.0,
+    "volatiles": 140000.0,
+    "refined_alloy": 87500.0,
+    "components": 87500.0,
+    "ion_fuel": 70000.0,
+    "fusion_fuel": 70000.0
+   },
+   "speed": 1.0,
+   "capacities": {
+    "energy_coverage": 1.0,
+    "workforce_coverage": 1.0
+   },
+   "economic_districts": [
+    {
+     "id": "ore_extractor",
+     "production": {
+      "raw_ore": 12.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "solar_field",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "processor",
+     "production": {
+      "refined_alloy": 6.9984,
+      "components": 3.4992
+     },
+     "processing": {
+      "raw_ore": 6.9984,
+      "volatiles": 2.3328
+     }
+    },
+    {
+     "id": "research_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_district",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "orbital_shipyard",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "storage_depot",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "volatile_well",
+     "production": {
+      "volatiles": 10.0
+     },
+     "processing": {}
+    },
+    {
+     "id": "fuel_refinery",
+     "production": {
+      "ion_fuel": 1.0,
+      "fusion_fuel": 0.4
+     },
+     "processing": {
+      "volatiles": 3.0
+     }
+    },
+    {
+     "id": "manufacturing",
+     "production": {
+      "components": 6.0
+     },
+     "processing": {
+      "refined_alloy": 2.0
+     }
+    },
+    {
+     "id": "orbital_battery",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "civil_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "military_lab",
+     "production": {},
+     "processing": {}
+    },
+    {
+     "id": "fundamental_lab",
+     "production": {},
+     "processing": {}
+    }
+   ]
+  }
+ }
+}
