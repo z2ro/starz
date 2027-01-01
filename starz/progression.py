@@ -74,9 +74,11 @@ def research_quote(catalog, state, key):
             reasons.append(f'{catalog.get("districts", ref).name}: nível {required} no planeta selecionado')
     science = state.science_global or {}
     own, districts = f'{tech.domain}_lab', catalog.items['districts']
-    # What the player can do first comes first: the screens show only the first reason beside the button.
+    # Among the rules of a tier, the building comes first: the screens show only the first reason beside the button.
     if tech.tier > 1 and science.get(tech.domain, {}).get('specialized', state.districts.get(own, 0)) < 1:
-        reasons.append(f'Construa o {catalog.get("districts", own).name}, em Instalações.')
+        # A laboratory may need another building on this planet. One that the infrastructure above asks for is already named.
+        missing = [ref for ref in catalog.get('districts', own).requires if ref in districts and ref not in tech.infrastructure and state.districts.get(ref, 0) < 1]
+        reasons += [f'Construa o {districts[ref].name}, em Instalações.' for ref in (*missing, own)]
     capacity = science.get(tech.domain, {}).get('capacity', state.districts.get('research_lab', 0) + state.districts.get(own, 0))
     if capacity < TIER_CAPACITY[tech.tier - 1]:
         makers = ' ou do '.join(districts[key].name for key in (own, 'research_lab') if key in districts)
