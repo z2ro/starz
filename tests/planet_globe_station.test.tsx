@@ -4,8 +4,8 @@ import {PlanetRenderer} from '../frontend/src/planet3d/PlanetRenderer';
 import type {PlanetVisualState} from '../frontend/src/planet3d/types';
 
 // jsdom has no WebGL and no 2D canvas: both are stand-ins, and the content of the globe is the real one.
-const gpu=vi.hoisted(()=>({scene:null as unknown,reduced:false}));
-vi.mock('three',async original=>({...await original<typeof import('three')>(),WebGLRenderer:class{domElement=document.createElement('canvas');setPixelRatio(){}setSize(){}render(scene:unknown){gpu.scene=scene;}dispose(){}}}));
+const gpu=vi.hoisted(()=>({scene:null as unknown,reduced:false,freed:[] as string[]}));
+vi.mock('three',async original=>({...await original<typeof import('three')>(),WebGLRenderer:class{domElement=document.createElement('canvas');setPixelRatio(){}setSize(){}render(scene:unknown){gpu.scene=scene;}dispose(){gpu.freed.push('dispose');}forceContextLoss(){gpu.freed.push('context');}}}));
 // The pixels of the surface are not under test, and their noise takes most of a minute here.
 vi.mock('../frontend/src/planet3d/planetVisual',async original=>({...await original<typeof import('../frontend/src/planet3d/planetVisual')>(),fbmNoise2D:()=>.5,planetSurfaceSample:()=>({elevation:.5,moisture:.5,temperature:.5,ocean:false,ice:false,coast:false})}));
 const context=():unknown=>new Proxy({},{get:(_,key)=>key==='createImageData'||key==='getImageData'?(w:number,h:number)=>({data:new Uint8ClampedArray(w*h*4),width:w,height:h}):()=>context(),set:()=>true});
@@ -35,4 +35,7 @@ it('shows the voxel station on the globe only while the planet has a shipyard, i
 it('moves the parts of the station, and holds them still with reduced motion',()=>{
   const moving=globe(1),start=pose();draw(1.3);expect(pose()).not.toBe(start);moving.dispose();
   const still=globe(1,true),rest=pose();draw(1.3);expect(pose()).toBe(rest);still.dispose();
+});
+it('gives its WebGL context back, and does not wait for the browser to do it',()=>{
+  const renderer=globe(0);gpu.freed.length=0;renderer.dispose();expect(gpu.freed).toEqual(['dispose','context']);
 });

@@ -107,6 +107,6 @@ export class LiveSceneRenderer {
   dispose() {
     if (this.disposed) return; this.disposed = true;
     cancelAnimationFrame(this.frameId); this.observer.disconnect(); this.controls.removeEventListener('change', this.reportPlanetFrame); this.controls.dispose(); this.model.dispose();
-    disposeLabObject(this.sky); this.sun.shadow.dispose(); this.pipeline.dispose(); this.scene.clear(); this.renderer.dispose(); this.renderer.domElement.remove();
+    disposeLabObject(this.sky); this.sun.shadow.dispose(); this.pipeline.dispose(); this.scene.clear(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove();
   }
 }
