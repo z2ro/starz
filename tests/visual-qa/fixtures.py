@@ -42,8 +42,8 @@ def fixture(populated):
         fleet=dispatch(e,s.system_x+1,s.system_y,[s.ships[0]['id']])
         s.fleets[0]['id']='60000000-0000-4000-8000-000000000001'
     state=state_snapshot(e)
-    # These walks look at the screens under the guide, so the empire without orders counts as explored: a new one opens with the dialog of the guide over every screen.
-    if not populated:state['surveyed_systems']=2
+    # These walks look at the screens under the guide. Without the count of the systems it stays closed; else the dialog of a new empire covers every screen.
+    if not populated:del state['surveyed_systems']
     player={'id':EMPIRE,'name':'VISUAL QA · STAGED DATA','self':True,'planets':[{'id':PLANET,'x':s.system_x,'y':s.system_y,'index':s.planet_index,'home':True}],'relation':{'status':'neutral','proposal':None}}
     universe={'empire_id':EMPIRE,'name':player['name'],'players':[player],'research':[research_quote(catalog,s,k) for k in catalog.items['technologies']],'buildings':[building_quote(catalog,s,k) for k in catalog.items['districts']],'reports':[],'battles':[],'intelligence':[],'market':[],'missions':[],'fleet_limit':2,'colony_limit':1,'defenses':{'ships':[{'id':ship['id'],'hull_id':ship['hull_id'],'hp':catalog.get('ships',ship['hull_id']).hull_points} for ship in local_defenders(e,PLANET)],'inventory':s.defenses,'options':[defense_quote(e,k) for k in catalog.items['defenses']],'repairs':[],'operational':min(e.capacities()['energy_coverage'],e.capacities()['workforce_coverage']),'battles':[],'strikes':[]}}
     if populated:
