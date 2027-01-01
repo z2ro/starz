@@ -164,6 +164,16 @@ describe('one order for a double click',()=>{
   prepare();open(tab);await before();mock.api.mockRejectedValueOnce(new ApiError('Recusada.',400));fireEvent.click(button(name));await wait(0);
   expect(first(name)).toBeEnabled();expect(screen.getByRole('alert')).toHaveTextContent('Recusada.');
  });
+ it('gives a repair a new key when the one whose answer was lost began, and was cancelled',async()=>{
+  offer();const view=open('units');operation();mock.api.mockRejectedValueOnce(new Error('Sem rede.'));press('Consertar');await wait(700);
+  repairing();view.state();view.stellar();press('Cancelar conserto');await wait(700);press('Confirmar');await wait(700);
+  offer();view.state();view.stellar();press('Consertar');await wait(0);
+  const keys=sent('stargrave',{action:'repair'});expect(keys).toHaveLength(2);expect(keys[1]).not.toBe(keys[0]);
+ });
+ it('gives a repair a new key also when the one whose answer was lost ended before the next answer about the unit',async()=>{
+  offer();const view=open('units');operation();mock.api.mockRejectedValueOnce(new Error('Sem rede.'));press('Consertar');await wait(700);view.state();view.stellar();press('Consertar');await wait(0);
+  const keys=sent('stargrave',{action:'repair'});expect(keys).toHaveLength(2);expect(keys[1]).not.toBe(keys[0]);
+ });
  it.each([50,200,500,650])('does not confirm the end of a bombardment with the second click, %i ms after the one that asks',async gap=>{
   orders[8][2]();open('units');operation();press('Cancelar bombardeio');await wait(gap);press('Confirmar');await wait(0);expect(mock.api).not.toHaveBeenCalled();
   await wait(700-gap);press('Confirmar');await wait(0);expect(mock.api).toHaveBeenCalledTimes(1);

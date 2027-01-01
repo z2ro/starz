@@ -114,7 +114,7 @@ function UnitOrders({unit,answeredAt,context,refresh}:{unit:StellarUnit;answered
   });
  }
  const bombardment=unit.cancellable,ends=bombardment?.until??running?.until,left=(ends??0)-useServerNow(!!ends,unit.payload?.energy_at,answeredAt);
- const [asking,setAsking]=useState(''),askedAt=useRef(-Infinity),cancelKey=useRef<{order:string;key:string}|undefined>(undefined),repairKey=useRef<string|undefined>(undefined);
+ const [asking,setAsking]=useState(''),askedAt=useRef(-Infinity),cancelKey=useRef<{order:string;key:string}|undefined>(undefined),repairKey=useRef<{answeredAt?:number;key:string}|undefined>(undefined);
  function command(body:Record<string,unknown>,done:string,after?:()=>void){
   void give(async()=>{
    try{await apiRequest('/api/universe/stargrave',{method:'POST',body:JSON.stringify({planet_id:activePlanetId,unit_id:unit.id,...body})});setFeedback({kind:'success',message:done});after?.();}
@@ -130,8 +130,10 @@ function UnitOrders({unit,answeredAt,context,refresh}:{unit:StellarUnit;answered
   command({action:'cancel',order_id,idempotency_key:cancelKey.current.key},done);
  }
  function startRepair(){
-  if(resting)return;setError('');repairKey.current??=orderKey();
-  command({action:'repair',idempotency_key:repairKey.current},'Conserto iniciado.',()=>{repairKey.current=undefined;});
+  if(resting)return;setError('');
+  // Without an answer to the order the repeat is the same repair only until the next answer about the unit: a repair that began may have ended since.
+  if(!repairKey.current||repairKey.current.answeredAt!==answeredAt)repairKey.current={answeredAt,key:orderKey()};
+  command({action:'repair',idempotency_key:repairKey.current.key},'Conserto iniciado.',()=>{repairKey.current=undefined;});
  }
  const ask=(order_id:string,text:string,question:string,warning:string,done:string)=>asking===order_id?<div className='stellar-ask' role='group' aria-label={question}><p>{warning}</p><button disabled={resting} onClick={()=>cancel(order_id,done)}>Confirmar</button><button disabled={resting} onClick={()=>setAsking('')}>Voltar</button></div>:<button disabled={resting} onClick={()=>{setError('');askedAt.current=performance.now();setAsking(order_id);}}>{text}</button>;
  const available=unit.roles?.operational_owner===true&&['operational','damaged'].includes(unit.state)&&!!unit.payload&&(!unit.payload.active_order_id||!!running&&action==='move');
