@@ -111,8 +111,9 @@ export function fuelAfter(catalog: Catalog, state: State, ids: string[], quote: 
   if (!fleets.length || quote.origin[0] === state.system.x && quote.origin[1] === state.system.y) return {};
   const reserve = sum(fleets.map(fleet => fleet.fuel_reserve ?? Infinity)), at = quote.return_at === null ? quote.destination : quote.origin;
   if (reserve < quote.launch_fuel) return { short: { need: quote.launch_fuel, reserve } };
-  // Fleets that leave together take the origin of the first one that has one.
-  const lack = lacksFuel(catalog, state, { ...(fleets.find(fleet => originOf(state, fleet)) ?? fleets[0]), ship_ids: ids, x: at[0], y: at[1], fuel_reserve: reserve - quote.launch_fuel });
+  // Ships that leave together take the origin of the oldest one that has one: `load` in starz/db/store.py. The state has them in that order.
+  const origin_planet_id = state.ships.find(ship => ids.includes(ship.id) && ship.origin_planet_id)?.origin_planet_id;
+  const lack = lacksFuel(catalog, state, { ...fleets[0], origin_planet_id, ship_ids: ids, x: at[0], y: at[1], fuel_reserve: reserve - quote.launch_fuel } as Fleet);
   return lack && lack.origin.id !== target ? { stuck: { at, ...lack } } : {};
 }
 

@@ -181,6 +181,10 @@ describe('the way back is known before the order',()=>{
   const s=empire([{id:'f',ship_ids:['a'],fuel_reserve:12},{id:'g',ship_ids:['b'],fuel_reserve:9}]),quote={origin:[3,0],destination:[6,0],launch_fuel:20,return_at:null};
   expect(fuelAfter(catalog,s,['a','b'],quote)).toMatchObject({stuck:{reserve:1}});expect(fuelAfter(catalog,s,['a'],quote)).toEqual({short:{need:20,reserve:12}});
  });
+ it('counts the way back of fleets that leave together to the origin of the oldest ship that has one',()=>{
+  const s=empire([{id:'f',ship_ids:['b'],fuel_reserve:20,origin_planet_id:'casa'},{id:'g',ship_ids:['a'],fuel_reserve:0,origin_planet_id:'colonia'}]),quote={origin:[3,0],destination:[9,0],launch_fuel:20,return_at:null},name=(ids=['b','a'])=>fuelAfter(catalog,s,ids,quote).stuck?.origin.name;
+  s.ships[0].origin_planet_id='colonia';expect(name()).toBe('Colônia');expect(name(['b'])).toBe('Casa');s.ships[0].origin_planet_id=null;expect(name()).toBe('Casa');
+ });
  it('says nothing of a return to a fleet that goes home, or that leaves the selected planet',()=>{
   const quote={origin:[3,0],destination:[0,0],launch_fuel:20,return_at:null};expect(fuelAfter(catalog,far(20),['a'],quote,'casa')).toEqual({});expect(fuelAfter(catalog,far(20),['a'],quote)).toHaveProperty('stuck');
   expect(fuelAfter(catalog,far(0,{x:0}),['a'],{...quote,origin:[0,0],destination:[6,0]})).toEqual({});
