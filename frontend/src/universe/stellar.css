@@ -18,7 +18,7 @@
  .pixel-game .universe-command.stellar-command{gap:4px}
  .stellar-workspace,.stellar-unit-workspace{display:flex;flex-direction:column;gap:8px}
  .pixel-game .stellar-roster,.pixel-game .stellar-detail{flex:1 1 0;padding:8px}
- .stellar-command[data-stellar-panel=detail] .stellar-roster,.stellar-command[data-stellar-panel=selection] .stellar-detail{display:none}
+ .stellar-command[data-stellar-panel=detail] .stellar-roster,.stellar-command[data-stellar-panel=selection] .stellar-detail{display:none!important}
  .pixel-game .stellar-command .stellar-mobile-toggle{display:block;flex:none;min-height:44px;padding:4px 8px}
  .stellar-primary-nav>.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
  .pixel-game .stellar-primary-nav>.tabs>button{padding:4px;min-width:0}
@@ -26,6 +26,12 @@
  .stellar-profile>span{display:none}
  .stellar-confirm{flex-direction:row;align-items:center;gap:8px;padding-top:4px}
  .pixel-game .stellar-confirm small{flex:1;margin:0}.stellar-confirm button{flex:1;min-height:44px}
+ .pixel-game .stellar-confirm>small+button{flex:1 0 auto;max-width:60%;width:min-content;padding-inline:8px;overflow-wrap:normal}
+ /* A question takes the place of the pages: there is no room for both. */
+ .pixel-game .stellar-command .stellar-detail:has(>.stellar-confirm>.stellar-ask){display:flex;flex-direction:column}
+ .pixel-game .stellar-command .stellar-detail:has(>.stellar-confirm>.stellar-ask)>.content-pages.content-pages{display:none!important}
+ .stellar-confirm:has(>.stellar-ask){border:0}
+ .stellar-detail>.content-pages>.page-items .stellar-bombardment:has(>.stellar-ask)>:not(.stellar-ask){display:none}
 }
 @media(max-width:760px) and (max-height:720px),(max-height:500px){
  .stellar-command>header{display:none}

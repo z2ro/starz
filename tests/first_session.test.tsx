@@ -214,6 +214,13 @@ describe('the time beside what is missing',()=>{
   const falling=structuredClone(forecast['a stock that falls']);falling.state.districts={processor:3} as never;
   expect(missingText(catalog,falling.state as unknown as State,'raw_ore',5001)).toBe('Faltam 1: o consumo é maior que a produção');
  });
+ it('takes no rounding of the computer for a production',()=>{
+  // The plant uses all that the mine makes: 1 / 49 × 49 is a little less than 1.
+  const s=structuredClone(forecast['no production']).state as unknown as State,plant=(id:string,processing:object,production:object)=>({id,energy_generation:0,energy_consumption:0,workforce:0,processing,production});
+  s.districts={mine:1,plant:1};s.stocks={raw_ore:0};s.storage={raw_ore:1000};s.construction=[];s.economic_districts=[plant('mine',{},{raw_ore:1}),plant('plant',{raw_ore:49},{components:1})] as never;
+  s.capacities={...s.capacities,energy_coverage:1,workforce_coverage:1};
+  expect(1/49*49).toBeLessThan(1);expect(timeToPay(catalog,s,'raw_ore',100)).toBe('sem produção');
+ });
  describe('with something under way that the screen cannot foresee',()=>{
   const {state,resource,price,seconds}=forecast['the first 392 of alloy at the designed pace'],base=state as unknown as State,start=base.observed_at!,soon=start+10,late=start+seconds!+10;
   const tech=(id:string,effects:Record<string,number>,milestones={})=>({id,effects,milestones}),known={...catalog,technologies:[tech('mining_tech',{mining:.1}),tech('late_mining',{sensors:.1},{3:{mining:.1}}),tech('energy_tech',{energy:.1}),tech('workers_tech',{workforce:.1}),tech('sensors_tech',{sensors:.1})]} as unknown as Catalog;

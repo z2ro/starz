@@ -890,7 +890,7 @@ class ExtinctionAmongFaults(Three):
 class BrokenBombardment(Universe):
     Fixture = war_fixtures.Preparation
     prepare, commission, adopt, order, besieged = Fixture.prepare, Fixture.commission, Fixture.adopt, Fixture.order, Fixture.besieged
-    unit, cancel, peace = Fixture.unit, Fixture.cancel, Fixture.peace
+    unit, cancel, peace, seen = Fixture.unit, Fixture.cancel, Fixture.peace, Fixture.seen
 
     def test_the_owner_cancels_a_broken_bombardment_and_the_peace_ends_one(self):
         a, b, unit, planet = self.besieged()
@@ -902,6 +902,9 @@ class BrokenBombardment(Universe):
             row = self.one(m.UniverseOrder, m.UniverseOrder.id == UUID(order['order_id']))
             self.assertEqual((KEY in row.payload, row.resolved), (True, False))
             self.assertEqual(self.unit(unit).payload['active_order_id'], order['order_id'])
+            # The screen knows by this that the order was set aside: an answer after the end still has it.
+            view = self.seen(a, unit)
+            self.assertGreaterEqual(view['payload']['energy_at'], view['cancellable']['until'])
             end(order['order_id'])
             self.assertTrue(self.one(m.UniverseOrder, m.UniverseOrder.id == row.id).resolved)
             self.assertIsNone(self.unit(unit).payload['active_order_id'])

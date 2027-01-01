@@ -595,7 +595,8 @@ class PersistentStore:
                     self.save(session,order.empire_id,e)
                     return
                 if stellar_target:
-                    from .stargrave import combat_units,apply_result
+                    from .stargrave import combat_units,apply_result,end_repairs
+                    end_repairs(self,session,[stellar_target],target_engine)
                     units=combat_units([stellar_target],target_engine,e.state.last_updated)
                     battle=resolve_battle(e,ships,target_engine,str(target.id),config=p.get('combat'),stellar_defenders=units,planet_defenses=opponent_id==target.empire_id,allow_loot=opponent_id==target.empire_id)
                     apply_result([stellar_target],units,e.state.last_updated)

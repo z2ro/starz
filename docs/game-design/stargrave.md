@@ -46,7 +46,7 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 
 `APPROVED`: subsistemas Contenção, Propulsão, Armamentos, Escudos e Controle podem perder capacidades; destroços não movem nem atacam e preservam o vínculo com a estrela até resolução segura. Derrota não apaga planetas, IDs ou coordenadas nem explode automaticamente a estrela.
 
-`APPROVED` como contrato técnico de design: [C3.0-D07](combat-technical-contracts.md) exige fonte estelar, projeto, unidade excepcional, unicidade transacional, máquina de estados e vínculos exclusivos. **Ainda não definido/implementado:** schema executável, fórmulas de dano, nomes finais de estados, destino físico da estrela, recuperação/reparo e efeitos no sistema. A meta de **uma Stargrave em obra ou operacional por império** é limite inicial sujeito a simulação, não hard cap final.
+`APPROVED` como contrato técnico de design: [C3.0-D07](combat-technical-contracts.md) exige fonte estelar, projeto, unidade excepcional, unicidade transacional, máquina de estados e vínculos exclusivos. **Ainda não definido/implementado:** schema executável, fórmulas de dano, nomes finais de estados, destino físico da estrela, recuperação de destroços e efeitos no sistema. A meta de **uma Stargrave em obra ou operacional por império** é limite inicial sujeito a simulação, não hard cap final.
 
 ## 4.3. C3.0-D08 aprovada — núcleo selado e destino da estrela
 
@@ -68,6 +68,32 @@ A aprovação desses requisitos não aprova custos, duração, dano, limites ope
 - O dono pode cancelá-la até o prazo. O que vence nesse instante acontece antes do cancelamento.
 - A paz entre os dois impérios a encerra na hora. Viagens e ataques em curso continuam.
 - Nos dois casos a unidade fica livre, a energia gasta não volta e os dois lados leem o motivo no diário.
+
+## 4.6. Conserto (01/01/2027)
+
+`APPROVED` e `IMPLEMENTED`, em [stargrave.py](../../starz/persistent/stargrave.py). Antes disto, nada consertava uma unidade que não fosse destroço: uma Stargrave com armamentos em 0 nunca mais atacava.
+
+- **Quem e onde:** o dono ordena "Consertar" para uma Stargrave não destruída, também incapacitada, parada na órbita de um planeta seu. Cada unidade tem um conserto por vez.
+- **Medida do dano:** a média de três partes iguais: o que falta do casco, o que falta do escudo e a média do que falta nos cinco subsistemas. Armamentos em 0, com o resto inteiro, são 1/15 do dano total.
+- **Preço:** até metade do preço dos cinco módulos (437.500 de liga refinada e 275.000 de componentes), nessa medida, arredondado para cima. É pago na ordem, do estoque do planeta em órbita.
+- **Tempo:** até o de uma fase da construção (72 h a 1×), na mesma medida. Segue `STARZ_SPEED`; um conserto em curso mantém o prazo recebido.
+- **Efeito:** casco, escudo e os cinco subsistemas voltam inteiros, só no fim. Uma unidade incapacitada não ganha energia pelo tempo do conserto.
+- **Durante:** a unidade não ataca nem prepara bombardeio. Ela se defende como sempre.
+- **Fim antes da hora:** uma batalha em que a unidade participa, uma viagem ou o cancelamento pelo dono. Nada é restaurado, e volta ao mesmo planeta a parte do preço do tempo que faltava. Numa batalha isso acontece antes do primeiro tiro, então o que voltou pode ser saqueado.
+- **No mesmo instante:** um conserto que vence na hora exata de um ataque já terminou, e a batalha encontra a unidade inteira.
+- **Extinção do dono:** a unidade vira destroço e nada é devolvido. Um núcleo selado segue só as regras de custódia.
+- **Diário:** só o dono lê que o conserto começou, terminou ou foi interrompido.
+
+Medição: `python scripts/balance/stargrave.py`. Com uma batalha por hora, todos os números das frotas medidas são os de antes da regra. Um dano menor que 1/72 por hora, como o de uma frota de 1 Dominion, ou de 2 só com Dominion, é consertado entre duas batalhas.
+
+Com pausa para o conserto inteiro, cada batalha encontra a Stargrave como nova. O que cada uma custa, em Dominion:
+
+| Frota que ataca | 10 | 20 | 40 | 60 | 100 | 150 |
+|---|---|---|---|---|---|---|
+| Só Dominion: frota perde | 6,0 | 6,0 | 6,0 | 6,0 | 6,0 | 6,0 |
+| Conserto (horas) | 2,9 (11) | 6,7 (24) | 7,6 (28) | 8,6 (31) | 10,6 (38) | 13,0 (47) |
+| Mista com contramedidas: frota perde | 6,2 | 6,2 | 5,9 | 3,9 | 2,9 | 1,9 |
+| Conserto (horas) | 2,5 (9) | 5,5 (20) | 8,1 (29) | 8,8 (32) | 10,4 (37) | 12,3 (44) |
 
 ## 5. Dependências
 

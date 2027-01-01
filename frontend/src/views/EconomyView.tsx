@@ -15,6 +15,7 @@ import type { Content, District } from '../types/game';
 import { resourceIcon } from '../visual/IconRegistry';
 import { ResearchConnections } from '../universe/ResearchConnections';
 import { buildingArt } from '../universe/buildingArt';
+import { pacesOf } from './serverRules';
 
 type Selection = { kind: 'resource'; item: Content } | { kind: 'district'; item: District };
 /** Thousands a minute need no decimals, and these numbers stand in narrow cells. */
@@ -45,18 +46,24 @@ export function economyLayers(districts: District[], resources: Content[]) {
   return Array.from(layers, layer => layer ?? []);
 }
 
+const isFull = (state: ShellContext['state'], id: string) => storeFull(state.stocks[id] ?? 0, state.storage?.[id]);
+/** Batches that each installation makes in a minute of the designed pace, as the stocks are now. */
+const pacesNow = (catalog: ShellContext['catalog'], state: ShellContext['state']) => pacesOf(catalog.districts.filter(item => (state.districts[item.id] ?? 0) > 0).map(({ id, processing, production }) => ({ id, most: state.districts[id] * Math.max(0, coverage(state)), processing, production })), id => (state.stocks[id] ?? 0) <= 0, id => isFull(state, id));
+
 /** What the snapshot proves about an installation, by the rules of `starz.economy.produce`. */
 export function productionStatus(catalog: ShellContext['catalog'], state: ShellContext['state'], district: District): { stopped: boolean; short: string; text?: string; /** Inputs without stock that the planet yields: they slow it down. */ empty?: string[] } {
   const active = catalog.districts.filter(item => (state.districts[item.id] ?? 0) > 0), inputs = Object.keys(district.processing), outputs = Object.keys(district.production);
   const { energy_coverage, workforce_coverage } = state.capacities;
   if (Math.min(energy_coverage, workforce_coverage) <= 0) { const lack = energy_coverage <= 0 ? 'energia' : 'trabalhadores'; return { stopped: true, short: `Sem ${lack}`, text: `Parado: sem ${lack} neste planeta.` }; }
-  const full = (id: string) => storeFull(state.stocks[id] ?? 0, state.storage?.[id]);
-  if (inputs.length && outputs.length && outputs.every(id => full(id) && !active.some(item => id in item.processing))) return { stopped: true, short: 'Armazém cheio', text: 'Parado: o armazém do que ele produz está cheio.' };
+  // With full stores it makes only what the others use now: nothing, when those stand still too.
+  const closed = inputs.length > 0 && outputs.length > 0 && outputs.every(id => isFull(state, id));
+  if (closed && !(pacesNow(catalog, state)[district.id] > 0)) return { stopped: true, short: 'Armazém cheio', text: 'Parado: o armazém do que ele produz está cheio.' };
   // An empty stock stops a processor only when nothing here yields the input: else it runs on that yield.
   const empty = inputs.filter(id => (state.stocks[id] ?? 0) <= 0), lost = empty.filter(id => !active.some(item => id in item.production));
   const names = (ids: string[]) => ids.map(id => label(catalog, id)).join(', ');
   if (lost.length) return { stopped: true, short: `Sem ${names(lost)}`, text: `Parado: falta ${names(lost)} no estoque, sem produção neste planeta.` };
   if (empty.length) return { stopped: false, empty, short: `Estoque zerado: ${names(empty)}`, text: `Estoque zerado: ${names(empty)}. Trabalha no máximo no ritmo em que o planeta produz.` };
+  if (closed) return { stopped: false, short: 'Processando', text: 'O armazém do que ele produz está cheio: faz só o que as outras instalações usam.' };
   return { stopped: false, short: inputs.length ? 'Processando' : 'Extraindo' };
 }
 
@@ -71,19 +78,28 @@ function workOf(catalog: ShellContext['catalog'], state: ShellContext['state'], 
   if (productionStatus(catalog, state, district).stopped) return { times: 0, lacks: [], fills: [] };
   const pace = (state.speed ?? 1) * coverage(state), near = catalog.districts.filter(item => (state.districts[item.id] ?? 0) > 0), stock = (id: string) => state.stocks[id] ?? 0;
   const most = (item: District) => productionStatus(catalog, state, item).stopped ? 0 : state.districts[item.id] * pace, inputs = Object.keys(district.processing);
+  /** What another installation surely does: one that is itself in doubt, or that asks for this work, counts for nothing. */
+  const seen = (item: District) => path.includes(item.id) ? undefined : workOf(catalog, state, item, [...path, district.id]);
+  const surely = (item: District) => { const work = seen(item); return work && !unsure(work) ? work.times : 0; };
   const supply = Object.fromEntries(inputs.map(id => {
     const makers = near.filter(item => id in item.production), plants = makers.some(item => Object.keys(item.processing).length);
-    /** What surely comes in: of a plant that is itself in doubt, nothing. A recipe loop stops at the same plant. */
-    const made = makers.reduce((sum, item) => { const work = path.includes(item.id) ? undefined : workOf(catalog, state, item, [...path, district.id]); return work && !unsure(work) ? sum + work.times * item.production[id] : sum; }, 0);
+    const made = makers.reduce((sum, item) => sum + surely(item) * item.production[id], 0);
     return [id, { plants, made, others: near.reduce((sum, item) => item.id === district.id ? sum : sum + most(item) * (item.processing[id] ?? 0), 0) }];
   }));
+  const outputs = Object.keys(district.production), others = near.filter(item => item.id !== district.id);
+  // With full stores it makes what the others use of its products: it is as sure as they are.
+  const closed = inputs.length > 0 && outputs.length > 0 && outputs.every(id => isFull(state, id));
+  const doubts = closed ? others.filter(item => outputs.some(id => id in item.processing || id in item.production)).flatMap(item => seen(item) ?? []).filter(unsure) : [];
   // With an empty stock nobody gets more than extractors make of an input. Who comes first among several is a rule of the server.
-  const times = Math.min(most(district), ...inputs.filter(id => stock(id) <= 0 && !supply[id].plants).map(id => supply[id].made / district.processing[id]));
-  // A plant that empties the small stock of another plant waits for its next delivery, again and again: an empty stock says nothing there.
+  const limit = Math.min(most(district), ...inputs.filter(id => stock(id) <= 0 && !supply[id].plants).map(id => supply[id].made / district.processing[id]));
+  const times = closed && !doubts.length ? Math.min(limit, pacesNow(catalog, state)[district.id] * (state.speed ?? 1)) : limit;
+  // What a plant makes for an empty stock depends on its own inputs, and on who comes first: the screen says the most.
   const lacks = inputs.filter(id => { const { plants, made, others } = supply[id], use = times * district.processing[id] + others; return stock(id) <= 0 && plants || use - made > stock(id) + use * 1e-9; });
-  const outputs = Object.keys(district.production), room = (id: string) => (state.storage?.[id] ?? Infinity) - stock(id);
-  const stops = outputs.every(id => !near.some(item => id in item.processing) && room(id) <= near.reduce((sum, item) => sum + most(item) * (item.production[id] ?? 0), 0));
-  return { times, lacks, fills: stops ? outputs.filter(id => !storeFull(stock(id), state.storage?.[id])) : [] };
+  // A store that fills slows it down only when more comes in than the others surely use.
+  const room = (id: string) => (state.storage?.[id] ?? Infinity) - stock(id), gain = (id: string) => near.reduce((sum, item) => sum + most(item) * (item.production[id] ?? 0), 0) - others.filter(item => id in item.processing).reduce((sum, item) => sum + surely(item) * item.processing[id], 0);
+  const stops = outputs.every(id => { const more = gain(id); return more > 1e-9 && room(id) <= more; });
+  const all = (key: 'lacks' | 'fills', own: string[]) => [...new Set([...own, ...doubts.flatMap(work => work[key])])];
+  return { times, lacks: all('lacks', lacks), fills: all('fills', stops ? outputs.filter(id => !isFull(state, id)) : []) };
 }
 
 /** What a stock gains and loses in one real minute. With `madeMost` or `usedMost` that number is the most that it can be, and there is no `net`. `full`: the store takes no more, so only what is used is made up for. */

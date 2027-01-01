@@ -5,6 +5,7 @@ const {launch}=require('./visual-qa/browser.cjs');
 const {caseKey,successfulCases,copyCase}=require('./visual-qa/case-cache.cjs');
 const {relationsFlow}=require('./visual-qa/relations-flow.cjs');
 const {phoneFlow,phoneStates,phoneScreens,phoneSizes,phoneData,phoneVisit}=require('./visual-qa/phone-flow.cjs');
+const {stellarConfirmations}=require('../tests/visual-qa/stellar-confirmations.cjs');
 const {masterFlow}=require('./visual-qa/master-flow.cjs');
 const {inspectLayout,exerciseNavigation,auditContentPages,inspectNavigationTargets}=require('./visual-qa/checks.cjs');
 const ROOT=path.resolve(__dirname,'..');
@@ -28,6 +29,8 @@ const pages=[
 // STARZ_QA_VIEWS names pages; `phone` stands for all phone walks and `phone-<view>` for one of them; `phone` also brings the upright tablet.
 const views=process.env.STARZ_QA_VIEWS?.split(','),selectedPages=views?pages.filter(p=>views.includes(p.id)):pages;
 const phonePages=phoneScreens.map(({view,route})=>({id:'phone-'+view,view,route,critical:[],inspectors:[]})).filter(p=>!views||views.includes('phone')||views.includes(p.id));
+// The confirmations of Engenharia estelar are a walk of their own: only an empire with everything has them.
+if(!views||views.some(v=>['phone','phone-stellar','phone-stellar-confirmations'].includes(v)))phonePages.push({id:'phone-stellar-confirmations',view:'stellar',route:'stellar',critical:[],inspectors:[],walk:stellarConfirmations});
 const sizes=[[1672,941],[1920,1080],[1440,900],[1366,768],[390,844]];
 const cases=['empty','populated'].flatMap(stateName=>sizes.flatMap(([width,height])=>selectedPages.map(profile=>({stateName,width,height,profile}))));
 if(!process.env.STARZ_QA_VIEWS){
@@ -42,7 +45,7 @@ for(const [width,height]of [[768,1024],[820,1180],[1024,768],[844,390],[932,430]
 const inReach=['missing-critical-control','clipped-critical-control','occluded-critical-control','inspector-content-unreachable-without-scroll'];
 if(!views||views.includes('phone')||views.includes('tablet-installations'))for(const stateName of ['empty','populated'])cases.push({stateName,width:768,height:1024,profile:{...pages.find(p=>p.id==='installations'),id:'tablet-installations',only:inReach}});
 // The account comes before the game: it has no state.
-for(const stateName of Object.keys(phoneStates))for(const profile of phonePages)if(stateName==='populated'||profile.view!=='login')for(const [width,height]of phoneSizes)cases.push({stateName,width,height,profile});
+for(const stateName of Object.keys(phoneStates))for(const profile of phonePages)if(stateName==='populated'||profile.view!=='login'&&!profile.walk)for(const [width,height]of phoneSizes)cases.push({stateName,width,height,profile});
 // STARZ_QA_SHARD=k/n runs the part k (from 0) of n, in an output folder of its own.
 const [shard,shards]=(process.env.STARZ_QA_SHARD??'0/1').split('/').map(Number);
 if(!(Number.isInteger(shard)&&Number.isInteger(shards)&&shard>=0&&shard<shards))throw Error('STARZ_QA_SHARD must be k/n, with k from 0 to n-1.');
@@ -88,6 +91,7 @@ async function main(){
     if(request.method()!=='GET'&&live.refuse){await route.fulfill({status:409,json:{detail:typeof live.refuse==='string'?live.refuse:'STAGED: ordem recusada no planeta, recursos locais insuficientes: ion_fuel (82)'}});return;}
     // The answer to a question about a mission changes nothing.
     if(f.preview&&url.pathname==='/api/universe/mission-preview'){await route.fulfill({json:f.preview(request.postDataJSON().mission)});return;}
+    if(url.pathname==='/api/universe/stargrave'&&request.postDataJSON()?.preview){await route.fulfill({json:{departure_at:fixtures.now,arrival_at:fixtures.now+86400,energy_cost:2000}});return;}
     if(profile.view==='login'&&url.pathname==='/api/auth/me'){await route.fulfill({status:401,json:{detail:'STAGED: no session.'}});return;}
     if(request.method()!=='GET'){security.push({code:'blocked-api-mutation',path:url.pathname});await route.fulfill({status:403,json:{detail:'Visual QA forbids gameplay mutations.'}});return;}
     if(url.pathname==='/api/state'&&profile.id==='error'){await route.fulfill({status:503,json:{detail:'STAGED API FAILURE'}});return;}
@@ -106,7 +110,7 @@ async function main(){
    const {stateName,width,height,profile}=one,live={},screenshot=`${profile.id}-${stateName}-${width}x${height}.png`,started=Date.now();let context,page,errors=[],reach;
    try{
     ({context,page,errors}=await open(one,true,live));
-    reach=await phoneFlow(page,{view:profile.view,who:stateName,refuse:on=>{live.refuse=on;}});
+    reach=await(profile.walk??phoneFlow)(page,{view:profile.view,who:stateName,output,refuse:on=>{live.refuse=on;}});
     if(reach.missions?.length)console.log(`${profile.id} ${stateName} ${width}x${height}: steps 2 and 3 for ${reach.missions.length} missions: ${reach.missions.join(', ')}`);
     if(!reach.passed)console.error(`${profile.id} ${stateName} ${width}x${height}: ${reach.problems.concat(reach.small).slice(0,6).join(' | ')}`);
     await page.screenshot({path:path.join(output,screenshot),timeout:20000});

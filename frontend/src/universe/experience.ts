@@ -4,6 +4,7 @@ import type { Catalog, District, Fleet, State } from '../types/game';
 export const missionNames: Record<string,string> = { STELLAR_DELIVERY:'Entregar módulos estelares', RECON:'Reconhecimento', REINFORCE:'Reforçar planeta', MOVE:'Reposicionar', SURVEY:'Explorar sistema', COLONIZE:'Fundar colônia', TRANSPORT:'Transportar recursos', ESPIONAGE:'Espionar', ATTACK:'Atacar', EXPEDITION:'Expedição científica', RETURN:'Retornar à origem', STATIONED:'Estacionada' };
 export const categoryNames: Record<string,string> = {all:'Todas',energy:'Energia',industry:'Indústria',expansion:'Expansão',science:'Ciência',military:'Defesa e combate'};
 export const effectNames: Record<string,string> = {energy:'Geração de energia',mining:'Extração',processing:'Rendimento industrial',components:'Componentes',fleet_slots:'Frotas simultâneas',sensors:'Sensores',espionage:'Espionagem',counter_intelligence:'Proteção contra espionagem',speed:'Velocidade de viagem',weapons:'Poder militar',shields:'Escudos',armor:'Blindagem',cargo:'Carga',fuel:'Eficiência de combustível',colonies:'Mundos adicionais',workforce:'Eficiência dos trabalhadores',research:'Velocidade de pesquisa',ship_speed:'Velocidade de montagem',defense:'Defesa planetária',carrier:'Alas embarcadas',transport:'Eficiência de transporte',build_speed:'Velocidade de construção',alloy:'Produção de ligas',population:'Capacidade habitacional',expedition:'Coleta científica',storage:'Armazenamento',recruitment:'Acolhimento populacional'};
+import {pacesOf} from '../views/serverRules';
 import {shortage} from './shortage';
 import {RECRUIT_PEOPLE,recruitPrice} from './recruitment';
 export {lacks,shortage} from './shortage';
@@ -41,15 +42,10 @@ export function timeToPay(catalog:Catalog,state:State,resource:string,price:numb
  };
  let minutes=0,first:number|undefined;
  for(let event=0;event<200;event++){
-  const active=economic.filter(d=>(levels[d.id]??0)>0).sort((a,b)=>Number(Object.keys(a.processing).length>0)-Number(Object.keys(b.processing).length>0)||(a.id<b.id?-1:1));
-  const consumed=new Set(active.flatMap(d=>Object.keys(d.processing))),full=(r:string)=>r in limits&&stock(r)>=limits[r],rates:Record<string,number>={},rate=(r:string)=>rates[r]??0;
-  for(const d of active){
-   const inputs=Object.entries(d.processing),outputs=Object.entries(d.production);let batches=levels[d.id]*Math.min(energy,workers);
-   if(inputs.length&&outputs.every(([r])=>full(r)&&!consumed.has(r)))batches=0;
-   for(const [r,n]of inputs)if(stock(r)<=0)batches=Math.min(batches,Math.max(0,rate(r))/n);
-   for(const [r,n]of inputs)rates[r]=rate(r)-n*batches;
-   for(const [r,n]of outputs)rates[r]=rate(r)+n*batches;
-  }
+  const active=economic.filter(d=>(levels[d.id]??0)>0),full=(r:string)=>r in limits&&stock(r)>=limits[r],empty=(r:string)=>stock(r)<=0,made:Record<string,number>={},used:Record<string,number>={},rates:Record<string,number>={},rate=(r:string)=>rates[r]??0;
+  const paces=pacesOf(active.map(d=>({id:d.id,most:levels[d.id]*Math.min(energy,workers),processing:d.processing,production:d.production})),empty,full);
+  for(const d of active)for(const [flow,sum]of [[d.production,made],[d.processing,used]]as const)for(const [r,n]of Object.entries(flow))sum[r]=(sum[r]??0)+n*paces[d.id];
+  for(const r of Object.keys({...made,...used})){const net=(made[r]??0)-(used[r]??0);rates[r]=(empty(r)||full(r))&&Math.abs(net)<=1e-9*(used[r]??0)?0:net;}
   first??=rate(resource);
   // When each stock ends or fills, and when the next work is done.
   const ends=Object.entries(rates).flatMap(([r,n])=>n<0&&stock(r)>0?[[r,stock(r)/-n,0]as const]:n>0&&stock(r)<limits[r]?[[r,(limits[r]-stock(r))/n,limits[r]]as const]:[]);
