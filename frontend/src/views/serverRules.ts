@@ -1,5 +1,10 @@
 import { coverage, duration, label } from '../app/format';
+import { missionNames } from '../universe/experience';
 import type { Catalog, Fleet, Hull, Ship, State } from '../types/game';
+
+const coreMissions: Record<string, string> = { CORE_PICKUP: 'Coleta do núcleo', CORE_TRANSPORT: 'Transporte do núcleo', CORE_RETURN: 'Retorno do núcleo' };
+/** What a fleet does, in the words of the player. One that is not known here shows no id. */
+export const missionName = (id: string) => missionNames[id] ?? coreMissions[id] ?? 'Missão';
 
 /** Sum of one effect over the researched levels: `effect` in starz/progression.py. */
 export function effect(catalog: Catalog, state: State, key: string) {

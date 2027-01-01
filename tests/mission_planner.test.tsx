@@ -113,6 +113,7 @@ describe('a fleet that stands still and takes no order',()=>{
   mock.missions=[order('f'),order('g',NOW+60)];open(empire([{id:'f',ship_ids:['a']},{id:'g',ship_ids:['b'],x:0}]),{ids:['a','b']});
   expect(screen.getByText('Horizon · 1 prontas')).toBeInTheDocument();expect(amount()).toHaveValue(1);expect(screen.getAllByText(FAILED)).toHaveLength(1);
  });
+ it.each([['CORE_RETURN','Retorno do núcleo'],['NEW_THING','Missão']])('names the order %s on the way without an id',(mission,text)=>{mock.missions=[{...order('f',NOW+60),mission}];open(empire([{id:'f',ship_ids:['a']}],['a']));expect(screen.getByText(new RegExp(`^${text} · .+ restantes$`))).toBeInTheDocument();expect(document.body).not.toHaveTextContent(mission);});
  it('comes after a ship that will be ready',()=>{mock.missions=[order('f')];const s=empire([{id:'f',ship_ids:['a']}]);s.ships[1].ready_at=NOW+50;open(s);expect(amount().closest('label')).toHaveTextContent('Em montagem: pronta em 50s');});
  it('is asked for only while a fleet stands',()=>{open(empire());expect(mock.asked.filter(q=>q.queryKey[1]==='orders'||q.queryKey[0]==='stellar-custody').every(q=>q.enabled===false)).toBe(true);cleanup();open(empire([{id:'f',ship_ids:['a']}]));expect(mock.asked.at(-1)).toBeDefined();expect(mock.asked.some(q=>q.queryKey[1]==='orders'&&q.enabled)).toBe(true);});
 });

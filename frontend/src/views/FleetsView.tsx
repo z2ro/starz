@@ -6,7 +6,7 @@ import { Progress } from '../components/ui/Progress';
 import { Icon } from '../components/ui/Icon';
 import { OperationsView } from '../universe/OperationsView';
 import { Link, useSearchParams } from 'react-router-dom';
-import { missionNames, serverNow, useServerNow, useSingleOrder } from '../universe/experience';
+import { serverNow, useServerNow, useSingleOrder } from '../universe/experience';
 import { useState, type ReactNode } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { duration, fmt, label } from '../app/format';
@@ -17,7 +17,7 @@ import type { Fleet } from '../types/game';
 import type { Universe } from '../universe/types';
 import { useMedia } from './useMedia';
 import { CardPager, cardPages, useCardsPerPage } from './CardPages';
-import { berthsToAsk, CORE_HOLDS, freeToGo, LACKS_FUEL, ORDER_FAILED, readyHere, repairRate, stranded, type Stranded } from './serverRules';
+import { berthsToAsk, CORE_HOLDS, freeToGo, LACKS_FUEL, missionName, ORDER_FAILED, readyHere, repairRate, stranded, type Stranded } from './serverRules';
 import { useHeldFleets } from './useHeldFleets';
 import { saveMissionDraft } from '../universe/missionDraft';
 
@@ -28,8 +28,7 @@ export function FleetWorkspace(){
 }
 
 const modeNames: Record<string, string> = { NORMAL: 'Normal', ECONOMY: 'Econômico', FORCED: 'Forçado' };
-const missions: Record<string, string> = { ...missionNames, CORE_PICKUP: 'Coleta do núcleo', CORE_TRANSPORT: 'Transporte do núcleo', CORE_RETURN: 'Retorno do núcleo' };
-const missionOf = (fleet: Fleet) => missions[fleet.operation ?? fleet.mission] ?? 'Missão';
+const missionOf = (fleet: Fleet) => missionName(fleet.operation ?? fleet.mission);
 /** Why the server refuses to call back this fleet in transit; undefined when no reason is known here. */
 function recallRefusal(fleet: Fleet): Stranded | undefined {
   const operation = fleet.operation ?? fleet.mission;
