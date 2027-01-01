@@ -98,6 +98,11 @@ it('calls the stock of a project without cargo empty, not free of cost',()=>{
  project.stocks={components:5};mount();expect(screen.getByText(/^Estoque físico/)).toHaveTextContent('Estoque físico no projeto: Componentes 5.');
 });
 
+const FULL={hp:160000,shield:40000,subsystem:12000},OFFER={full:FULL,cost:{refined_alloy:29167,components:18334},seconds:17280,reason:null};
+/** A Stargrave above the own planet with its weapons at zero, and what its repair would cost. */
+function offer(change:object={},unit:Partial<StellarUnit>={}){Object.assign(mock.stellar.units[0],{state:'damaged',planet_id:'home',cancellable:null,...unit});mock.stellar.units[0].payload={hp:160000,shield:40000,energy:5000,subsystems:{containment:12000,shielding:12000,control:12000,propulsion:12000,weapons:0}};mock.stellar.units[0].repair={...OFFER,...change};}
+/** The same one under repair, by default until far in the future. */
+function repairing(from=3.9e9,until=4e9,now?:number){offer();const unit=mock.stellar.units[0];unit.payload={...unit.payload!,energy_at:now,active_order_id:'repair-order',active_action:'repair'};unit.repair={full:FULL,cost:OFFER.cost,order_id:'repair-order',planet_id:'home',started_at:from,until};}
 describe('one order for a double click',()=>{
  const press=(name:string)=>fireEvent.click(screen.getByRole('button',{name})),project=()=>{mock.stellar.projects=[{id:'project',project_id:'project',source_id:'source',status:'reserved',completed_phases:0,x:2,y:1,stocks:{},star_present:true,phase_records:[]}];};
  const wait=(ms:number)=>act(async()=>void await vi.advanceTimersByTimeAsync(ms));
@@ -118,13 +123,15 @@ describe('one order for a double click',()=>{
   ['a module','modules',()=>{},()=>{},'Fabricar módulo','stellar/module',{kind:'containment'}],
   ['the custody','custody',()=>{const unit=mock.stellar.units[0];unit.state='sealed_wreck';unit.roles={operational_owner:false,historical_owner:true,custodian:false,controller:true};},()=>press('Revisar custódia'),'Confirmar reivindicar custódia','stellar/custody',{action:'claim'}],
   ['a unit','units',()=>{},async()=>{operation();fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});press('Calcular operação estelar');await wait(0);},'Confirmar operação estelar','stargrave',{action:'move',preview:false}],
+  ['a repair','units',()=>{offer();},()=>operation(),'Consertar','stargrave',{action:'repair'}],
+  ['the end of a repair','units',()=>{repairing();},async()=>{operation();press('Cancelar conserto');await wait(700);},'Confirmar','stargrave',{action:'cancel'}],
   ['the end of a bombardment','units',()=>{const unit=mock.stellar.units[0];unit.cancellable={order_id:'order',target_planet_id:'target',until:4e9};unit.payload={...unit.payload!,active_order_id:'order'};},async()=>{operation();press('Cancelar bombardeio');await wait(700);},'Confirmar','stargrave',{action:'cancel'}],
  ];
  const sent=(path:string,body:object)=>mock.api.mock.calls.filter(([url,init])=>url==='/api/universe/'+path&&Object.entries(body).every(([key,value])=>JSON.parse(init.body)[key]===value)).map(([,init])=>JSON.parse(init.body).idempotency_key);
  const button=(name:string)=>screen.getByRole('button',{name});
  /** The button of the order; the one that leads to it where the order closed its own, as an accepted order of a unit does with its quote. */
  const first=(name:string)=>{
-  if(name==='Confirmar')return screen.queryByRole('button',{name})??button('Cancelar bombardeio');
+  if(name==='Confirmar')return screen.queryByRole('button',{name})??button(screen.queryByRole('button',{name:'Cancelar conserto'})?'Cancelar conserto':'Cancelar bombardeio');
   return name==='Confirmar operação estelar'&&!screen.queryByText(/^Energia 20/)?button('Calcular operação estelar'):button(name);
  };
  beforeEach(()=>{mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});});
@@ -149,7 +156,7 @@ describe('one order for a double click',()=>{
  it('an order of the custody waits for the answer about the custody too',async()=>{
   const [,tab,prepare,before,name]=orders[4];prepare();mock.custodyAt=++answers;const view=open(tab);await before();fireEvent.click(button(name));await wait(3000);view.state();view.stellar();expect(first(name)).toBeDisabled();view.custody();expect(first(name)).toBeEnabled();
  });
- it.each([orders[0],orders[5],orders[6]])('%s goes with a key also on a page without HTTPS, where crypto.randomUUID does not exist',async(_,tab,prepare,before,name,path,body)=>{
+ it.each([orders[0],...orders.slice(5)])('%s goes with a key also on a page without HTTPS, where crypto.randomUUID does not exist',async(_,tab,prepare,before,name,path,body)=>{
   const real=crypto;vi.stubGlobal('crypto',{getRandomValues:(bytes:Uint8Array<ArrayBuffer>)=>real.getRandomValues(bytes)});
   try{prepare();open(tab);await before();fireEvent.click(button(name));await wait(0);expect(sent(path,body)).toEqual([expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)]);}finally{vi.unstubAllGlobals();}
  });
@@ -158,7 +165,7 @@ describe('one order for a double click',()=>{
   expect(first(name)).toBeEnabled();expect(screen.getByRole('alert')).toHaveTextContent('Recusada.');
  });
  it.each([50,200,500,650])('does not confirm the end of a bombardment with the second click, %i ms after the one that asks',async gap=>{
-  orders[6][2]();open('units');operation();press('Cancelar bombardeio');await wait(gap);press('Confirmar');await wait(0);expect(mock.api).not.toHaveBeenCalled();
+  orders[8][2]();open('units');operation();press('Cancelar bombardeio');await wait(gap);press('Confirmar');await wait(0);expect(mock.api).not.toHaveBeenCalled();
   await wait(700-gap);press('Confirmar');await wait(0);expect(mock.api).toHaveBeenCalledTimes(1);
  });
  it('gives no other order with the second click after a refusal, whose text moves the buttons',async()=>{
@@ -216,6 +223,89 @@ describe('a bombardment under preparation',()=>{
   expect(await screen.findByText(/Você pode cancelar a preparação até a conclusão, e a paz a encerra/)).toBeTruthy();expect(screen.queryByText(/interrompível/)).toBeNull();
  });
 });
+describe('the repair of a Stargrave',()=>{
+ const NOW=1800000000,open=(notice=vi.fn())=>{const view=mount('units',0,undefined,notice);fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));return view;},sent=()=>mock.api.mock.calls.map(([path,init])=>({path,...JSON.parse(init.body)}));
+ const home=()=>planetSnapshot().planets?.find(p=>p.id==='home')?.name??'Meu império · 0:0:0';
+ let clock=1e6;const later=()=>{vi.spyOn(performance,'now').mockReturnValue(clock+=1000);};
+ afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
+ it('opens on the repair, with the price, who pays, the time and what comes back, and orders it',async()=>{
+  offer();open();
+  expect(screen.getByText(/^Preço:/)).toHaveTextContent(`Preço: Liga refinada 29.167 · Componentes 18.334, do estoque de ${home()}. Tempo: 4h 48min.`);
+  expect(screen.getByText(/^Restaura no fim:/)).toHaveTextContent('Restaura no fim: Armamentos 0 → 12.000.');
+  expect(screen.getByText(/não ataca nem bombardeia/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Consertar'}));await waitFor(()=>expect(mock.invalidate).toHaveBeenCalled());
+  expect(sent()).toEqual([{path:'/api/universe/stargrave',planet_id:'home',action:'repair',unit_id:'unit',idempotency_key:expect.stringMatching(/^[0-9a-f-]{36}$/)}]);
+ });
+ it('keeps the key of a repair whose answer was lost',async()=>{
+  offer();mock.api.mockRejectedValueOnce(new Error('Sem rede.'));open();const button=screen.getByRole('button',{name:'Consertar'});
+  fireEvent.click(button);expect(await screen.findByRole('alert')).toHaveTextContent('Sem rede.');await waitFor(()=>expect(button).toBeEnabled(),{timeout:3000});
+  fireEvent.click(button);await waitFor(()=>expect(mock.api).toHaveBeenCalledTimes(2));const [first,second]=sent();expect(second.idempotency_key).toBe(first.idempotency_key);
+ });
+ it('says why there is no repair, and gives no button for it',()=>{
+  offer({reason:'Estoque insuficiente no planeta em órbita: faltam Liga refinada 9.167.'});open();
+  fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'repair'}});
+  expect(screen.getByText(/^Estoque insuficiente no planeta em órbita/)).toBeTruthy();expect(screen.getByText(/^Preço:/)).toBeTruthy();expect(screen.getByRole('button',{name:'Consertar'})).toBeDisabled();
+ });
+ it('opens an incapacitated unit on the repair also when it is not possible, and a whole one on the journey',()=>{
+  offer({reason:'O conserto exige que a Stargrave esteja na órbita de um planeta seu.'},{state:'incapacitated'});open();expect(screen.getByLabelText('Operação')).toHaveValue('repair');cleanup();
+  offer({reason:'A Stargrave está inteira: não há o que consertar.'},{state:'operational'});mock.stellar.units[0].payload!.subsystems.weapons=12000;open();expect(screen.getByLabelText('Operação')).toHaveValue('move');
+  fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'repair'}});expect(screen.getByText(/está inteira/)).toBeTruthy();expect(screen.queryByText(/^Preço:/)).toBeNull();
+ });
+ it('shows the end of a running repair and what its cancellation gives back',async()=>{
+  vi.spyOn(Date,'now').mockReturnValue(NOW*1000);repairing(NOW-300,NOW+100,NOW);open();
+  expect(screen.getByText(/^Conserto em .+ termina/)).toHaveTextContent(`Conserto em ${home()} termina em ${new Date((NOW+100)*1000).toLocaleString('pt-BR')} · faltam 2min.`);
+  expect(screen.getByText(/^Volta no fim:/)).toHaveTextContent('Armamentos 0 → 12.000');expect(screen.queryByRole('button',{name:'Consertar'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Cancelar conserto'}));
+  expect(screen.getByRole('group',{name:'Confirmar cancelamento do conserto'})).toHaveTextContent('Cancelar agora? Nada é restaurado. Volta: Liga refinada 7.292 · Componentes 4.584.');
+  later();fireEvent.click(screen.getByRole('button',{name:'Confirmar'}));await waitFor(()=>expect(mock.invalidate).toHaveBeenCalled());
+  expect(sent()).toEqual([expect.objectContaining({action:'cancel',unit_id:'unit',order_id:'repair-order'})]);
+ });
+ it('takes the cancellation away at the end, by the clock of the server',()=>{
+  vi.useFakeTimers();vi.setSystemTime((NOW+500)*1000);mock.answeredAt=(NOW+500)*1000;repairing(NOW-300,NOW+2,NOW);open();expect(screen.getByRole('button',{name:'Cancelar conserto'})).toBeTruthy();
+  act(()=>{vi.advanceTimersByTime(2000);});expect(screen.queryByRole('button',{name:'Cancelar conserto'})).toBeNull();expect(screen.getByText('O conserto terminou. Aguarde o resultado.')).toBeTruthy();
+ });
+ it('lets a unit under repair leave, tells what that ends, and offers no attack',async()=>{
+  repairing();mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});open();
+  expect(within(screen.getByLabelText('Operação')).getAllByRole('option').filter(o=>(o as HTMLOptionElement).disabled).map(o=>o.textContent)).toEqual(['Ataque orbital','Preparar bombardeio']);
+  fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'move'}});fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});
+  fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));
+  expect(await screen.findByText(/^Energia 20/)).toHaveTextContent('A partida encerra o conserto');expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeEnabled();
+ });
+});
+it('puts the result of a calculation before the fields, and both orders under the pages',async()=>{
+ mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});const view=mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));
+ fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));
+ const result=await screen.findByText(/^Energia 20/);expect(view.container.querySelector('.content-pages[aria-label="Operação da unidade"] .page-item')).toContainElement(result);
+ for(const name of ['Calcular operação estelar','Confirmar operação estelar'])expect(screen.getByRole('button',{name}).closest('.content-pages')).toBeNull();
+});
+describe('where things are',()=>{
+ const code=/\b[0-9a-f]{8}\b/;
+ it('names the place of each module and no code of a planet',()=>{
+  mock.stellar.projects=[{id:'project',project_id:'project',source_id:'source',status:'building',completed_phases:1,x:2,y:1,stocks:{},star_present:false,phase_records:[]}];
+  const part=(id:string,current_planet_id:string|null,project_id:string|null,fleet_id:string|null)=>({id,kind:'control' as const,status:'ready',origin_planet_id:'home',current_planet_id,project_id,fleet_id,consumed_phase:null});
+  mock.stellar.modules=[part('one','home',null,null),part('two','target',null,null),part('three',null,'project',null),part('four',null,'project','fleet')];
+  mount('modules');const text=(id:string)=>screen.getByText(new RegExp(`· ${id} ·`)).textContent!;
+  expect(text('two')).toContain('Outro império · 1:0:0');expect(text('three')).toContain('No projeto 2:1');expect(text('four')).toContain('Em transporte');expect(screen.queryByText(/^Planeta/)).toBeNull();
+ });
+ it('uses the name of an own planet, and says where a unit without an orbit is',()=>{
+  const own=planetSnapshot().planets![0],unit=mock.stellar.units[0];unit.planet_id=own.id;mount('units');expect(screen.getAllByText(new RegExp(`órbita de ${own.name}`)).length).toBe(2);cleanup();
+  unit.planet_id=null;unit.project_id='project';mock.stellar.projects=[{id:'project',project_id:'project',source_id:'source',status:'commissioned',completed_phases:5,x:2,y:1,stocks:{},star_present:false,phase_records:[]}];
+  mount('units');expect(screen.getAllByText(/sistema 2:1, longe dos planetas/).length).toBe(2);cleanup();
+  unit.state='transit';mount('units');expect(screen.getAllByText(/em viagem/).length).toBe(2);
+ });
+});
+it('says until when a core is unstable, and lets nobody claim it before',()=>{
+ const unit=mock.stellar.units[0],now=planetSnapshot().observed_at??Math.floor(Date.now()/1000);Object.assign(unit,{state:'sealed_wreck',planet_id:'target',roles:{operational_owner:false,historical_owner:false,custodian:false,controller:true},stable_at:now+3600});
+ mount('custody');const text=`Núcleo em estabilização até ${new Date((now+3600)*1000).toLocaleString('pt-BR')}.`;
+ expect(screen.getByRole('status')).toHaveTextContent(text);expect(screen.getByText(/^Órbita de Outro império · 1:0:0/)).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'Revisar custódia'}));expect(screen.getByRole('status')).toHaveTextContent(text);expect(screen.getByRole('button',{name:'Confirmar reivindicar custódia'})).toBeDisabled();cleanup();
+ unit.stable_at=now-1;mount('custody');expect(screen.queryByText(/em estabilização/)).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Revisar custódia'}));expect(screen.getByRole('button',{name:'Confirmar reivindicar custódia'})).toBeEnabled();
+});
+it('names the state of an observed unit, and says what confirms one that was not',()=>{
+ const report=intelligence();render(<IntelligenceReport report={report} catalog={catalog}/>);fireEvent.click(screen.getByRole('button'));expect(screen.getByText(/Unidade enemy/)).toHaveTextContent('· Danificado ·');expect(screen.queryByText(/damaged/)).toBeNull();cleanup();
+ render(<IntelligenceReport report={{...report,quality:2,stellar_units:{status:'UNKNOWN',value:null}}} catalog={catalog}/>);fireEvent.click(screen.getByRole('button'));
+ expect(screen.getByText(/qualidade 3\/3 confirma/)).toHaveTextContent('Só uma observação de qualidade 3/3 confirma: repita com Espionagem, que vê mais que Reconhecimento, leve uma nave científica e pesquise sensores e inteligência.');
+});
 it.each([[undefined,'3d'],[600,'8min'],[7,'10h 18min']])('says how long a phase takes at the speed %s of the universe',(speed,text)=>{
  mock.stellar.phase_seconds=259200;mock.stellar.phases=[{phase:1,module_kind:'containment',research:[]}];
  mock.stellar.projects=[{id:'project',project_id:'project',source_id:'source',status:'reserved',completed_phases:0,x:2,y:1,stocks:{},star_present:true,phase_records:[]}];
@@ -248,7 +338,8 @@ describe('no raw word of the server on the screen of the units',()=>{
  const listed=(file:string,pattern:RegExp)=>[...readFileSync(file,'utf8').match(pattern)![1].matchAll(/'(\w+)'/g)].map(match=>match[1]);
  const operations=listed('starz/persistent/stargrave.py',/require\(action in \(([^)]*)\), 'Operação estelar desconhecida/);
  const states=listed('starz/db/models.py',/CheckConstraint\("state IN \(([^)]*)\)", name='stellar_unit_state'/);
- const names:Record<string,string>={move:'Movimento',attack:'Ataque orbital',bombard:'Bombardeio'};
+ operations.push(readFileSync('starz/persistent/stargrave.py','utf8').match(/'active_order_id': str\(order_id\), 'active_action': '(\w+)'/)![1]);
+ const names:Record<string,string>={move:'Movimento',attack:'Ataque orbital',bombard:'Bombardeio',repair:'Conserto'};
  it('reads every operation from the server',()=>expect([...operations].sort()).toEqual(Object.keys(names).sort()));
  it.each(operations)('names the operation %s',operation=>{
   mock.stellar.units[0].payload={...mock.stellar.units[0].payload!,active_order_id:'order',active_action:operation};mount('units');
