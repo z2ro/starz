@@ -10,30 +10,51 @@ def recruit_cost(people: int, bonus: float) -> dict[str, float]:
     return {'volatiles': people * RECRUIT_COST['volatiles'] / (1 + bonus), 'components': people * RECRUIT_COST['components']}
 
 
+def _paces(plants: list[tuple], empty: set[str], full: set[str]) -> dict[str, float]:
+    """Batches a minute of each installation at this moment. ``plants``: (key, most batches, inputs, products), in the order of the IDs.
+
+    A processor whose products are all full makes only what the others use now, and one without an input in stock works on what
+    the planet makes of it now. Each pace follows from others, so the rounds go on until nothing changes: with the recipes of the
+    catalogue they agree within one round for each plant.
+    """
+    still = {key: 0.0 if inputs else most for key, most, inputs, _ in plants}
+    closed = {key for key, _, inputs, products in plants if inputs and full.issuperset(products)}
+    paces = dict(still)
+
+    def made(resource, counts=lambda other: True): return sum(paces[key] * products.get(resource, 0) for key, _, _, products in plants if counts(key))
+    def used(resource, counts=lambda other: True): return sum(paces[key] * inputs.get(resource, 0) for key, _, inputs, _ in plants if counts(key))
+
+    for _ in range(len(plants) + 1):
+        before = dict(paces)
+        for key, most, inputs, products in plants:
+            if not inputs: continue
+            # ponytail: stable ID priority for an empty input and for a full product; explicit priorities if the economy grows.
+            pace = min([most, *((made(resource) - used(resource, lambda other: other < key)) / amount for resource, amount in inputs.items() if resource in empty)])
+            if key in closed: pace = min(pace, max([0.0, *((used(resource) - made(resource, lambda other: other < key or other not in closed)) / amount for resource, amount in products.items())]))
+            paces[key] = max(0.0, pace)
+        if paces == before: return paces
+    return still  # Only plants that wait for each other come here, in a loop or over a shared empty input: nothing comes from nothing.
+
+
 def produce(catalog: Catalog, stocks: dict[str, float], districts: dict[str, int], elapsed: float, coverage: float, limits: dict[str, float] | None = None) -> None:
     """``limits`` are storage ceilings: production never lifts a stock above its ceiling, a stock already above it is kept."""
     limits = limits or {}
     remaining = elapsed / 60
-    full = lambda resource: resource in limits and stocks.get(resource, 0) >= limits[resource]
-    consumed = {resource for key in districts if districts[key] > 0 for resource in catalog.get('districts', key).processing}
-    ordered = sorted(districts, key=lambda key: (bool(catalog.get('districts', key).processing), key))
-    # ponytail: stable ID priority for competing processes; explicit priorities if the economy grows.
-    while remaining > 0:
-        rates: dict[str, float] = {}
-        for key in ordered:
-            district = catalog.get('districts', key)
-            batches_per_minute = districts[key] * coverage
-            # A processor whose outputs are all full stops instead of burning inputs for nothing.
-            # ponytail: it keeps running while another line consumes an output; throttle to demand if that waste matters.
-            if district.processing and all(full(resource) and resource not in consumed for resource in district.production):
-                batches_per_minute = 0
-            for resource, amount in district.processing.items():
-                if stocks.get(resource, 0) <= 0:
-                    batches_per_minute = min(batches_per_minute, max(0, rates.get(resource, 0)) / amount)
-            for resource, amount in district.processing.items():
-                rates[resource] = rates.get(resource, 0) - amount * batches_per_minute
-            for resource, amount in district.production.items():
-                rates[resource] = rates.get(resource, 0) + amount * batches_per_minute
+    plants = [(key, districts[key] * coverage, district.processing, district.production)
+              for key in sorted(districts) if districts[key] > 0 for district in [catalog.get('districts', key)]]
+    # A planet has some ten events until nothing changes any more. The bound is for recipes in a loop, which could go on for ever.
+    for _ in range(1000):
+        if remaining <= 0: break
+        empty = {resource for _, _, inputs, _ in plants for resource in inputs if stocks.get(resource, 0) <= 0}
+        full = {resource for resource, limit in limits.items() if stocks.get(resource, 0) >= limit}
+        paces, made, used = _paces(plants, empty, full), {}, {}
+        for key, _, inputs, products in plants:
+            for resource, amount in products.items(): made[resource] = made.get(resource, 0) + amount * paces[key]
+            for resource, amount in inputs.items(): used[resource] = used.get(resource, 0) + amount * paces[key]
+        rates = {resource: made.get(resource, 0) - used.get(resource, 0) for resource in {**made, **used}}
+        for resource in rates:
+            # What is made to match the use matches it: a rounding of the computer neither opens a full store nor fills an empty one.
+            if (resource in empty or resource in full) and abs(rates[resource]) <= 1e-9 * used.get(resource, 0): rates[resource] = 0
         depletion = {resource: stocks.get(resource, 0) / -rate for resource, rate in rates.items() if rate < 0 and stocks.get(resource, 0) > 0}
         filling = {resource: (limits[resource] - stocks.get(resource, 0)) / rate for resource, rate in rates.items() if rate > 0 and resource in limits and stocks.get(resource, 0) < limits[resource]}
         interval = min([remaining, *depletion.values(), *filling.values()])

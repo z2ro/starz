@@ -23,6 +23,8 @@ PLANS = {
     'the processor lives on the extractor when the ore ends': ({'districts': {'processor': 4}, 'stocks': {'raw_ore': 90}}, 1, 'refined_alloy', 5000),
     'the ore ends and nothing brings more': ({'districts': {'ore_extractor': 0}, 'stocks': {'raw_ore': 60}}, 1, 'refined_alloy', 4100),
     'alloy goes on when the components are full': ({'stocks': {'components': 'limit'}}, 1, 'refined_alloy', 4100),
+    'ore grows when all that the plants make is full': ({'districts': {'manufacturing': 1}, 'stocks': {'refined_alloy': 'limit', 'components': 'limit'}}, 1, 'raw_ore', 6000),
+    'components from the alloy that the processor makes in time': ({'districts': {'manufacturing': 4}, 'stocks': {'refined_alloy': 0}}, 1, 'components', 2500),
     'up to the last place of the store': ({'stocks': {'refined_alloy': 'limit-50'}}, 1, 'refined_alloy', 'limit'),
     'more than the store holds': ({}, 1, 'refined_alloy', 'limit+1'),
     'no production': ({'districts': {'processor': 0}}, 1, 'components', 1900),
