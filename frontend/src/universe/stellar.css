@@ -36,3 +36,6 @@
 .pixel-game .stellar-command input[type=checkbox]{width:20px;height:20px;flex:none}.pixel-game .stellar-command label:has(input[type=checkbox]){min-height:44px;flex-direction:row;flex-wrap:nowrap;margin:0;align-items:center}
 
 .pixel-game .stellar-command .stellar-blocked{margin:8px 0;padding:8px;border-left:2px solid var(--master-amber)}
+
+.stellar-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid #a8621f;background:#2a1d18}
+.stellar-ask>p{flex:1 1 240px}.stellar-ask>button{flex:1 1 110px;min-height:44px}
