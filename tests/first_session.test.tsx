@@ -131,11 +131,13 @@ describe('the guide of the first session',()=>{
   expect(end(upTo('return',{science:{...science,civil:{...none,specialized:1}}}))).not.toContain('Comece pelo');
  });
  it('stays closed after a double click on "Fechar", whose second click falls on the button of the guide',()=>{
-  const view=render(shell(newEmpire())),at={clientX:600,clientY:25};fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}),{...at,detail:1});expect(guide()).toBeNull();
-  const again=(where:object)=>fireEvent.click(screen.getByRole('button',{name:/^Guia \d\/6$/}),where);again({...at,detail:2});expect(guide()).toBeNull();
-  // Another place, the keyboard and a later click are choices.
-  again({clientX:300,clientY:25,detail:1});expect(guide()).toBeTruthy();fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}),{detail:0});again({detail:0});expect(guide()).toBeTruthy();
-  settle();fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}),{...at,detail:1});settle();again({...at,detail:1});expect(guide()).toBeTruthy();view.unmount();
+  const view=render(shell(newEmpire())),at={clientX:600,clientY:25},close=(how:object)=>{fireEvent.click(within(guide()!).getByRole('button',{name:'Fechar'}),how);expect(guide()).toBeNull();};
+  const again=(where:object)=>fireEvent.click(screen.getByRole('button',{name:/^Guia \d\/6$/}),where);close({...at,detail:1});again({...at,detail:2});expect(guide()).toBeNull();
+  // Another place, the keyboard before or after, and a later click are choices.
+  again({clientX:300,clientY:25,detail:1});expect(guide()).toBeTruthy();settle();
+  close({...at,detail:0});again({...at,detail:1});expect(guide()).toBeTruthy();
+  close({...at,detail:1});again({...at,detail:0});expect(guide()).toBeTruthy();settle();
+  close({...at,detail:1});settle();again({...at,detail:1});expect(guide()).toBeTruthy();view.unmount();
  });
  it('says nothing of a protection that is over',()=>{unprotected();render(shell(upTo('return')));open();expect(document.querySelector('.ux-guide-body')!.textContent).not.toContain('Ninguém pode atacar');});
 });
