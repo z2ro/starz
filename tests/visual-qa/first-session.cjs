@@ -1,5 +1,5 @@
 // Plays the first session on a real local server, by taps and clicks alone: node tests/visual-qa/first-session.cjs ORIGIN WIDTHxHEIGHT FOLDER
-// The server is disposable, at any STARZ_SPEED. The walk does what the guide says and nothing else: each order that it advises must be taken.
+// The server is disposable, at a STARZ_SPEED from 1 to 60: at a higher one a research ends before the walk can count it. The walk does what the guide says and nothing else: each order that it advises must be taken.
 // It writes when each step was reached and how long there was nothing to do. The pictures go to FOLDER.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {launch}=require('../../scripts/visual-qa/browser.cjs');
@@ -17,6 +17,8 @@ let page;
  const close=async()=>{while(await page.locator('dialog[open]').count())await press(page.locator('dialog[open]').last().getByRole('button',{name:'Fechar',exact:true}));};
  const turnTo=async(at,next)=>{await page.waitForTimeout(500);for(let i=0;i<20&&!await at.isVisible();i++){const whole=button(/em tela cheia/);await press(await whole.count()?whole:page.locator(next).filter({visible:true}).first());await page.waitForTimeout(150);}};
  const state=()=>page.evaluate(()=>fetch('/api/state').then(r=>r.json()));
+ // The levels that stand and those under way: a first level may be ready before the walk looks.
+ const levels=async()=>{const s=await state();return Object.values(s.districts).reduce((sum,n)=>sum+n,s.construction.length);};
  const began=()=>(Date.now()-born)/60000,clock=()=>began().toFixed(1)+' min';let born=0;
 
  await page.goto(origin);await press(page.getByRole('button',{name:/independente/}));
@@ -61,10 +63,10 @@ let page;
   const url=new URL(href.replace(/^#?/,''),'http://x');
   if(/Pode fechar o jogo|está chegando|volta em/.test(text))return false;
   if(url.searchParams.get('building')){
-   await go('development');const before=(await state()).construction.length,at=button(/^(Construir|Ampliar) /);await order(at,'.ux-inspector [data-qa-next]');await shot('obra-'+url.searchParams.get('building'));
+   await go('development');const before=await levels(),at=button(/^(Construir|Ampliar) /);await order(at,'.ux-inspector [data-qa-next]');await shot('obra-'+url.searchParams.get('building'));
    // A double click is one order.
    if(phone){await at.tap();await at.tap({timeout:400}).catch(()=>{});}else await at.dblclick();
-   await page.getByText(/^Nível \d+ em obra/).first().waitFor({state:'attached'});assert.equal((await state()).construction.length,before+1,'a double click sends one order');return true;
+   for(let i=0;i<80&&await levels()===before;i++)await page.waitForTimeout(250);await page.waitForTimeout(500);assert.equal(await levels(),before+1,'a double click sends one order');return true;
   }
   if(url.pathname==='/research'){
    await go('research');const at=button(/^Pesquisar /);await order(at,'.research-inspector [data-qa-next]');await shot('pesquisa');const active=async()=>Object.values((await state()).research_domains).filter(j=>j.active).length,before=await active();await press(at);
