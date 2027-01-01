@@ -32,3 +32,15 @@ it('names the ship that a button of the panel opens in the full screen',async()=
  try{mount();fireEvent.click(within(screen.getByRole('group',{name:'Operações'})).getAllByRole('button')[1]);expect(await within(screen.getByLabelText('Dados da frota')).findByRole('button',{name:/^Abrir .+ · ship1 em tela cheia →$/,hidden:true})).toBeInTheDocument();}
  finally{height.mockRestore();box.mockRestore();}
 });
+const fleetless=(yard:number)=>{const state=planetSnapshot();state.ships=[];state.fleets=[];state.districts={...state.districts,orbital_shipyard:yard};render(<MemoryRouter><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'owned'}}/>}><Route path="/" element={<FleetsView/>}/></Route></Routes></MemoryRouter>);};
+it('sends a player without a shipyard to build it first',()=>{
+ fleetless(0);expect(screen.getByText('Construa primeiro o Estaleiro orbital, em Instalações.')).toBeVisible();expect(screen.getByRole('link',{name:'Abrir Instalações'})).toHaveAttribute('href','/development?building=orbital_shipyard');expect(screen.queryByText(/Construa uma Horizon/)).toBeNull();
+});
+it('sends a player with a shipyard to build the first ship',()=>{fleetless(1);expect(screen.getByRole('link',{name:'Construir minha primeira nave'})).toHaveAttribute('href','/shipyard');expect(screen.queryByText(/Construa primeiro/)).toBeNull();});
+it('names a ship without data that a button opens in the full screen',async()=>{
+ const height=vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(40),box=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue({height:100,width:300,top:0,left:0,right:300,bottom:100,x:0,y:0,toJSON:()=>({})});
+ try{const state=planetSnapshot();state.ships=[];state.fleets=[{id:'f',name:'f',ship_ids:['abcdef0123'],status:'TRANSIT',mission:'MOVE',operation:'MOVE',x:0,y:0,destination_x:1,destination_y:0,eta:1,propulsion:'chemical_drive',mode:'NORMAL',fuel_cost:0,fuel_reserve:0,departure_at:0,arrival_at:9e9} as never];
+  render(<MemoryRouter><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'owned'}}/>}><Route path="/" element={<FleetsView/>}/></Route></Routes></MemoryRouter>);
+  expect(await within(screen.getByLabelText('Dados da frota')).findByRole('button',{name:'Abrir nave abcdef01 em tela cheia →',hidden:true})).toBeInTheDocument();
+ }finally{height.mockRestore();box.mockRestore();}
+});
