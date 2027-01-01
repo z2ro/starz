@@ -20,18 +20,20 @@ let page;
  };
  const guide=async()=>{while(await page.locator('dialog[open]').count())await press(page.locator('dialog[open]').last().getByRole('button',{name:'Fechar',exact:true}));const open=button(/^Guia \d\/6$/);await press(open);await dialog.waitFor();},follow=async(name,to)=>{await press(dialog.getByRole('link',{name,exact:true}));await dialog.waitFor({state:'detached'});await page.locator('.px-page-'+to+' .px-view').waitFor();};
  const turnTo=async(at,next)=>{await page.waitForTimeout(500);for(let i=0;i<20&&!await at.isVisible();i++){const whole=button(/em tela cheia/);await press(await whole.count()?whole:page.locator(next).filter({visible:true}).first());await page.waitForTimeout(150);}};
+ const state=()=>page.evaluate(()=>fetch('/api/state').then(r=>r.json())),record=async()=>(await state()).first_session;
  const ticked=count=>page.locator('.px-header-actions').getByText(`Guia ${count}/6`).waitFor({timeout:20000});
 
  await page.goto(origin);await press(page.getByRole('button',{name:/independente/}));
  const name='guia_'+width+'_'+Date.now().toString().slice(-6);await page.getByLabel('Comandante').fill(name);await page.getByLabel(/^Senha/).fill('uma senha bem longa');await shot('criar-conta');await press(page.locator('form button:not([type=button])').first());
  await page.getByText('Guardei o código').waitFor();await press(page.getByText('Guardei o código'));await press(button('Entrar no jogo'));
  // It opens by itself, once.
- await step('Veja o que você produz',0,'etapa-1-producao');await press(dialog.getByRole('button',{name:'Entendi'}));
- await step('Construa a Horizon',1,'etapa-2-horizon');await page.reload();await button('Guia 1/6').waitFor();assert.equal(await dialog.count(),0);await guide();await follow('Ir ao Estaleiro','shipyard');
+ await step('Veja o que você produz',0,'etapa-1-producao');await follow('Ver produção','economy');await ticked(1);await guide();
+ await step('Construa a Horizon',1,'etapa-2-horizon');await page.reload();await button('Guia 1/6').waitFor();assert.equal(await dialog.count(),0);assert.deepEqual(await record(),[]);await guide();await follow('Ir ao Estaleiro','shipyard');
  if(phone)await press(page.locator('.naval-ship-row').filter({hasText:'Horizon',visible:true}).first());
  await shot('estaleiro');await press(button('Construir nave'));await ticked(2);
  await guide();await step('Amplie o Processador',2,'etapa-3-processador');await follow('Ver o Processador','development');await turnTo(button(/^(Construir|Ampliar) Processador/),'.ux-inspector [data-qa-next]');
- await shot('processador');await press(button(/^(Construir|Ampliar) Processador/));await ticked(3);
+ await shot('processador');const twice=button(/^(Construir|Ampliar) Processador/);if(phone){await twice.tap();await twice.tap({timeout:400}).catch(()=>{});}else await twice.dblclick();await ticked(3);
+ const note=page.getByText(/^Nível 2 em obra: pronto em \d/).filter({visible:true});await note.first().waitFor();await button('Pedir também o nível 3').waitFor();assert((await note.first().boundingBox()).y+10<height);assert.equal((await state()).construction.length,1,'a double click sends one order');await shot('processador-pedido');
  await guide();await step('Inicie uma pesquisa',3,'etapa-4-pesquisa');await follow('Ver a pesquisa','research');await turnTo(button(/^Pesquisar Engenharia energética/),'.research-inspector [data-qa-next]');
  await shot('pesquisa');await press(button(/^Pesquisar Engenharia energética/));await ticked(4);
  await guide();await step('Explore um sistema vizinho',4,'etapa-5-espera');const wait=await dialog.locator('.ux-guide-body p').innerText();console.log(size,'espera:',wait);
@@ -60,9 +62,10 @@ let page;
  for(const at of [page.getByText(/^Tempo de viagem/),button(/^Confirmar envio de 1/)]){const box=await at.boundingBox();assert(box&&box.y>=0&&box.y+box.height<=height,'result and order in view');}
  await shot('missao-calculada');await press(button(/^Confirmar envio de 1/));await ticked(5);
  await guide();await step('Receba a nave de volta',5,'etapa-6-viagem');console.log(size,'viagem:',await dialog.locator('.ux-guide-body p').innerText());await press(dialog.getByRole('button',{name:'Fechar',exact:true}));
- // The last step is done with the guide closed.
- await button('Ajuda').waitFor({timeout:90000});await press(button('Ajuda'));await page.getByRole('heading',{name:'Seu império anda sozinho'}).waitFor();await page.waitForTimeout(250);assert(await page.getByText(/^Agora amplie o Processador/).isVisible(),'the end is in view');await shot('fim');console.log(size,'fim:',(await page.locator('.ux-guide-body p').allInnerTexts()).join(' / '));
+ // The last step is done with the guide closed, and its end speaks.
+ await page.getByText('Guia concluído. Veja o que vem depois.').waitFor({timeout:120000});await button('Guia concluído').waitFor();assert.deepEqual(await record(),['ship','processor','research','mission','return']);assert((await state()).fleets.every(f=>f.status==='ARRIVED'),'the ship is at home');await shot('aviso-do-fim');await press(button('Ver'));await page.getByRole('heading',{name:'Seu império anda sozinho'}).waitFor();await page.waitForTimeout(250);assert(await page.getByText(/^Agora amplie o Processador/).isVisible(),'the end is in view');await shot('fim');console.log(size,'fim:',(await page.locator('.ux-guide-body p').allInnerTexts()).join(' / '));
  const reach=await page.evaluate(inspectReach,{whole:true,pans:''});assert.deepEqual(reach.problems,[]);assert.deepEqual(errors,[]);
- const other=await(await browser.newContext({viewport:{width,height},hasTouch:phone,storageState:{cookies:await context.cookies(),origins:[]}})).newPage();await other.goto(origin);await other.getByRole('button',{name:'Ajuda',exact:true}).waitFor();assert.equal(await other.locator('dialog[open]').count(),0);
+ const other=await(await browser.newContext({viewport:{width,height},hasTouch:phone,storageState:{cookies:await context.cookies(),origins:[]}})).newPage();await other.goto(origin);await other.getByRole('button',{name:'Guia concluído',exact:true}).waitFor();assert.equal(await other.locator('dialog[open]').count(),0);
+ await page.reload();await button('Ajuda').waitFor();assert.equal(await page.getByText(/^Guia concluído/).count(),0);
  console.log(size,'6/6, também em outro navegador');await browser.close();
 })().catch(async e=>{console.error(size,e);await page?.screenshot({path:path.join(folder,size+'-falha.png'),timeout:5000}).catch(()=>{});process.exit(1);});

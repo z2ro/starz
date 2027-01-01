@@ -1,0 +1,57 @@
+// Looks at the guide of a new empire, at each of its steps, and at the screens that it leads to, on staged data: npm run build && node tests/visual-qa/guide.cjs FOLDER
+// scripts/visual-qa.cjs walks the screens of empires without this guide, because its dialog would cover them.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),{execFileSync}=require('node:child_process');
+const {launch}=require('../../scripts/visual-qa/browser.cjs');
+const {inspectReach}=require('../../scripts/visual-qa/relations-flow.cjs');
+const ROOT=path.resolve(__dirname,'../..'),DIST=path.join(ROOT,'frontend/dist'),folder=path.resolve(process.argv[2]??path.join(ROOT,'qa-artifacts/guide'));
+const SIZES=[[390,844],[390,650],[360,640],[640,360],[844,390],[768,1024],[820,1180],[1366,768],[1440,900]],STEPS=['ship','processor','research','mission','return'];
+const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.ttf':'font/ttf','.woff2':'font/woff2'};
+(async()=>{
+ const fixtures=JSON.parse(execFileSync(process.env.STARZ_QA_PYTHON||path.join(ROOT,'.venv/bin/python'),[path.join(ROOT,'tests/visual-qa/fixtures.py')],{cwd:ROOT,encoding:'utf8',maxBuffer:5e6,stdio:['ignore','pipe','pipe']})),now=fixtures.now;
+ const horizon=ready_at=>({id:'10000000-0000-4000-8000-000000000000',hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:3,mass:10,ready_at,origin_planet_id:null}),{x,y}=fixtures.empty.state.system;
+ const flight=(operation,change)=>({id:'60000000-0000-4000-8000-000000000001',name:'SURVEY · 1 naves',ship_ids:[horizon().id],mission:operation==='SURVEY'?'SURVEY':'MOVE',operation,status:'TRANSIT',x,y,destination_x:x+1,destination_y:y,departure_at:now-60,arrival_at:now+300,eta:300,propulsion:'chemical_drive',mode:'NORMAL',fuel_cost:9,...change});
+ const work=[{id:'processor',started_at:now-60,complete_at:now+1320}],upTo=(n,change)=>({first_session:STEPS.slice(0,n),ships:[horizon(now-1)],...change});
+ const astro=fixtures.catalog.technologies.find(t=>/Astrofísica/.test(t.name)).id;
+ // The guide opens over any screen: this one draws no planet. Each look: its name, what the state has more, the address, and what must be read there.
+ const looks=[
+  ['1-producao',{first_session:[]},'relations',/Ver produção/],['2-horizon',{first_session:['processor']},'relations',/Ir ao Estaleiro/],['3-processador',upTo(1),'relations',/Ver o Processador/],['4-pesquisa',upTo(2),'relations',/Ver a pesquisa/],
+  ['5-sem-nave',upTo(3,{ships:[]}),'relations',/Falta a Horizon/],['5-montagem',upTo(3,{ships:[horizon(now+900)],construction:work,stocks:{...fixtures.empty.state.stocks,refined_alloy:4000,components:1800}}),'relations',/amplie o Extrator/],['5-explorar',upTo(3),'relations',/Toque em um sistema apagado/],
+  ['6-ida',upTo(4,{fleets:[flight('SURVEY')]}),'relations',/a estrela acende no mapa/],['6-volta',upTo(4,{fleets:[flight('RETURN',{x:x+1,destination_x:x})]}),'relations',/toque na estrela que acendeu/],
+  ['7-fim',upTo(5),'relations',/Seu império anda sozinho/,'Ver'],
+  ['obra',{first_session:null,construction:work},'development?building=processor',/Nível 2 em obra: pronto em 22min/,'panel'],['pesquisa-falta',{first_session:null},'research?tech='+astro,/^Falta: /m,'panel'],['producao',{first_session:null,stocks:{...fixtures.empty.state.stocks,refined_alloy:40,components:10}},'economy',/Faltam/,'panel'],
+ ];
+ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://x').pathname,file=path.join(DIST,name==='/'?'index.html':name.replace(/^\/static\//,''));if(!file.startsWith(DIST)||!fs.existsSync(file)){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':mime[path.extname(file)]??'text/html'});res.end(fs.readFileSync(file));});
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));const origin='http://127.0.0.1:'+server.address().port,browser=await launch(['--disable-gpu-compositing','--disable-gpu-rasterization']),failures=[];fs.mkdirSync(folder,{recursive:true});
+ const walk=async([name,change,route,read,act],[width,height])=>{
+  const phone=width<=900||height<=500,context=await browser.newContext({viewport:{width,height},hasTouch:phone,reducedMotion:'reduce'}),page=await context.newPage(),where=`${name} ${width}x${height}`,found=new Set();page.setDefaultTimeout(8000);page.on('pageerror',e=>found.add(e.message));
+  try{
+   const f=structuredClone(fixtures.empty);Object.assign(f.state,change);f.universe.players[0].protected_until=now+600000;f.universe.buildings=f.universe.buildings.map(b=>change.construction?.some(j=>j.id===b.id)?{...b,level:b.level+1,next_level:b.next_level+1,production_multiplier:(b.level+2)*1.08**(b.level+1),cost:Object.fromEntries(Object.entries(b.cost).map(([r,n])=>[r,Math.ceil(n*1.6)]))}:b);
+   const answers={'/api/auth/me':{username:'VISUAL_QA_FIXTURE',empire_id:f.universe.empire_id,has_recovery_code:true},'/api/catalog':fixtures.catalog,'/api/state':f.state,'/api/universe':f.universe,'/api/galaxy':f.galaxy,'/api/universe/stellar':f.stellar,'/api/universe/stellar/custody':f.stellar_custody};
+   await context.route('**/api/**',r=>{const json=answers[new URL(r.request().url()).pathname];return json?r.fulfill({json}):r.fulfill({status:404,json:{detail:'No fixture.'}});});
+   await page.goto(origin+'/#/'+route);await page.locator('.px-view').waitFor({timeout:20000});
+   const press=at=>phone?at.tap():at.click(),seen=[];
+   if(act==='Ver'){await page.getByText('Guia concluído. Veja o que vem depois.').waitFor();await page.locator('.px-header-actions').getByText('Guia concluído').waitFor();await page.waitForTimeout(300);const r=await page.evaluate(inspectReach,{whole:true,pans:'.map-pan',part:'.toast'});for(const p of r.problems)found.add('message · '+p);await page.screenshot({path:path.join(folder,`${name}-aviso-${width}x${height}.png`)});await press(page.getByRole('button',{name:'Ver',exact:true}));}
+   if(act==='panel'&&phone)for(const tab of ['Ampliação','Pesquisa e plano','Detalhe']){const at=page.getByRole('tab',{name:tab,exact:true}).filter({visible:true});if(await at.count())await press(at);}
+   if(act==='panel'){await page.waitForTimeout(500);const review=page.getByRole('button',{name:/^(Revisar|Ver custo e pesquisar)$/}).filter({visible:true});if(await review.count())await press(review.first());}
+   else await page.getByRole('dialog').waitFor();
+   let shots=0;
+   /** Every page, and what a page opens in the full screen. */
+   const pages=async open=>{
+    for(let n=1;n<=12;n++){
+     await page.waitForTimeout(350);const scope=page.locator(open||act!=='panel'?'dialog[open]':'.ux-inspector').last(),part=open||act!=='panel'?undefined:'.ux-inspector';
+     const r=await page.evaluate(inspectReach,{whole:true,pans:'.map-pan',part});for(const p of [...r.problems,...(width<=700||height<=500||!part?r.small:[])])if(phone||!/: \d+×\d+$/.test(p))found.add(`p${n} · ${p}`);
+     seen.push(await scope.innerText());await page.screenshot({path:path.join(folder,`${name}-${++shots}-${width}x${height}.png`)});
+     // Two texts of a price are not drawn over each other.
+     for(const p of await page.evaluate(()=>[...document.querySelectorAll('.ux-costs li')].flatMap(li=>{const boxes=[...li.querySelectorAll('span,strong,small')].map(el=>{const range=document.createRange();range.selectNodeContents(el);return [el.textContent,range.getBoundingClientRect()];}).filter(([,b])=>b.width);return boxes.flatMap(([a,p],i)=>boxes.slice(i+1).filter(([,q])=>p.left<q.right-1&&q.left<p.right-1&&p.top<q.bottom-2&&q.top<p.bottom-2).map(([b])=>`${a} over ${b}`));})))found.add(p);
+     const full=scope.getByRole('button',{name:/em tela cheia/}).filter({visible:true});if(!open&&await full.count()){await press(full.first());await pages(true);await press(page.locator('dialog[open]').last().getByRole('button',{name:'Fechar',exact:true}));}
+     const next=scope.locator('[data-qa-next]').filter({visible:true}).first();if(!await next.count()||await next.isDisabled())break;await press(next);
+    }
+   };
+   await pages(act==='panel'&&await page.locator('dialog[open]').count()>0);
+   if(!read.test(seen.join('\n')))found.add('not read: '+read);
+  }catch(e){found.add(e.message.split('\n')[0]);}
+  if(found.size)failures.push(`${where}: ${[...found].slice(0,5).join(' | ')}`);await context.close();
+ };
+ const only=process.argv[3],queue=looks.filter(l=>!only||l[0]===only).flatMap(l=>SIZES.map(s=>[l,s])),total=queue.length;await Promise.all(Array.from({length:5},async()=>{for(let next;(next=queue.shift());)await walk(...next);}));
+ await browser.close();server.close();for(const f of failures)console.error(f);console.log(`${total-failures.length} of ${total} looks at the guide passed.`);assert.deepEqual(failures,[]);
+})().catch(e=>{console.error(e.message.slice(0,300));process.exit(1);});
