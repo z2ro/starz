@@ -214,6 +214,8 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
    await tabs('');if(await tab('Ampliação').count())await press(tab('Ampliação'),'aviso');
    const review=button(page.locator('.px-page'),/em tela cheia/);if(await review.count())await press(review,'aviso');
    const order=(await scope()).locator('.build-review .button').first();if(who!=='populated'&&await order.isDisabled())return;
+   // The button is disabled while the page asks for its costs again.
+   for(let n=0;n<100&&await order.isDisabled();n++){await page.waitForTimeout(50);await pause();}
    refuse(true);await press(order,'aviso');await answered();await pause(800);refuse(false);
    while(await page.locator('dialog[open]').count())await close('aviso');
    const toast=page.locator('.toast');
