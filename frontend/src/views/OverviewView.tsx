@@ -14,6 +14,7 @@ import { SectionHeader } from '../components/ui/SectionHeader';
 import type { ShellContext } from '../components/shell/AppShell';
 import type { IconName } from '../visual/IconRegistry';
 import { useMedia } from './useMedia';
+import { advisor } from '../universe/experience';
 
 type StrategicAction = { title: string; detail: string; to: string; icon: IconName; tone?: 'warning' | 'research' | 'active' };
 
@@ -31,7 +32,10 @@ export function OverviewView() {
   const selectedWorldId = activePlanetId ?? state.active_planet?.id;
   const actions: StrategicAction[] = [], empty = !Object.values(state.districts).some(level => level > 0);
   if (empty && state.capacities.construction_slots_available > 0) actions.push({ title: 'Construa o Campo solar', detail: 'O planeta ainda não tem nada. A energia vem primeiro.', to: '/development?building=solar_field', icon: 'energy', tone: 'active' });
-  else if (!state.districts.research_lab && worlds.length < 2) actions.push({ title: 'Sem Centro de Pesquisa', detail: 'Construa um em Instalações para começar a pesquisar.', to: '/development?building=research_lab', icon: 'research', tone: 'research' });
+  else if (!state.districts.research_lab && worlds.length < 2) {
+    const { text, path } = advisor(catalog, state, state.observed_at ?? Date.now() / 1000).build('research_lab');
+    actions.push({ title: 'Sem Centro de Pesquisa', detail: text, to: path, icon: 'research', tone: 'research' });
+  }
   else if (!state.research.active) actions.push({ title: 'Pesquisa inativa', detail: 'Nenhum programa científico está em andamento.', to: '/research', icon: 'research', tone: 'research' });
   if (!empty && state.capacities.construction_slots_available > 0) actions.push({ title: 'Capacidade de construção disponível', detail: `${fmt(state.capacities.construction_slots_available)} equipe(s) de construção livre(s) no planeta atual.`, to: '/development', icon: 'operations', tone: 'active' });
   if (state.capacities.shipyard_slots_available > 0) actions.push({ title: 'Estaleiro disponível', detail: `${fmt(state.capacities.shipyard_slots_available)} vaga(s) de montagem livre(s).`, to: '/shipyard', icon: 'shipyard', tone: 'active' });

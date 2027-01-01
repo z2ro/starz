@@ -1,23 +1,20 @@
 """An account starts with nothing built and can always build its base."""
 import json
 import os
-import random
 import unittest
-from copy import deepcopy
 from math import ceil
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from starz import api
-from starz.data import Catalog, DataValidationError
+from starz.data import DataValidationError
 from starz.db import models as m
-from starz.defenses import build_defense
-from starz.economy import recruit_cost
 from starz.persistent.service import PersistentStore
 from starz.progression import LANDED, LANDED_TIME, building_quote, research_quote
 from starz.simulation import FIRST_BUILDINGS, Engine
 from tests.universe_state import BASE, new_engine, universe_catalog
+import guide_probe
 import test_empire_lifecycle as sql_fixtures
 
 ADVICE = Path(__file__).parent / 'fixtures' / 'guide-advice.json'
@@ -121,68 +118,50 @@ class Start(unittest.TestCase):
         self.assertEqual(research_quote(self.catalog, self.state, 'energy_engineering')['requirements'], [])
 
 
-def accepts(order):
-    """True when the server takes the order. Nothing of it stays."""
-    try:
-        order()
-        return True
-    except DataValidationError:
-        return False
+# Moments of players of tests/guide_probe.py, as (player, stop). In each, the guide or Visão geral says something that it says in none of the others.
+MOMENTS = (
+    (1, 0), (3, 0), (5, 4), (6, 1), (8, 1), (8, 4), (9, 1), (9, 6), (11, 3), (13, 4), (17, 1), (23, 2), (24, 6), (25, 3), (27, 3), (28, 5), (35, 2),
+    (35, 3), (36, 0), (36, 4), (37, 5), (38, 3), (43, 2), (49, 3), (49, 4), (50, 1), (52, 4), (54, 4), (54, 6), (61, 5), (70, 4), (70, 6), (79, 1),
+    (83, 4), (84, 2), (93, 1), (94, 0), (101, 2), (101, 3), (103, 1), (103, 6), (119, 0), (120, 4), (120, 6), (126, 6), (128, 3), (139, 4), (139, 6),
+    (142, 6), (146, 2), (146, 3), (149, 2), (149, 3), (152, 5), (156, 4), (159, 1), (160, 7), (161, 5), (168, 5), (169, 2), (173, 0), (186, 4), (186,
+    5), (197, 4), (198, 3), (203, 6), (213, 0), (238, 5), (244, 6), (256, 4), (267, 1), (267, 5), (271, 3), (274, 3), (285, 2), (287, 5), (291, 4),
+    (312, 6), (340, 3), (357, 1), (360, 3), (362, 1), (365, 5), (375, 5), (406, 2), (418, 6), (424, 2), (426, 4), (428, 4), (477, 2), (482, 6), (487,
+    4), (491, 4), (494, 2), (508, 2), (510, 4), (511, 6), (513, 0), (526, 0), (526, 3), (554, 6), (555, 6), (578, 1), (587, 1), (593, 5), (601, 3),
+    (602, 0), (605, 4), (609, 1), (614, 3), (614, 4), (617, 5), (625, 4), (650, 6), (652, 6), (666, 3), (666, 6), (680, 6), (1271, 6))
 
 
-def newcomer(catalog, seed):
-    """A new empire after some orders and waits at random."""
-    chance, e = random.Random(seed), new_engine(catalog, bare=True)
-    now = 0
-    if seed % 2:  # Half of them follow the guide for a while, so that its later steps come up too.
-        for key in ('solar_field', 'orbital_shipyard', 'civil_district', 'solar_field', 'ore_extractor', 'research_lab', 'processor')[:chance.randint(2, 7)]:
-            now = e.build(key, now)['complete_at']
-            e.advance(now)
-    habits = chance.choice((('build',), ('build', 'build', 'demolish'), ('build', 'build', 'ship', 'recruit', 'research'), ('build', 'demolish', 'ship', 'recruit', 'defense')))
-    for _ in range(chance.choice((0, 3, 8, 20, 45))):
-        act, key = chance.choice(habits), chance.choice((*sorted(FREE), 'solar_field', 'civil_district', 'storage_depot'))
-        accepts({'build': lambda: e.build(key, now), 'demolish': lambda: e.demolish(key, now), 'ship': lambda: e.build_ship(now=now), 'research': lambda: e.research('energy_engineering', now),
-                 'defense': lambda: build_defense(e, 'point_defense', 5), 'recruit': lambda: welcome(e, 10)}[act])
-        now += chance.choice((0, 30, 300, 3600))
-        e.advance(now)
-    if chance.random() < .3:
-        e.state.stocks.update({r: n * chance.choice((0, .1, 1)) for r, n in e.state.stocks.items()})
-    return e
-
-
-def welcome(e, people):
-    """``POST /api/universe/recruit``."""
-    if e.state.population_total + people > api.state_snapshot(e)['population']['capacity']:
-        raise DataValidationError('Capacidade habitacional insuficiente.')
-    e._pay(recruit_cost(people, 0))
-    e.state.population_total += people
-
-
-def advice_case(catalog, seed):
-    """What the guide reads, and the orders that the server takes then."""
-    e = newcomer(catalog, seed)
-    state, now = json.loads(json.dumps(api.state_snapshot(e))), e.state.last_updated
-    takes = lambda order: accepts(lambda: order(deepcopy(e)))
-    fields = ('observed_at', 'stocks', 'districts', 'capacities', 'population', 'empire_levels', 'first_session', 'speed')
+def advice_case(engine):
+    """What the screens read, and the orders that the server takes then."""
+    state, now = json.loads(json.dumps(api.state_snapshot(engine))), engine.state.last_updated
+    accepted = lambda kind, key=None: guide_probe.place(engine, kind, key) is None
+    fields = ('observed_at', 'stocks', 'districts', 'population', 'empire_levels', 'first_session', 'speed')
+    # The engine numbers ships and fleets at random.
+    names = {item['id']: f'{kind}-{i}' for kind in ('ship', 'fleet') for i, item in enumerate(state[f'{kind}s'])}
+    short = lambda item, keys: {key: item[key] for key in keys if key in item}
     return {'state': {key: state[key] for key in fields} | {
-        'construction': [{key: job[key] for key in ('id', 'complete_at')} for job in state['construction']],
-        'defenses': {'units': [], 'ammunition': {}, 'queue': [{key: job[key] for key in ('type', 'complete_at')} for job in state['defenses']['queue']]},
-        'research': {'completed': state['research']['completed']}, 'research_domains': {key: {'active': job['active']} for key, job in state['research_domains'].items()},
-        'ships': [{'id': f'ship-{i}', 'hull_id': ship['hull_id'], 'ready_at': ship['ready_at']} for i, ship in enumerate(state['ships'])], 'fleets': [],
-        'building_quotes': {key: {name: quote[name] for name in ('cost', 'asks_free_capacity') if name in quote} for key, quote in state['building_quotes'].items() if key in FREE}},
-        'takes': {'build': [key for key in sorted(FREE) if takes(lambda e: e.build(key, now))],
-                  'research': [tech.id for tech in catalog.items['technologies'].values() if tech.tier == 1 and takes(lambda e: e.research(tech.id, now))],
-                  'recruit': takes(lambda e: welcome(e, 10)), 'ship': takes(lambda e: e.build_ship(now=now))}}
+        'capacities': short(state['capacities'], ('energy_generation', 'energy_consumption', 'energy_coverage', 'workforce_coverage', 'construction_slots_available', 'shipyard_slots_available')),
+        'system': short(state['system'], ('x', 'y')), 'active_planet': state['active_planet'], 'research': short(state['research'], ('active', 'completed')),
+        'construction': [short(job, ('id', 'complete_at')) for job in state['construction']],
+        'defenses': {'units': [], 'ammunition': {}, 'queue': [short(job, ('type', 'complete_at')) for job in state['defenses']['queue']]},
+        'research_domains': {key: {'active': job['active']} for key, job in state['research_domains'].items()},
+        'ships': [short(ship, ('hull_id', 'propulsion_id', 'fuel_id', 'mass', 'ready_at', 'system_x', 'system_y', 'planet_id')) | {'id': names[ship['id']]} for ship in state['ships']],
+        'fleets': [short(fleet, ('x', 'y', 'destination_x', 'destination_y', 'status', 'operation', 'departure_at', 'arrival_at', 'fuel_reserve')) | {'id': names[fleet['id']], 'ship_ids': [names[ship] for ship in fleet['ship_ids']]} for fleet in state['fleets']],
+        'building_quotes': {key: short(quote, ('cost', 'asks_free_capacity')) for key, quote in state['building_quotes'].items() if key in FREE}},
+        'takes': {'build': [key for key in state['building_quotes'] if accepted('build', key)], 'demolish': [key for key, level in state['districts'].items() if level and accepted('demolish', key)],
+                  'research': [tech.id for tech in engine.catalog.items['technologies'].values() if tech.tier == 1 and accepted('research', tech.id)],
+                  'recruit': accepted('recruit', 10), 'ship': accepted('ship'), 'explore': accepted('explore')}}
 
 
 def advice_file():
-    catalog = Catalog.load('game_data', 'persistent_data')
+    catalog = universe_catalog()
+    stops = {seed: {stop for player, stop in MOMENTS if player == seed} for seed, _ in MOMENTS}
     pick = lambda group, chosen, names: [{name: value for name, value in item.model_dump(mode='json').items() if name in names} for item in catalog.items[group].values() if chosen(item)]
     return {'catalog': {
-        'districts': pick('districts', lambda d: d.id in FREE, ('id', 'name', 'cost', 'workforce', 'energy_consumption', 'builds_without_free_workers')),
-        'technologies': pick('technologies', lambda t: t.tier == 1, ('id', 'name', 'cost', 'tier', 'kind', 'domain', 'requires', 'level_requires', 'infrastructure', 'level_cost_growth')),
-        'ships': pick('ships', lambda s: s.id == 'scout_hull', ('id', 'name', 'cost', 'crew')), 'resources': [], 'fuels': [], 'propulsion': [], 'travel_modes': []},
-        'cases': [advice_case(catalog, seed) for seed in range(60)]}
+        'districts': pick('districts', lambda d: d.id != 'orbital_battery', ('id', 'name', 'cost', 'workforce', 'energy_consumption', 'processing', 'builds_without_free_workers', 'last_level_stays')),
+        'technologies': pick('technologies', lambda t: t.tier == 1, ('id', 'name', 'cost', 'tier', 'kind', 'domain', 'requires', 'level_requires', 'infrastructure', 'level_cost_growth', 'effects', 'milestones')),
+        'ships': pick('ships', lambda s: 'chemical_drive' in s.compatible_propulsion, ('id', 'name', 'cost', 'crew', 'role')), 'resources': pick('resources', bool, ('id', 'name')), 'defenses': pick('defenses', lambda d: d.id == 'point_defense', ('id', 'name')),
+        'fuels': pick('fuels', bool, ('id', 'name', 'energy_density')), 'propulsion': pick('propulsion', lambda p: p.id == 'chemical_drive', ('id', 'name', 'fuel_efficiency')), 'travel_modes': pick('travel_modes', lambda t: t.id == 'NORMAL', ('id', 'name', 'fuel_modifier'))},
+        'cases': [advice_case(engine) for seed, wanted in stops.items() for stop, engine in enumerate(guide_probe.life(catalog, seed)) if stop in wanted]}
 
 
 class Advice(unittest.TestCase):

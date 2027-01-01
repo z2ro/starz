@@ -339,9 +339,8 @@ describe('a planet with nothing built',()=>{
   empty();delete (mocks.context.state as State).building_quotes!.civil_district;installation('civil_district');expect(detail()).not.toHaveTextContent('equipe(s) de construção');cleanup();
   empty({civil_district:1});(mocks.context.state as State).building_quotes!.civil_district={cost:{},duration:32,level:1,next_level:2};installation('civil_district');expect(detail()).toHaveTextContent('+1 equipe(s) de construção');
  });
- it('says to build a civil district for more people where there is none, and to enlarge the one that stands',()=>{
-  const full=(districts:Record<string,number>)=>{empty(districts);Object.assign((mocks.context.state as State).population,{total:100,capacity:100});render(<MemoryRouter><DevelopmentView/></MemoryRouter>);};
-  full({});expect(screen.getByText('Construa um Distrito civil antes de acolher mais habitantes.')).toBeTruthy();cleanup();full({civil_district:1});expect(screen.getByText('Amplie um Distrito civil antes de acolher mais habitantes.')).toBeTruthy();
+ it('names what gives more houses, and orders nothing: the district may be refused too',()=>{
+  empty();Object.assign((mocks.context.state as State).population,{total:100,capacity:100});render(<MemoryRouter><DevelopmentView/></MemoryRouter>);expect(screen.getByText('Não há casa para mais 10 habitantes. O Distrito civil dá mais lugares.')).toBeTruthy();
  });
  it('goes to the installation of a link that is followed from this screen',()=>{
   empty({solar_field:1});render(<MemoryRouter initialEntries={['/development?building=solar_field']}><Link to="/development?building=orbital_shipyard">Ver o Estaleiro</Link><DevelopmentView/></MemoryRouter>);
@@ -352,9 +351,9 @@ describe('a planet with nothing built',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Gerar recursos'}));expect(within(detail()).getByRole('heading',{name:'Extrator de ferrita'})).toBeTruthy();follow();expect(within(detail()).getByRole('heading',{name:/Estaleiro/})).toBeTruthy();
  });
  it('asks for energy only where the server does',()=>{
-  empty();render(<MemoryRouter initialEntries={['/development?building=orbital_shipyard']}><DevelopmentView/></MemoryRouter>);expect(detail()).toHaveTextContent('de energia livre. Construa um Campo solar.');expect(screen.getByRole('button',{name:/^Construir Estaleiro/})).toBeDisabled();cleanup();
+  empty();render(<MemoryRouter initialEntries={['/development?building=orbital_shipyard']}><DevelopmentView/></MemoryRouter>);expect(detail()).toHaveTextContent('de energia livre; há 0. O Campo solar dá mais.');expect(screen.getByRole('button',{name:/^Construir Estaleiro/})).toBeDisabled();cleanup();
   render(<MemoryRouter initialEntries={['/development?building=processor']}><DevelopmentView/></MemoryRouter>);expect(screen.getByRole('button',{name:/^Construir Processador/})).toBeEnabled();cleanup();
-  empty({solar_field:1});installation('orbital_shipyard');expect(detail()).toHaveTextContent('de energia livre. Amplie um Campo solar.');
+  empty({solar_field:1});installation('orbital_shipyard');expect(detail()).toHaveTextContent('de energia livre; há 0. O Campo solar dá mais.');
  });
  it('asks for free workers only where the server does, in the panel and in the list',()=>{
   const nobody=()=>{empty({solar_field:1});const s=mocks.context.state as State;s.population.available=0;s.capacities.energy_generation=20;};
