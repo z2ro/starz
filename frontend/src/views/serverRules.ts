@@ -27,8 +27,14 @@ const rawOf = (catalog: Catalog, state: State, fleet: Fleet, to: Place) => sum(f
 /** Fuel that this fleet needs from where it stands to a place: `way_home` in starz/persistent/service.py. NaN when the state lacks one of its ships. */
 export const fuelTo = (catalog: Catalog, state: State, fleet: Fleet, to: Place) => paid(catalog, state, rawOf(catalog, state, fleet, to));
 
+/**
+ * The fleets that stand still although their last order is open: it failed and the server set it aside (starz/persistent/set_aside.py).
+ * The server refuses a new order for them and prices the return by the open one. The order of a fleet on its way is not due yet.
+ */
+export const setAside = (missions: { fleet_id: string; due_at: number }[], now: number) => missions.filter(order => order.due_at <= now).map(order => order.fleet_id);
+
 type World = NonNullable<State['planets']>[number];
-export type Stranded = { refusal: string; /** What the player can do, one step after the other. */ help?: string[]; /** What the way back takes, and what the fleet has. */ numbers?: string; /** Own planet that the next mission should reinforce. */ target?: string;
+export type Stranded = { /** Why the return is blocked. Without it the server decides. */ refusal?: string; /** What the player can do, one step after the other. */ help?: string[]; /** What the way back takes, and what the fleet has. */ numbers?: string; /** Own planet that the next mission should reinforce. */ target?: string;
   /** All fleets that go together from the selected planet, when this one needs the fuel of others. */ together?: string[]; /** The fleet that has to come first. */ second?: Second };
 /** `count` ships of a class from one own planet to the place of the stranded fleet; `launch` is what `from` pays for them. */
 export type Second = { count: number; hull: string; from: string; launch: number };
@@ -88,7 +94,7 @@ function rescue(catalog: Catalog, state: State, fleet: Fleet, worlds: World[], h
 /**
  * Why the server refuses the return of an arrived fleet for its fuel, and what helps.
  * `berth` is the own planet where the fleet stands, null when it stands on none, undefined while that is not known.
- * `held` are the fleets that a core holds: they take no order.
+ * `held` are the fleets that take no order: a core holds them, or their last order was set aside.
  */
 export function stranded(catalog: Catalog, state: State, fleet: Fleet, berth: string | null | undefined, number: (n: number) => string, held: string[] = []): Stranded | undefined {
   const lack = lacksFuel(catalog, state, fleet);

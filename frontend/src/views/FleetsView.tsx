@@ -1,7 +1,7 @@
 import {WorkspaceHeader} from '../pixel-command/master/MasterUI';
 import {ContentPages} from '../pixel-command/ContentPages';
 import {apiRequest} from '../api/client';
-import {useQueries,useQueryClient} from '@tanstack/react-query';
+import {useQueries,useQuery,useQueryClient} from '@tanstack/react-query';
 import { Progress } from '../components/ui/Progress';
 import { Icon } from '../components/ui/Icon';
 import { OperationsView } from '../universe/OperationsView';
@@ -18,7 +18,7 @@ import type { Fleet } from '../types/game';
 import type { Universe } from '../universe/types';
 import { useMedia } from './useMedia';
 import { CardPager, cardPages, useCardsPerPage } from './CardPages';
-import { berthsToAsk, stranded, type Stranded } from './serverRules';
+import { berthsToAsk, setAside, stranded, type Stranded } from './serverRules';
 import { saveMissionDraft } from '../universe/missionDraft';
 
 export function FleetWorkspace(){
@@ -37,15 +37,20 @@ function recallRefusal(fleet: Fleet): Stranded | undefined {
   if (operation === 'COLONIZE') return { refusal: 'Colonizando: não pode voltar.' };
   return fleet.fuel_reserve !== undefined && fleet.fuel_reserve < fleet.fuel_cost ? { refusal: 'Falta combustível para voltar.' } : undefined;
 }
-/** Only a fleet that arrived can be held with a core, or lack the fuel from where it stands, so only then the server is asked. */
+/** Only a fleet that arrived can be held with a core, have an order that was set aside, or lack the fuel from where it stands, so only then the server is asked. */
 function ArrivedOrders({ fleet, planetId, children }: { fleet: Fleet; planetId?: string; children: (refusal?: Stranded, held?: boolean) => ReactNode }) {
   const { state, catalog } = useOutletContext<ShellContext>(), berths = berthsToAsk(catalog, state, fleet);
   const locked = (useCustody(planetId).data?.operations ?? []).filter(item => item.status === 'returning' && item.held_reason).map(item => item.fleet_id!), held = locked.includes(fleet.id);
+  // Asked again after each arrival: an answer from before it still has the order of a fleet that only arrived.
+  const arrival = Math.max(...state.fleets.filter(item => item.status === 'ARRIVED').map(item => item.arrival_at));
+  const open = useQuery({ queryKey: ['universe', 'orders', arrival], queryFn: () => apiRequest<Universe>('/api/universe'), refetchInterval: 10000 }).data?.missions, failed = setAside(open ?? [], state.observed_at ?? Date.now() / 1000);
   // The state does not say on which planet a fleet stands; the defenders of each planet do.
   const answers = useQueries({ queries: berths.map(world => ({ queryKey: ['universe', world.id], queryFn: () => apiRequest<Universe>(`/api/universe?planet_id=${world.id}`), refetchInterval: 10000 })) });
   if (held) return children({ refusal: 'Retida no transporte do núcleo.' }, true);
+  if (!open) return children();
+  if (failed.includes(fleet.id)) return children({ help: ['A última ordem não pôde ser concluída: chame a frota de volta ou avise o administrador.'] }, true);
   const at = answers.findIndex(answer => answer.data?.defenses?.ships?.some(ship => fleet.ship_ids.includes(ship.id)));
-  return children(stranded(catalog, state, fleet, at >= 0 ? berths[at].id : answers.every(answer => answer.data) ? null : undefined, n => fmt(n, 1), locked));
+  return children(stranded(catalog, state, fleet, at >= 0 ? berths[at].id : answers.every(answer => answer.data) ? null : undefined, n => fmt(n, 1), [...locked, ...failed]));
 }
 const shipCount = (n: number) => `${n} nave${n === 1 ? '' : 's'}`;
 /** Fleet cards that leave room for the panel: fewer on a phone, down to one on a short phone. */
@@ -83,7 +88,7 @@ export function FleetsView() {
     const mission = refusal?.together ? 'REINFORCE' : 'MOVE', target = refusal?.together ? refusal.target! : '';
     return <Link className="button primary" to="/fleets?plan=1" onClick={() => saveMissionDraft(activePlanetId!, { ids, mission, target, x: fleet.x, y: fleet.y, index: 0, resource: 'raw_ore', amount: 20 })}>{refusal?.together ? `Nova missão com as ${refusal.together.length} frotas` : `Reposicionar ${ids.length} ${hullOf(ids[0])?.name}`}</Link>;
   };
-  const orders = (fleet: Fleet, refusal?: Stranded, held?: boolean) => <div className="fleet-actions">{fleet.status==='ARRIVED'&&!held&&(advised(fleet, refusal) ?? <Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}${refusal?.target ? `&mission=REINFORCE&target=${encodeURIComponent(refusal.target)}` : ''}`}>Nova missão com esta frota</Link>)}{refusal && <p>{refusal.refusal}</p>}<button type="button" disabled={recalling || !!refusal} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>;
+  const orders = (fleet: Fleet, refusal?: Stranded, held?: boolean) => <div className="fleet-actions">{fleet.status==='ARRIVED'&&!held&&(advised(fleet, refusal) ?? <Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}${refusal?.target ? `&mission=REINFORCE&target=${encodeURIComponent(refusal.target)}` : ''}`}>Nova missão com esta frota</Link>)}{refusal?.refusal && <p>{refusal.refusal}</p>}<button type="button" disabled={recalling || !!refusal?.refusal} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>;
   const cards = [
     ...state.fleets.map(item => ({ key: item.id, hull: hullOf(item.ship_ids[0]), title: missionOf(item), count: item.ship_ids.length, state: item.status === 'TRANSIT' ? 'transit' : 'arrived', text: item.status === 'TRANSIT' ? `Chega em ${duration(item.eta)}` : `Em ${item.x}:${item.y}`, progress: item.status === 'TRANSIT' ? progressOf(item) : undefined })),
     ...(free.length ? [{ key: 'free', hull: hullOf(free[0].id), title: 'Naves disponíveis', count: ready.length, state: ready.length ? 'ready' : 'waiting', text: ready.length < free.length ? `Mais ${free.length - ready.length} em montagem` : 'Prontas para missão', progress: undefined }] : []),

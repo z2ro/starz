@@ -4,7 +4,8 @@ import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {ShipyardView} from '../frontend/src/views/ShipyardView';
 import {FleetsView} from '../frontend/src/views/FleetsView';
-import {assemblySeconds,berthsToAsk,fuelTo,stranded} from '../frontend/src/views/serverRules';
+import {apiRequest} from '../frontend/src/api/client';
+import {assemblySeconds,berthsToAsk,fuelTo,setAside,stranded} from '../frontend/src/views/serverRules';
 import {ReportsBoard} from '../frontend/src/universe/relations/ReportsBoard';
 import {BattleDetails} from '../frontend/src/universe/BattleDetails';
 import {VISUAL_ASSETS} from '../frontend/src/visual/AssetRegistry';
@@ -15,11 +16,11 @@ import type {Catalog,Fleet,State} from '../frontend/src/types/game';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import apiCatalog from './fixtures/fleet-api-catalog.json';
 import rules from './fixtures/screenRules.json';
-const mock=vi.hoisted(()=>({berths:{} as Record<string,string[]>,waiting:[] as string[],held:[] as string[],custody:[] as object[],universe:{} as unknown}));
+const mock=vi.hoisted(()=>({berths:{} as Record<string,string[]>,waiting:[] as string[],held:[] as string[],custody:[] as object[],universe:{} as unknown,orders:{1:[]} as Record<number,{fleet_id:string;due_at:number}[]>}));
 vi.mock('../frontend/src/api/client',()=>({apiRequest:vi.fn()}));
-vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>queryKey[0]==='stellar-custody'?{data:{operations:mock.held.map(fleet_id=>({status:'returning',held_reason:'x',fleet_id})).concat(mock.custody as never[])}}:{data:mock.universe},useQueries:({queries}:{queries:{queryKey:string[]}[]})=>queries.map(({queryKey})=>mock.waiting.includes(queryKey[1])?{}:{data:{defenses:{ships:(mock.berths[queryKey[1]]??[]).map(id=>({id}))}}})}));
+vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>queryKey[0]==='stellar-custody'?{data:{operations:mock.held.map(fleet_id=>({status:'returning',held_reason:'x',fleet_id})).concat(mock.custody as never[])}}:queryKey[1]==='orders'?{data:mock.orders[Number(queryKey[2])]&&{missions:mock.orders[Number(queryKey[2])]}}:{data:mock.universe},useQueries:({queries}:{queries:{queryKey:string[]}[]})=>queries.map(({queryKey})=>mock.waiting.includes(queryKey[1])?{}:{data:{defenses:{ships:(mock.berths[queryKey[1]]??[]).map(id=>({id}))}}})}));
 vi.mock('../frontend/src/components/ships/ShipPreview',()=>({ShipPreview:({action}:{action?:React.ReactNode})=>action??null}));
-afterEach(()=>{cleanup();Object.assign(mock,{berths:{},waiting:[],held:[],custody:[],universe:{}});sessionStorage.clear();});
+afterEach(()=>{cleanup();Object.assign(mock,{berths:{},waiting:[],held:[],custody:[],universe:{},orders:{1:[]}});sessionStorage.clear();});
 const serverCatalog=rules.catalog as unknown as Catalog,catalog={...apiCatalog,technologies:rules.catalog.technologies.map(t=>({...t,unlocks:[]}))} as unknown as Catalog;
 const show=(view:React.ReactNode,state:State)=>render(<MemoryRouter><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:state.active_planet?.id,setFeedback:vi.fn(),execute:vi.fn()}}/>}><Route path="/" element={view}/></Route></Routes></MemoryRouter>);
 
@@ -103,6 +104,33 @@ describe('a fleet that cannot come home',()=>{
   mock.held=[];mock.custody=[{status:'completed',held_reason:'x',fleet_id:'frota'},{status:'returning',fleet_id:'frota'}];mount(0,[6,0],worlds).open();expect(help()).toMatch(/^Reposicione 1/);
  });
  it('offers a fleet on its way no new mission',()=>{const f=mount(900,[6,0],[world('casa',0)]);f.state.fleets[0].status='TRANSIT';f.open();expect(screen.getByRole('button',{name:'Recolher frota'})).toBeEnabled();expect(screen.queryByRole('link',{name:/Nova missão/})).toBeNull();});
+ describe('whose last order was set aside',()=>{
+  // `missions` of GET /api/universe: the open order of a fleet that arrived at 1, after the server tried it.
+  const failed='A última ordem não pôde ser concluída: chame a frota de volta ou avise o administrador.',order=(fleet_id:string,due_at=1)=>({fleet_id,due_at,mission:'SURVEY',fuel:20});
+  const only=()=>{expect(help()).toBe(failed);expect(back()).toBeEnabled();expect(screen.queryByRole('link',{name:/Nova missão|Reposicionar/})).toBeNull();expect(screen.queryByText(/Falta combustível|A volta gasta/)).toBeNull();expect(document.querySelector('.fleet-actions p')).toBeNull();};
+  it('may be called back, without the price of the way to its origin',()=>{
+   // Built at home, sent from a colony: the open order asks for 20 and the way to the origin for 60.
+   mock.orders[1]=[order('frota')];mount(20,[6,0],[world('casa',0),world('perto',4)]).open();only();
+   fireEvent.click(back());expect(vi.mocked(apiRequest).mock.calls.at(-1)).toMatchObject(['/api/universe/recall',{method:'POST',body:JSON.stringify({planet_id:'casa',fleet_id:'frota'})}]);
+  });
+  it('gets no advice in open space, and no new mission with a full tank',()=>{
+   const worlds=[world('casa',0),world('perto',5)];mock.orders[1]=[order('frota')];
+   mount(0,[6,0],worlds,'casa',[],2).open();only();cleanup();mount(900,[6,0],worlds).open();only();
+  });
+  it('brings no fuel to another fleet',()=>{mock.orders[1]=[order('outra')];mount(0,[6,0],[world('casa',0),world('perto',5)],'casa',[{id:'outra',reserve:60}]).open();expect(help()).toMatch(/^Reposicione 1 Horizon/);expect(back()).toBeDisabled();});
+  it('is not a fleet that only arrived, left again or still flies',()=>{
+   const worlds=[world('casa',0),world('perto',5)],f=mount(0,[6,0],worlds,'casa',[{id:'outra',reserve:60,status:'TRANSIT'}]);
+   // An order that is not due yet: of the fleet that still flies, and of this one when it left after the state was read.
+   f.state.fleets[1].arrival_at=1e12;mock.orders[1]=[order('outra',1e12),order('frota',1e12)];f.open();expect(help()).toMatch(/^Espere/);cleanup();
+   // The answer from before the last arrival still has the order of that fleet: a new one is asked for.
+   mock.orders={1:[order('frota',2)]};f.state.fleets[0].arrival_at=2;f.open();expect(document.querySelector('[data-page-title="Volta"]')).toBeNull();expect(back()).toBeEnabled();cleanup();
+   mock.orders[2]=[];f.open();expect(help()).toMatch(/^Espere/);cleanup();
+   // The same when the last one to arrive is another fleet.
+   const both=mount(0,[6,0],worlds,'casa',[{id:'outra',reserve:60}]);both.state.fleets[1].arrival_at=3;both.open();expect(document.querySelector('[data-page-title="Volta"]')).toBeNull();cleanup();
+   mock.orders[3]=[];both.open();expect(help()).toMatch(/^Reforce/);
+  });
+  it('is found at the instant when its order is due',()=>expect(setAside([order('a',5),order('b',6)],5)).toEqual(['a']));
+ });
  it('gives each step a part of its own on a phone',()=>{
   const media=window.matchMedia;window.matchMedia=(query=>({...media(query),matches:true})) as typeof media;
   try{mount(0,[6,0],[world('casa',0),world('perto',5)]).open();expect(help()).toBe('Reposicione 1 Horizon de Propulsor químico em 6:0.');}finally{window.matchMedia=media;}
