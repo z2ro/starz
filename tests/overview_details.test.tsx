@@ -12,7 +12,7 @@ import raw from './fixtures/fleet-api-catalog.json';
 const mock=vi.hoisted(()=>({contacts:undefined as object[]|undefined,unknown:undefined as string|undefined}));
 const catalog=raw as unknown as Catalog;
 vi.mock('../frontend/src/components/planet/PlanetProceduralView',()=>({PlanetProceduralView:()=>null}));
-vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{empire_id:'self',players:[{id:'ana',name:'ana',self:false,planets:[]}]}})}));
+vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{empire_id:'self',players:[['ana','neutral'],['bia','allied'],['caio','war']].map(([id,status])=>({id,name:id,self:false,planets:[],relation:{status,proposal:null}}))}})}));
 vi.mock('../frontend/src/universe/stellar',async original=>({...await original<typeof import('../frontend/src/universe/stellar')>(),useStellar:()=>({data:mock.contacts&&{contacts:mock.contacts}})}));
 // `label` may also answer a word of its own for what the catalogue does not know.
 vi.mock('../frontend/src/app/format',async original=>{const real=await original<typeof import('../frontend/src/app/format')>();return {...real,label:(of:Catalog,id:string)=>{const text=real.label(of,id);return mock.unknown&&text===id.replaceAll('_',' ')?mock.unknown:text;}};});
@@ -25,6 +25,10 @@ describe('who is in the orbit of the planet of Visão geral',()=>{
  it('is named with the Stargrave',()=>{for(const state of ['operational','damaged','incapacitated']){mock.contacts=[unit({state})];expect(said()).toEqual(['Stargrave de ana na sua órbita.']);}});
  it('is nobody while the answer has not come, for another own planet and for a sealed core',()=>{
   expect(said()).toEqual([]);mock.contacts=[unit({planet_id:'colony'})];expect(said()).toEqual([]);mock.contacts=[unit({state:'sealed_wreck'})];expect(said()).toEqual([]);
+ });
+ it('is a warning unless it is an ally',()=>{
+  mock.contacts=['ana','bia','caio','gone'].map(owner_id=>unit({id:owner_id,owner_id}));overview();
+  expect(screen.getAllByText(/na sua órbita/).map(line=>[line.textContent!.split(' ')[2],line.classList.contains('ux-warning')])).toEqual([['ana',true],['bia',false],['caio',true],['outro',true]]);
  });
  it('is another empire when no answer names it',()=>{mock.contacts=[unit({owner_id:'gone'})];expect(said()).toEqual(['Stargrave de outro império na sua órbita.']);});
 });

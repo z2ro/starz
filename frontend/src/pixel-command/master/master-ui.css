@@ -149,3 +149,4 @@
 .transmission-text{display:flex;flex-direction:column;align-items:flex-start;gap:12px;text-align:left}
 .master-ui .transmission-text p{margin:8px 0 0;font-size:15px!important;line-height:1.5}
 .pixel-game .strategy-world-identity>.strategy-orbit{display:inline-block;margin:8px 0 0;padding:6px 10px;text-shadow:none}
+.pixel-game .strategy-orbit:not(.ux-warning){background:var(--master-surface);border-left:4px solid var(--master-cyan);font-size:14px!important;line-height:1.6}
