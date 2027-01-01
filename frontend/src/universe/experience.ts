@@ -107,15 +107,19 @@ export function useServerNow(state:State,waiting:boolean){
 /**
  * One order for one click. Its button rests from the click until the first answer of the server that counts the order: what it says before
  * is old. A refused order is free again after the time of a double click. A refresh in the background stops nothing.
+ * `also` has a mark of each other answer that the button reads: it rests until all of them are new. `order` must not wait for those answers.
+ * With `freeOnRefusal` the refusal frees the button at once. Without an answer the order may count: then it rests the time of a double click.
  */
-export function useSingleOrder(state:State){
- const latest=useRef(state),[resting,rest]=useState<State|boolean>(false);latest.current=state;
+export function useSingleOrder(state:State,{also=[],freeOnRefusal=false}:{also?:readonly unknown[];freeOnRefusal?:boolean}={}){
+ const answers=[state,...also],latest=useRef(answers),[resting,rest]=useState<readonly unknown[]|boolean>(false);latest.current=answers;
  const give=async(order:()=>Promise<unknown>)=>{
-  rest(true);const pause=new Promise(done=>setTimeout(done,700));let old:State|false=false;
-  try{await order();old=latest.current;}catch{/* The message of the shell says why. */}
+  rest(true);const pause=new Promise(done=>setTimeout(done,700));let old:readonly unknown[]|false=false;
+  try{await order();old=latest.current;}
+  // The message of the shell says why.
+  catch(e){if(freeOnRefusal&&((e as {status?:number}|undefined)?.status??500)<500){rest(false);return;}}
   await pause;rest(old);
  };
- return {resting:resting===true||resting===state,give};
+ return {resting:typeof resting==='boolean'?resting:resting.some((old,i)=>old===answers[i]),give};
 }
 
 export const GUIDE_STEPS = [

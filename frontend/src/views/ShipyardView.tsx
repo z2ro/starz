@@ -2,7 +2,7 @@ import {WorkspaceHeader} from '../pixel-command/master/MasterUI';
 import {ContentPages} from '../pixel-command/ContentPages';
 import {WorkspaceDialog} from '../pixel-command/WorkspaceDialog';
 import { Costs } from '../universe/ExperienceUI';
-import { useQueryClient } from '@tanstack/react-query';
+import { useSingleOrder } from '../universe/experience';
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { duration, fmt, hullRole, isUnlocked, label, meetsRequirements } from '../app/format';
@@ -23,8 +23,8 @@ const cardsPerPage = () => window.innerWidth > 700 || window.innerHeight > 820 ?
 
 export function ShipyardView() {
   const { catalog, state, execute, busy, snapshotReady = true } = useOutletContext<ShellContext>();
-  const [hullId, setHull] = useState(''), [propulsionId, setPropulsion] = useState(''), [fuelId, setFuel] = useState(''), [comparing, setComparing] = useState(false), [ordering, setOrdering] = useState(false);
-  const client = useQueryClient(), tight = useMedia('(max-width: 700px), (max-height: 760px)'), perPage = useCardsPerPage(cardsPerPage);
+  const [hullId, setHull] = useState(''), [propulsionId, setPropulsion] = useState(''), [fuelId, setFuel] = useState(''), [comparing, setComparing] = useState(false);
+  const { resting, give } = useSingleOrder(state, { freeOnRefusal: true }), tight = useMedia('(max-width: 700px), (max-height: 760px)'), perPage = useCardsPerPage(cardsPerPage);
   const now = state.observed_at ?? Date.now() / 1000;
   const hulls = [...catalog.ships].sort((a, b) => Number(meetsRequirements(catalog, state, b)) - Number(meetsRequirements(catalog, state, a)) || a.duration - b.duration);
   const hull = hulls.find(item => item.id === hullId) ?? hulls[0];
@@ -53,12 +53,10 @@ export function ShipyardView() {
     ].filter(Boolean);
   const choose = (id: string) => { setHull(id); setPropulsion(''); setFuel(''); };
   const { page, pages, visible, firstOf } = cardPages(hulls, hull, perPage);
-  // The button stays blocked until the new snapshot shows the slot and the stock that the order took.
-  async function build() {
-    if (ordering || !hull || !config.valid || !config.propulsion || !config.fuel) return;
-    setOrdering(true);
-    try { await execute('build-ship', { planet_id: state.active_planet?.id, hull_id: hull.id, propulsion_id: config.propulsion.id, fuel_id: config.fuel.id }); await client.invalidateQueries({ queryKey: ['state'] }, { cancelRefetch: false }); }
-    catch { /* AppShell shows the error. */ } finally { setOrdering(false); }
+  function build() {
+    if (resting || !hull || !config.valid || !config.propulsion || !config.fuel) return;
+    const order = { planet_id: state.active_planet?.id, hull_id: hull.id, propulsion_id: config.propulsion.id, fuel_id: config.fuel.id };
+    void give(() => execute('build-ship', order));
   }
   const stats = (item: Hull) => [['Armas', item.weapon_damage], ['Casco', item.hull_points], ['Escudo', item.shield_points], ['Carga', item.cargo_capacity], ['Bônus científico', item.science_bonus], ['Massa', item.mass]] as const;
   // On a phone or in a low window cost and reasons are pages of the panel; there is no room for them beside the button.
@@ -88,7 +86,7 @@ export function ShipyardView() {
           <section data-page-title="Requisitos"><h3>Requisitos</h3><ul className="ship-requirements" aria-label="Requisitos">{hull.requires.map(id => <li key={id} data-met={met(id)}>{reference(id)} <span>{met(id) ? 'Atendido' : 'Pendente'}</span></li>)}</ul></section>
         </ContentPages>
         <div className="build-review">{!tight && <>{costs}{blocked || <p className="installation-ready">Requisitos atendidos.</p>}</>}
-          <button className="action primary" disabled={ordering || busy || !snapshotReady || !config.valid} onClick={() => void build()}>Construir nave</button></div>
+          <button className="action primary" disabled={resting || busy || !snapshotReady || !config.valid} onClick={build}>Construir nave</button></div>
       </> : <p>Nenhum modelo disponível.</p>}</section>
     </div>
     {comparing && <WorkspaceDialog title="Comparar classes" onClose={() => setComparing(false)}><table className="ship-comparison"><thead><tr><th scope="col">Nave</th><th scope="col"><abbr title="Tripulação">Trip.</abbr></th><th scope="col">Carga</th><th scope="col">Armas</th><th scope="col">Casco</th><th scope="col"><abbr title="Escudo">Esc.</abbr></th><th scope="col">Tempo</th></tr></thead><tbody>{hulls.map(item => <tr key={item.id} aria-current={item.id === hull?.id || undefined}><th scope="row">{item.name}</th><td>{fmt(item.crew)}</td><td>{fmt(item.cargo_capacity)}</td><td>{fmt(item.weapon_damage)}</td><td>{fmt(item.hull_points)}</td><td>{fmt(item.shield_points)}</td><td>{duration(assemblySeconds(catalog, state, item))}</td></tr>)}</tbody></table></WorkspaceDialog>}

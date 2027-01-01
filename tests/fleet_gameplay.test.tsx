@@ -1,6 +1,6 @@
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { ShipyardView } from '../frontend/src/views/ShipyardView';
 import { FleetsView } from '../frontend/src/views/FleetsView';
@@ -10,11 +10,12 @@ import { createVisualDescriptor } from '../frontend/src/visual-state/VisualState
 import { homeworld, systemWithFleet } from './fixtures/visualState';
 import captured from './fixtures/fleet-api-catalog.json';
 import { duration } from '../frontend/src/app/format';
+import { ApiError } from '../frontend/src/api/client';
 import type { Catalog } from '../frontend/src/types/game';
 vi.mock('../frontend/src/components/ships/ShipPreview', () => ({ ShipPreview: ({ hull, action }: { hull?: { name: string }; action?: React.ReactNode }) => <><div data-testid="preview">{hull?.name}</div>{action}</> }));
 const desktop = [window.innerWidth, window.innerHeight], media = window.matchMedia;
 function phone(width: number, height: number) { Object.assign(window, { innerWidth: width, innerHeight: height }); window.matchMedia = query => ({ ...media(query), matches: /max-width: 700px/.test(query) }); }
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); execute.mockClear(); Object.assign(window, { innerWidth: desktop[0], innerHeight: desktop[1] }); window.matchMedia = media; });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); execute.mockClear(); Object.assign(window, { innerWidth: desktop[0], innerHeight: desktop[1] }); window.matchMedia = media; });
 const catalog = captured as Catalog;
 function ready() { const state = homeworld(); state.districts.orbital_shipyard = 1; state.capacities.shipyard_slots = 1; state.capacities.shipyard_slots_available = 1; state.research.completed = ['orbital_engineering', 'nuclear_propulsion', 'military_tier_2', 'military_tier_3', 'military_tier_4', 'military_tier_5']; state.unlocked_content = ['nuclear_drive', 'fusion_fuel']; state.stocks = { refined_alloy: 50000, components: 50000, ion_fuel: 10000, fusion_fuel: 10000 }; state.population.available = 1000; return state; }
 const execute = vi.fn(async () => ({}));
@@ -81,16 +82,25 @@ it('keeps ships in assembly out of the available count and guides an empty hanga
   cleanup(); view(<FleetsView />, { ...state, ships: [] });
   expect(screen.getByRole('link', { name: 'Construir minha primeira nave' })).toHaveAttribute('href', '/shipyard'); expect(screen.getByTestId('preview')).toHaveTextContent('Horizon');
 });
-it('sends one order while the answer is pending and allows the next one after it', async () => {
-  let answer = () => {}; execute.mockImplementationOnce(() => new Promise(resolve => { answer = () => resolve({}); }));
-  view(<ShipyardView />); const button = screen.getByRole('button', { name: 'Construir nave' });
-  fireEvent.click(button); fireEvent.click(button); expect(execute).toHaveBeenCalledTimes(1); expect(button).toBeDisabled();
-  answer(); await waitFor(() => expect(button).toBeEnabled()); fireEvent.click(button); expect(execute).toHaveBeenCalledTimes(2);
-  await waitFor(() => expect(button).toBeEnabled());
+/** The Estaleiro with a clock of the test. `answer` brings the next answer of the server, which is another object each time. */
+function shipyard() {
+  vi.useFakeTimers(); let state = ready();
+  const client = new QueryClient(), tree = () => <QueryClientProvider client={client}><MemoryRouter><Routes><Route element={<Outlet context={{ catalog, state, execute, busy: false }} />}><Route path="/" element={<ShipyardView />} /></Route></Routes></MemoryRouter></QueryClientProvider>, shown = render(tree());
+  return { answer: () => { state = ready(); shown.rerender(tree()); }, button: () => screen.getByRole('button', { name: 'Construir nave' }), wait: (ms: number) => act(async () => void await vi.advanceTimersByTimeAsync(ms)) };
+}
+it.each([50, 200, 500, 650])('sends one order of a ship for a double click with %i ms, also when the answer comes between both clicks', async gap => {
+  const { answer, button, wait } = shipyard(); fireEvent.click(button()); await wait(20); answer(); await wait(gap - 20); fireEvent.click(button()); expect(execute).toHaveBeenCalledTimes(1);
+  await wait(700 - gap); fireEvent.click(button()); expect(execute).toHaveBeenCalledTimes(2); await wait(700);
 });
-it('releases the button after a refused order', async () => {
-  execute.mockImplementationOnce(() => Promise.reject(new Error('Sem vaga'))); view(<ShipyardView />);
-  const button = screen.getByRole('button', { name: 'Construir nave' }); fireEvent.click(button); expect(button).toBeDisabled(); await waitFor(() => expect(button).toBeEnabled());
+it('rests until the answer that counts the ship, and one refresh in the background stops no click', async () => {
+  const { answer, button, wait } = shipyard(); fireEvent.click(button()); await wait(3000); expect(button()).toBeDisabled(); fireEvent.click(button()); expect(execute).toHaveBeenCalledTimes(1);
+  answer(); expect(button()).toBeEnabled(); answer(); fireEvent.click(button()); expect(execute).toHaveBeenCalledTimes(2); await wait(700);
+});
+it('frees the button at once after a refusal, and after the time of a double click when no answer came', async () => {
+  execute.mockImplementationOnce(() => Promise.reject(new ApiError('Sem vaga', 400))); const { button, wait } = shipyard();
+  fireEvent.click(button()); await wait(0); expect(button()).toBeEnabled(); expect(execute).toHaveBeenCalledTimes(1);
+  // The order may count: the line fell before the answer, or the server broke after it.
+  for (const lost of [new TypeError('Failed to fetch'), new ApiError('', 502)]) { execute.mockImplementationOnce(() => Promise.reject(lost)); fireEvent.click(button()); await wait(650); expect(button()).toBeDisabled(); await wait(60); expect(button()).toBeEnabled(); }
 });
 it('blocks the order while the planet synchronizes', () => {
   view(<ShipyardView />, ready(), { snapshotReady: false }); const button = screen.getByRole('button', { name: 'Construir nave' });
