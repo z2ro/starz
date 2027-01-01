@@ -5,11 +5,12 @@ import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {ShipyardView} from '../frontend/src/views/ShipyardView';
 import {FleetsView} from '../frontend/src/views/FleetsView';
 import {apiRequest} from '../frontend/src/api/client';
-import {assemblySeconds,berthsToAsk,fuelTo,setAside,stranded} from '../frontend/src/views/serverRules';
+import {EconomyView,flowOf} from '../frontend/src/views/EconomyView';
+import {assemblySeconds,berthsToAsk,fuelTo,repairRate,setAside,stranded} from '../frontend/src/views/serverRules';
 import {ReportsBoard} from '../frontend/src/universe/relations/ReportsBoard';
 import {BattleDetails} from '../frontend/src/universe/BattleDetails';
 import {VISUAL_ASSETS} from '../frontend/src/visual/AssetRegistry';
-import {duration,fmt} from '../frontend/src/app/format';
+import {coverage,duration,fmt,nominalRate} from '../frontend/src/app/format';
 import type {BattleReport} from '../frontend/src/universe/defenseTypes';
 import type {Universe} from '../frontend/src/universe/types';
 import type {Catalog,Fleet,State} from '../frontend/src/types/game';
@@ -24,6 +25,68 @@ afterEach(()=>{cleanup();Object.assign(mock,{berths:{},waiting:[],held:[],custod
 const serverCatalog=rules.catalog as unknown as Catalog,catalog={...apiCatalog,technologies:rules.catalog.technologies.map(t=>({...t,unlocks:[]}))} as unknown as Catalog;
 const show=(view:React.ReactNode,state:State)=>render(<MemoryRouter><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:state.active_planet?.id,setFeedback:vi.fn(),execute:vi.fn()}}/>}><Route path="/" element={view}/></Route></Routes></MemoryRouter>);
 
+describe('what a planet makes in a minute is what the server adds',()=>{
+ const cases=rules.minute.map(c=>({...c,name:`${c.planet} at ${c.state.speed}`,state:c.state as unknown as State}));
+ const planet=(name:string,speed=1)=>structuredClone(cases.find(c=>c.planet===name&&c.state.speed===speed)!);
+ const flow=(state:State,id:string)=>flowOf({...catalog,districts:state.economic_districts},state,id);
+ const open=(state:State)=>{const base=planetSnapshot();return show(<EconomyView/>,{...base,...state,capacities:{...base.capacities,...state.capacities},economic_districts:state.economic_districts.map(d=>({...catalog.districts.find(x=>x.id===d.id)!,...d}))});};
+ it.each(cases)('counts the balance of each stock: $name',({state,gained})=>{
+  for(const [id,real] of Object.entries(gained)){
+   const {made,used,net,madeLacks,usedLacks}=flow(state,id),near=Math.max(.001,Math.abs(real)*1e-5);
+   if(net!==undefined)expect(Math.abs(net-real),`${id}: ${net} ${real}`).toBeLessThan(near);
+   // The screen does not say a balance that it cannot know, and its "até" holds.
+   else{expect([...new Set([...madeLacks,...usedLacks])]).toEqual(['volatiles']);expect(real).toBeLessThan(made+near);expect(real).toBeGreaterThan(-used-near);}
+  }
+ });
+ it.each(cases)('counts the repair of the docked ships: $name',({state,repaired})=>expect(repairRate(state)).toBeCloseTo(repaired,5));
+ it('takes a missing speed for the designed pace',()=>{
+  const {state}=planet('enough'),{speed:_,...rest}=state,without=rest as State;
+  for(const id of Object.keys(state.stocks)){expect(flow(without,id)).toEqual(flow(state,id));expect(nominalRate(catalog,without,id)).toBe(nominalRate(catalog,state,id));expect(nominalRate(catalog,{...state,speed:60},id)).toBeCloseTo(60*nominalRate(catalog,state,id),6);}
+  expect(repairRate(without)).toBe(2);
+ });
+ it.each([[1,'1'],[60,'60'],[undefined,'1']])('writes the flow of a product and its parts at the speed %s',(speed,text)=>{
+  const {state}=planet('enough');state.speed=speed;open(state);
+  fireEvent.click(screen.getByRole('button',{name:'Selecionar recurso Combustível iônico'}));
+  const detail=screen.getByLabelText('Detalhe do recurso');
+  expect(within(detail).getByLabelText('Estoque e fluxo')).toHaveTextContent(`Saldo+${text}/minProdução+${text}/min`);
+  expect(within(detail).getByText('Produtores').closest('section')).toHaveTextContent(`+${text}/min`);
+  fireEvent.click(screen.getByRole('button',{name:/Selecionar infraestrutura .*ombustível/}));
+  expect(screen.getByLabelText('Detalhe da infraestrutura')).toHaveTextContent(`+${text}/min`);
+ });
+ it('counts the time until a stock is empty at the real speed',()=>{
+  const {state}=planet('enough');state.districts.ore_extractor=0;state.stocks.raw_ore=1000;
+  for(const speed of [1,60]){state.speed=speed;const {net}=flow(state,'raw_ore');expect(net).toBeLessThan(0);open(state);
+   fireEvent.click(screen.getByRole('button',{name:'Selecionar recurso Ferrita bruta'}));expect(screen.getByText('Esgota em').parentElement).toHaveTextContent(`~${duration(1000/-net!*60)}`);cleanup();}
+ });
+ it('says what slows the planet down, once in each detail',()=>{
+  open(planet('no energy').state);expect(screen.getAllByText(/^Falta energia: tudo neste planeta trabalha a 14%/)).toHaveLength(1);cleanup();
+  open(planet('no workers').state);expect(screen.getAllByText(/^Faltam trabalhadores: tudo neste planeta trabalha a \d+%/)).toHaveLength(1);cleanup();
+  open(planet('enough').state);expect(screen.queryByText(/tudo neste planeta trabalha a/)).toBeNull();
+ });
+ it('counts a processor that gets only what is made of its raw material',()=>{
+  const {state,gained}=planet('no ore');open(state);
+  expect(screen.getByLabelText('Saldo de Liga refinada')).toHaveTextContent(`+${fmt(gained.refined_alloy,2)}/min`);expect(screen.getByLabelText('Saldo de Ferrita bruta')).toHaveTextContent('+0/min');expect(screen.queryByText(/até/)).toBeNull();
+ });
+ it('says "até" and no balance while several share the raw material that is missing',()=>{
+  const {state}=planet('no volatiles');open(state);
+  expect(screen.getByLabelText('Saldo de Liga refinada')).toHaveTextContent('falta Voláteis');
+  expect(screen.getByLabelText('Saldo de Voláteis')).toHaveTextContent('+0/min');
+  fireEvent.click(screen.getByRole('button',{name:'Selecionar recurso Liga refinada'}));
+  const detail=screen.getByLabelText('Detalhe do recurso');expect(detail).toHaveTextContent(/Saldo—Produçãoaté \+/);expect(detail).toHaveTextContent('Sem estoque de Voláteis');
+ });
+ it('counts nothing for a processor that stands still',()=>{const {state}=planet('no ore, no extractor');expect(flow(state,'refined_alloy')).toEqual({made:0,used:0,net:0,madeLacks:[],usedLacks:[]});});
+ it.each([[1,'2'],[60,'120'],[undefined,'2']])('writes the repair at the speed %s',(speed,text)=>{
+  const {state}=planet('enough'),base=planetSnapshot();state.speed=speed;
+  show(<FleetsView/>,{...base,...state,capacities:{...base.capacities,...state.capacities},ships:[{id:'one',hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:3,mass:1,ready_at:0}],fleets:[]} as State);
+  expect(screen.getByText(/HP\/s/)).toHaveTextContent(`(nível 1) recupera ${text} HP/s no total`);
+ });
+ it('says why no hull is repaired',()=>{
+  const base=planetSnapshot(),ships=[{id:'one',hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:3,mass:1,ready_at:0}];
+  show(<FleetsView/>,{...base,ships,fleets:[],districts:{}} as unknown as State);expect(screen.getByText(/Este planeta não tem Estaleiro orbital/)).toBeTruthy();cleanup();
+  show(<FleetsView/>,{...base,ships,fleets:[],districts:{orbital_shipyard:1},capacities:{...base.capacities,energy_coverage:0}} as unknown as State);expect(screen.getByText(/está parado: sem energia ou trabalhadores/)).toBeTruthy();
+ });
+ it('has the worst share of energy and workers',()=>expect(coverage({capacities:{energy_coverage:.5,workforce_coverage:.25}} as State)).toBe(.25));
+});
 describe('numbers before an order are those of the server',()=>{
  it('gives the time of assembly at each speed and bonus',()=>{
   for(const c of rules.assembly)expect(assemblySeconds(serverCatalog,{speed:c.speed,empire_levels:c.levels} as unknown as State,serverCatalog.ships.find(h=>h.id===c.hull)!),`${c.hull} ${c.speed}`).toBeCloseTo(c.seconds,5);

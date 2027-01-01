@@ -25,11 +25,11 @@ function renderEconomy(nextState: State = state) {
 afterEach(cleanup);
 
 describe('Industrial Command Network', () => {
-  it('renders only local stock with nominal production and local capacities', () => {
+  it('renders only local stock with its production and local capacities', () => {
     renderEconomy();
     expect(screen.getByText('REDE INDUSTRIAL LOCAL').parentElement).toHaveTextContent('Produção');
     expect(screen.getAllByText('Ferrita bruta').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('+4/min nom.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('+4/min').length).toBeGreaterThan(0);
     expect(screen.getByText('Geração')).toBeInTheDocument();
     expect(screen.getAllByText('Demanda')).toHaveLength(2);
     expect(screen.getAllByText('Cobertura: 100%')).toHaveLength(2);
@@ -64,7 +64,7 @@ describe('Industrial Command Network', () => {
     renderEconomy({ ...state, storage: { raw_ore: 32 }, building_quotes: { ore_extractor: { next_level: 3, cost: { refined_alloy: 9 } } } } as unknown as State);
     fireEvent.click(screen.getByRole('button', { name: 'Selecionar recurso Ferrita bruta' }));
     const detail = within(screen.getByLabelText('Detalhe do recurso'));
-    expect(detail.getByLabelText('Estoque e fluxo nominal')).toHaveTextContent(/Estoque32Limite32Saldo\+2[.,]5\/min/);
+    expect(detail.getByLabelText('Estoque e fluxo')).toHaveTextContent(/Estoque32Limite32Saldo\+0\/min/);
     expect(detail.getByText(/Armazém cheio/)).toBeInTheDocument();
     expect(detail.getByText('Extrator de ferrita · nível 3')).toBeInTheDocument();
     expect(detail.getByText('Faltam 5')).toBeInTheDocument();
