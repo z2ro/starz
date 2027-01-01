@@ -148,5 +148,17 @@
 .pixel-game .workspace-dialog.workspace-dialog:has(.transmission-text){height:fit-content;max-height:calc(100dvh - 32px)}
 .transmission-text{display:flex;flex-direction:column;align-items:flex-start;gap:12px;text-align:left}
 .master-ui .transmission-text p{margin:8px 0 0;font-size:15px!important;line-height:1.5}
-.pixel-game .strategy-world-identity>.strategy-orbit{display:inline-block;margin:8px 0 0;padding:6px 10px;text-shadow:none}
+/* What does not fit in the lines of the box ends in an ellipsis; a screen reader still reads the whole text. The space above and below is a border: a cut line would show in a padding. */
+.pixel-game .strategy-world-identity>.strategy-orbit{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;width:fit-content;max-width:100%;margin:8px 0 0;padding:0 10px;border-block:6px solid transparent;overflow:hidden;overflow-wrap:anywhere;text-shadow:none}
 .pixel-game .strategy-orbit:not(.ux-warning){background:var(--master-surface);border-left:4px solid var(--master-cyan);font-size:14px!important;line-height:1.6}
+@media(max-width:700px) and (max-height:700px),(max-height:500px){
+ .pixel-game .strategy-world-identity>.strategy-orbit{grid-column:1/-1;-webkit-line-clamp:2;margin-top:4px;border-block-width:3px;font-size:12px!important;line-height:1.4}
+}
+/* Beside the dossier of a tablet the column is as narrow as the longest word of the line. */
+@media(min-width:701px) and (max-width:1100px) and (min-height:501px){.master-ui .strategy-world-identity:has(>.strategy-orbit){max-width:100%}}
+/* The lowest phones have room for one line, and only when the lines above it stand closer. */
+@media(max-width:700px) and (min-height:501px) and (max-height:600px){
+ .pixel-game .strategy-world-identity>.strategy-orbit{display:block;margin-top:2px;border-block-width:0;white-space:nowrap;text-overflow:ellipsis}
+ .pixel-game .strategy-world-identity:has(>.strategy-orbit)>h2{margin:0;line-height:1.1}
+ .pixel-game .strategy-world-identity:has(>.strategy-orbit)>span:last-of-type{line-height:16px}
+}

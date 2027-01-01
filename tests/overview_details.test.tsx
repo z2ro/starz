@@ -22,15 +22,19 @@ const overview=()=>render(<MemoryRouter><Routes><Route element={<Outlet context=
 
 describe('who is in the orbit of the planet of Visão geral',()=>{
  const unit=(change:object={})=>({id:'u',owner_id:'ana',planet_id:'home',system_id:'s',state:'operational',...change}),said=()=>{overview();const lines=screen.queryAllByText(/na sua órbita/).map(line=>line.textContent);cleanup();return lines;};
- it('is named with the Stargrave',()=>{for(const state of ['operational','damaged','incapacitated']){mock.contacts=[unit({state})];expect(said()).toEqual(['Stargrave de ana na sua órbita.']);}});
+ it('is named with the Stargrave',()=>{for(const state of ['operational','damaged','incapacitated']){mock.contacts=[unit({state})];expect(said()).toEqual(['Stargrave na sua órbita: ana.']);}});
  it('is nobody while the answer has not come, for another own planet and for a sealed core',()=>{
   expect(said()).toEqual([]);mock.contacts=[unit({planet_id:'colony'})];expect(said()).toEqual([]);mock.contacts=[unit({state:'sealed_wreck'})];expect(said()).toEqual([]);
  });
  it('is a warning unless it is an ally',()=>{
-  mock.contacts=['ana','bia','caio','gone'].map(owner_id=>unit({id:owner_id,owner_id}));overview();
-  expect(screen.getAllByText(/na sua órbita/).map(line=>[line.textContent!.split(' ')[2],line.classList.contains('ux-warning')])).toEqual([['ana',true],['bia',false],['caio',true],['outro',true]]);
+  for(const [owner_id,warning]of [['ana',true],['bia',false],['caio',true],['gone',true]]as const){mock.contacts=[unit({owner_id})];overview();expect(screen.getByText(/na sua órbita/).classList.contains('ux-warning'),owner_id).toBe(warning);cleanup();}
  });
- it('is another empire when no answer names it',()=>{mock.contacts=[unit({owner_id:'gone'})];expect(said()).toEqual(['Stargrave de outro império na sua órbita.']);});
+ it('is one line for several, which names each empire once and who is no ally first',()=>{
+  const line=(...owners:string[])=>{mock.contacts=owners.map((owner_id,i)=>unit({id:`${i}`,owner_id}));overview();const at=screen.getByText(/na sua órbita/),seen=[at.textContent,at.classList.contains('ux-warning')];cleanup();return seen;};
+  expect(line('bia','ana','caio','ana')).toEqual(['4 Stargraves na sua órbita: ana, caio, bia (aliado).',true]);
+  expect(line('bia','bia')).toEqual(['2 Stargraves na sua órbita: bia.',false]);
+ });
+ it('is another empire when no answer names it',()=>{mock.contacts=[unit({owner_id:'gone'})];expect(said()).toEqual(['Stargrave na sua órbita: outro império.']);});
 });
 it('opens the transmission in a window, and a hidden one does not come back open',()=>{
  overview();const line=within(screen.getByRole('complementary',{name:'Missão recomendada'}));expect(screen.queryByRole('dialog')).toBeNull();
