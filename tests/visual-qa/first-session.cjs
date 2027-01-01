@@ -32,7 +32,7 @@ let page;
  const mission=async()=>{
    // The first tap on a star selects it, wherever the star is.
    const stars=page.locator('.spatial-system.unknown');await stars.first().waitFor();await page.waitForTimeout(400);const tried=[];
-   const home=(await page.locator('.galaxy-view select, select').filter({visible:true,hasText:'Mundo natal'}).first().innerText()).match(/Mundo natal · (-?\d+):(-?\d+)/).slice(1).map(Number),far=key=>{const [x,y]=key.split(':').map(Number);return Math.hypot(x-home[0],y-home[1]);};
+   const home=(await page.locator('.galaxy-view select, select').filter({visible:true,hasText:/Mundo natal|Planeta natal/}).first().innerText()).match(/(?:Mundo|Planeta) natal · (-?\d+):(-?\d+)/).slice(1).map(Number),far=key=>{const [x,y]=key.split(':').map(Number);return Math.hypot(x-home[0],y-home[1]);};
    // The nearest is the last one, and the mission goes to it.
    const keys=(await stars.evaluateAll(all=>all.map(el=>el.dataset.systemKey))).sort((a,b)=>far(b)-far(a));
    for(const key of keys){
@@ -72,7 +72,7 @@ let page;
    await go('research');const at=button(/^Pesquisar /);await order(at,'.research-inspector [data-qa-next]');await shot('pesquisa');const active=async()=>Object.values((await state()).research_domains).filter(j=>j.active).length,before=await active();await press(at);
    for(let i=0;i<20&&await active()===before;i++)await page.waitForTimeout(250);assert.equal(await active(),before+1);return true;
   }
-  if(url.searchParams.get('section')==='population'){await go('development');const at=button(/^Acolher 10/);await order(at,'.ux-recruit [data-qa-next]');const before=(await state()).population.total;await press(at);for(let i=0;i<20&&(await state()).population.total===before;i++)await page.waitForTimeout(250);assert.equal((await state()).population.total,before+10);return true;}
+  if(url.searchParams.get('section')==='population'){await go('development');const at=button(/^Acolher 10 /);await order(at,'.ux-recruit [data-qa-next]');const before=(await state()).population.total;await press(at);for(let i=0;i<20&&(await state()).population.total===before;i++)await page.waitForTimeout(250);assert.equal((await state()).population.total,before+10);return true;}
   if(url.pathname==='/shipyard'){
    await go('shipyard');if(phone)await press(page.locator('.naval-ship-row').filter({hasText:'Horizon',visible:true}).first());const at=button('Construir nave');await order(at,'.naval-inspector [data-qa-next]');await shot('estaleiro');await press(at);
    for(let i=0;i<20&&!(await state()).ships.length;i++)await page.waitForTimeout(250);assert.equal((await state()).ships.length,1);return true;

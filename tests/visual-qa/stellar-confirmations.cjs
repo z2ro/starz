@@ -1,4 +1,4 @@
-// Opens every confirmation of Engenharia estelar on a phone, on staged data: its text is whole and its buttons can be tapped.
+// Opens the confirmations of Engenharia estelar on a phone, on staged data, except an attack and the claim, conquest, acceptance and cancellation of custody: its text is whole and its buttons can be tapped.
 // scripts/visual-qa.cjs runs it after the walk of that screen. No order is sent: the runner answers only a calculation.
 const path=require('node:path');
 /** Runs in the browser: how much of the text and of the buttons a player sees, in percent, and what hides the rest. */
@@ -58,7 +58,7 @@ async function stellarConfirmations(page,{output}){
  const field=name=>page.getByRole('combobox',{name,exact:true}).filter({visible:true});
  for(const [id,action]of [['84000000','move'],['89100000','move'],['84000000','bombard']]){
   const where=`${action} ${id}`;if(!await operation(id))continue;
-  for(const [name,value]of [['Operação',action],['Planeta de destino',{index:1}]]){if(await turnTo(field(name),'Operação da unidade')){await field(name).selectOption(value);await pause(200);await shut();}else problems.push(`${where} · not in reach: ${name}`);}
+  for(const [name,value]of [['Operação',action],['Planeta de destino',{index:action==='move'?2:1}]]){if(await turnTo(field(name),'Operação da unidade')){await field(name).selectOption(value);await pause(200);await shut();}else problems.push(`${where} · not in reach: ${name}`);}
   if(!await tap(button('Calcular operação estelar'),`${where} · Calcular`))continue;
   const result=page.locator('.stellar-detail p[role=status]').filter({visible:true});for(let n=0;n<40&&!await result.count();n++){await page.waitForTimeout(50);await pause();}
   await pause(200);await turnTo(result,'Operação da unidade');await look(where,[['result',result],['Calcular',button('Calcular operação estelar')],['Confirmar',button('Confirmar operação estelar')]],`${action}-${id}`);
