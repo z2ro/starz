@@ -75,6 +75,46 @@ Nesta partida não encurtavam com `STARZ_SPEED`: proteção (7 dias reais), exti
 - **Travamento:** sem voláteis e sem trabalhadores livres, não dá para acolher habitantes nem abrir um poço. Aconteceu 5 vezes com frotas e 1 com casual; a saída foi demolir um processador.
 - **Integridade:** nenhum erro 500 em 2.501 requisições e nenhum ganho acima da produção nem perda acima do consumo sem explicação, com tolerância de 1 unidade + 0,2%.
 
+## O começo sem nada (01/01/2027)
+
+Uma conta nova começa sem nenhuma instalação, e no planeta natal o primeiro nível de oito delas não custa nada ([persistent-first-session.md](../ux/persistent-first-session.md)). As tabelas acima são do começo antigo, que dava também Campo solar 5 e Distrito civil 2: cerca de 9.000 de Liga e 1.800 de Componentes que agora o jogador paga.
+
+**Sempre presente** (`python scripts/balance/simulate.py 45`; a faixa é de 7 passos de tempo, de 200 a 420 s):
+
+| Marco (dia) | Antes | Agora | Faixa antes | Faixa agora |
+|---|---|---|---|---|
+| Tier II | 1,08 | 1,67 | 1,08 | 1,67–1,68 |
+| Tier III | 5,21 | 5,77 | 4,97–5,21 | 5,77–5,82 |
+| Tier IV | 16,69 | 16,92 | 16,68–16,78 | 16,91–16,96 |
+| Tier V | 29,94 | 31,17 | 29,94–32,43 | 31,17–31,22 |
+| Ciência da Stargrave | 35,05 | 36,34 | 35,05–37,54 | 36,33–36,38 |
+
+Os tiers II e III vêm 0,6 dia depois. Do V em diante a diferença é menor que a que o passo de tempo já fazia antes.
+
+**A partida inteira** (`scripts/playtest/run.sh`, 1500×, 40 min, uma execução), contra a de [match-with-a-war.md](match-with-a-war.md):
+
+| Marco (dia), antes → agora | direta | frotas | casual | guarda |
+|---|---|---|---|---|
+| Base construída | 0,40 | 0,43 | 0,45 | 0,39 |
+| Tier II | 0,71 → 1,42 | 4,33 → 4,98 | 2,53 → 3,45 | 5,60 → 6,01 |
+| Tier III | 4,49 → 5,42 | 5,18 → 6,09 | 5,03 → 8,45 | 6,31 → 6,79 |
+| Tier IV | 26,18 → 27,47 | 13,09 → 14,52 | 13,28 → 18,70 | — |
+| Tier V | 28,06 → 29,35 | 22,31 → 22,49 | 21,78 → 27,45 | — |
+| Fase 5 concluída / Stargrave existe | 37,55 / 37,57 → 38,80 / 38,81 | — | — | — |
+
+A 1500× o programa vê o fim de uma obra dezenas de minutos do ritmo depois, por isso a base leva 0,4 dia; a 1× um jogador presente a termina em menos de meia hora.
+
+**Quem vem poucas vezes por dia perde mais que meio dia.** O mesmo simulador, com uma primeira visita de 3 h e depois uma visita a cada 6 h:
+
+| Marco (dia) | Antes | Agora | Agora, com o Distrito civil 2 logo depois da base | Agora, com 13.000 de Liga e 3.600 de Componentes no começo |
+|---|---|---|---|---|
+| Tier II | 2,62 | 5,38 | 4,38 | 1,62 |
+| Tier III | 6,12 | 9,62 | 7,62 | 6,12 |
+| Tier IV | 16,62 | 23,62 | 18,88 | 18,88 |
+| Tier V | 31,38 | 36,88 | 33,38 | 32,62 |
+
+O segundo nível do Distrito civil dá a segunda equipe: sem ela cabe uma obra por visita. O fim do guia diz isso. Com os estoques da última coluna, quem está sempre presente volta a 0,93 / 5,03 / 16,78 / 30,29. `OPEN`: aumentar os estoques do começo é decisão do responsável; nada disso foi aplicado.
+
 ## Limites
 
 O programa não é um bom jogador: suas colônias não têm laboratórios, e ele só amplia voláteis quando faltam. As duas execuções rodaram juntas por 16 min, com outros trabalhos na mesma máquina. Os marcos variam entre execuções na mesma velocidade: o tier III de frotas a 1500× veio no dia 7,62 na partida e no 7,05 na comparação das velocidades.
