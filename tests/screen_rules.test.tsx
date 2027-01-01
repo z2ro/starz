@@ -166,6 +166,10 @@ describe('a number without "até" holds for a minute',()=>{
   expect(flow({mine:2,blend:1},{raw_ore:990,volatiles:5},'raw_ore')).toEqual({made:20,used:10,madeMost:true,usedMost:true,full:false,lacks:['volatiles'],fills:['raw_ore']});
   expect(flow({mine:2,blend:1},{raw_ore:900,volatiles:5},'raw_ore')).toMatchObject({made:20,madeMost:false,usedMost:true,fills:[]});
  });
+ it('has no doubt about a plant that stands still, although another one runs out of the same input',()=>{
+  expect(flow({mine:1,smelter:2,kiln:2},{raw_ore:5,refined_alloy:1000},'refined_alloy')).toEqual({...sure(0,0,0),full:true});
+  expect(flow({mine:1,smelter:2,kiln:2},{raw_ore:5,refined_alloy:1000},'ion_fuel')).toMatchObject({made:20,madeMost:true,lacks:['raw_ore']});
+ });
  it('takes a store for full within the rounding of the stock, and not a hundredth earlier',()=>{
   expect(storeFull(358400,358400.00000000006)).toBe(true);expect(storeFull(1234.56,1234.5649)).toBe(true);expect(storeFull(1234.55,1234.5649)).toBe(false);expect(storeFull(1300,1000)).toBe(true);expect(storeFull(5)).toBe(false);
   expect(flow({mine:1},{raw_ore:999.9},'raw_ore').full).toBe(false);
