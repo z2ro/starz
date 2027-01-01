@@ -4,22 +4,22 @@ import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {ShipyardView} from '../frontend/src/views/ShipyardView';
 import {FleetsView} from '../frontend/src/views/FleetsView';
-import {assemblySeconds,fuelTo} from '../frontend/src/views/serverRules';
+import {assemblySeconds,fuelTo,stranded} from '../frontend/src/views/serverRules';
 import {ReportsBoard} from '../frontend/src/universe/relations/ReportsBoard';
 import {BattleDetails} from '../frontend/src/universe/BattleDetails';
 import {VISUAL_ASSETS} from '../frontend/src/visual/AssetRegistry';
-import {duration} from '../frontend/src/app/format';
+import {duration,fmt} from '../frontend/src/app/format';
 import type {BattleReport} from '../frontend/src/universe/defenseTypes';
 import type {Universe} from '../frontend/src/universe/types';
 import type {Catalog,Fleet,State} from '../frontend/src/types/game';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import apiCatalog from './fixtures/fleet-api-catalog.json';
 import rules from './fixtures/screenRules.json';
-const mock=vi.hoisted(()=>({berths:{} as Record<string,string[]>}));
+const mock=vi.hoisted(()=>({berths:{} as Record<string,string[]>,waiting:[] as string[],held:[] as string[],universe:{} as unknown}));
 vi.mock('../frontend/src/api/client',()=>({apiRequest:vi.fn()}));
-vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn()}),useQuery:()=>({}),useQueries:({queries}:{queries:{queryKey:string[]}[]})=>queries.map(({queryKey})=>({data:{defenses:{ships:(mock.berths[queryKey[1]]??[]).map(id=>({id}))}}}))}));
+vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>queryKey[0]==='stellar-custody'?{data:{operations:mock.held.map(fleet_id=>({status:'returning',held_reason:'x',fleet_id}))}}:{data:mock.universe},useQueries:({queries}:{queries:{queryKey:string[]}[]})=>queries.map(({queryKey})=>mock.waiting.includes(queryKey[1])?{}:{data:{defenses:{ships:(mock.berths[queryKey[1]]??[]).map(id=>({id}))}}})}));
 vi.mock('../frontend/src/components/ships/ShipPreview',()=>({ShipPreview:({action}:{action?:React.ReactNode})=>action??null}));
-afterEach(()=>{cleanup();mock.berths={};});
+afterEach(()=>{cleanup();Object.assign(mock,{berths:{},waiting:[],held:[],universe:{}});sessionStorage.clear();});
 const serverCatalog=rules.catalog as unknown as Catalog,catalog={...apiCatalog,technologies:rules.catalog.technologies.map(t=>({...t,unlocks:[]}))} as unknown as Catalog;
 const show=(view:React.ReactNode,state:State)=>render(<MemoryRouter><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:state.active_planet?.id,setFeedback:vi.fn(),execute:vi.fn()}}/>}><Route path="/" element={view}/></Route></Routes></MemoryRouter>);
 
@@ -29,6 +29,14 @@ describe('numbers before an order are those of the server',()=>{
  });
  it('gives the fuel of the way home',()=>{
   for(const c of rules.fuel)expect(fuelTo(serverCatalog,{ships:c.ships,empire_levels:c.levels} as unknown as State,{x:c.x,y:c.y,ship_ids:c.ships.map(s=>s.id)} as Fleet,{x:0,y:0})).toBe(c.fuel);
+ });
+ it('asks for as many ships as the orders of the server need, and names their price',()=>{
+  for(const c of rules.rescue){
+   const fleet={id:'f',status:'ARRIVED',mission:'MOVE',origin_planet_id:c.planets[0].id,ship_ids:c.ships.map(s=>s.id),x:c.x,y:c.y,fuel_reserve:c.reserve} as unknown as Fleet;
+   const state={ships:c.ships,fleets:[fleet],planets:c.planets.map(p=>({...p,name:p.id})),active_planet:{id:c.planets[0].id},empire_levels:c.levels,research:{completed:[]},districts:{},unlocked_content:[]} as unknown as State;
+   const advice=stranded({...serverCatalog,resources:[],districts:[]} as Catalog,state,fleet,null,n=>fmt(n,1))!;
+   expect(advice.second??null,`${c.x}:${c.y}`).toEqual(c.second);if(c.second)expect(advice.help!.join(' ')).toContain(`${c.second.count} `);else expect(advice.help![0]).toMatch(/^Nenhuma frota sua pode buscar esta agora/);
+  }
  });
  it('shows the time of a fast universe in the Estaleiro and in the comparison',()=>{
   const state={...planetSnapshot(),speed:600,empire_levels:{orbital_engineering:3}};show(<ShipyardView/>,state);
@@ -40,9 +48,9 @@ describe('numbers before an order are those of the server',()=>{
 
 describe('a fleet that cannot come home',()=>{
  const world=(id:string,x:number,y=0)=>({id,name:`Mundo ${id}`,x,y,planet_index:0,population_total:1,home:id==='casa'});
- function mount(reserve:number,at:[number,number],worlds:ReturnType<typeof world>[],active='casa'){
+ function mount(reserve:number,at:[number,number],worlds:ReturnType<typeof world>[],active='casa',more:{id:string;reserve:number;status?:string;ships?:number}[]=[],free=0){
   const base=planetSnapshot(),ship={...base.ships[0],id:'nave',ready_at:0,hull_id:'scout_hull',mass:10,propulsion_id:catalog.propulsion[0].id,fuel_id:catalog.fuels[0].id};
-  const state={...base,empire_levels:{},planets:worlds,active_planet:{id:active,planet_index:0,home:true},ships:[ship],fleets:[{id:'frota',name:'f',origin_planet_id:'casa',ship_ids:['nave'],status:'ARRIVED',mission:'MOVE',operation:'MOVE',x:at[0],y:at[1],destination_x:at[0],destination_y:at[1],eta:0,propulsion:ship.propulsion_id,mode:'NORMAL',fuel_cost:1,fuel_reserve:reserve,departure_at:0,arrival_at:1}]} as unknown as State;
+  const state={...base,empire_levels:{},planets:worlds,active_planet:{id:active,planet_index:0,home:true},ships:[ship,...more.flatMap(f=>Array.from({length:f.ships??1},(_,i)=>({...ship,id:`${f.id}-${i}`}))),...Array.from({length:free},(_,i)=>({...ship,id:`livre-${i}`,origin_planet_id:active,system_x:0,system_y:0}))],system:{...base.system,x:0,y:0},fleets:[{id:'frota',name:'f',origin_planet_id:'casa',ship_ids:['nave'],status:'ARRIVED',mission:'MOVE',operation:'MOVE',x:at[0],y:at[1],destination_x:at[0],destination_y:at[1],eta:0,propulsion:ship.propulsion_id,mode:'NORMAL',fuel_cost:1,fuel_reserve:reserve,departure_at:0,arrival_at:1},...more.map(f=>({id:f.id,name:'f',origin_planet_id:'casa',ship_ids:Array.from({length:f.ships??1},(_,i)=>`${f.id}-${i}`),status:f.status??'ARRIVED',mission:'MOVE',operation:'MOVE',x:f.status?0:at[0],y:f.status?0:at[1],destination_x:at[0],destination_y:at[1],eta:90,propulsion:ship.propulsion_id,mode:'NORMAL',fuel_cost:1,fuel_reserve:f.reserve,departure_at:0,arrival_at:1}))]} as unknown as State;
   const need=(x:number,y=0)=>fuelTo(catalog,state,state.fleets[0],{x,y})!;return {state,need,open:(fuel=reserve)=>{state.fleets[0].fuel_reserve=fuel;show(<FleetsView/>,state);}};
  }
  const back=()=>screen.getByRole('button',{name:'Retornar à origem'}),next=()=>screen.getByRole('link',{name:/Nova missão/}).getAttribute('href');
@@ -51,32 +59,47 @@ describe('a fleet that cannot come home',()=>{
   const f=mount(0,[6,0],[world('casa',0),world('perto',5)]);f.open(f.need(0)-1);
   expect(back()).toBeDisabled();expect(screen.getByText('Falta combustível para voltar.')).toBeInTheDocument();expect(screen.getByText('O combustível dá para reforçar Mundo perto (5:0).')).toBeInTheDocument();expect(next()).toContain('&mission=REINFORCE&target=perto');
  });
- it('asks for a second fleet only where that brings fuel',()=>{
-  const two=mount(0,[6,0],[world('casa',0),world('perto',5)]);two.open();expect(screen.getByText(/Mande outra frota de Mundo casa.*leve as duas a Mundo perto/)).toBeInTheDocument();cleanup();
-  mount(0,[6,0],[world('casa',0)]).open();expect(screen.getByText(/Pesquise Economia de combustível/)).toBeInTheDocument();expect(screen.getByText(/a frota tem 0\./)).toBeInTheDocument();
+ const help=()=>document.querySelector('[data-page-title="Volta"]')!.textContent;
+ it('says how many ships bring the fuel for all, and prepares their mission',()=>{
+  const worlds=[world('casa',0),world('perto',5)];mount(0,[6,0],worlds,'casa',[],2).open();
+  expect(help()).toMatch(/^Reposicione 1 Horizon de Propulsor químico em 6:0\. A partida gasta 120 de Combustível iônico\. Depois reforce Mundo perto \(5:0\) com todas juntas\.$/);
+  fireEvent.click(screen.getByRole('link',{name:'Reposicionar 1 Horizon'}));expect(JSON.parse(sessionStorage.getItem('starz.mission.casa')!)).toMatchObject({ids:['livre-0'],mission:'MOVE',target:'',x:6,y:0});cleanup();
+  mount(0,[6,0],worlds,'perto').open();expect(help()).toMatch(/^Selecione Mundo casa em Planeta atual\. Reposicione 1 /);expect(screen.queryByRole('link',{name:/^Reposicionar/})).toBeNull();
  });
- it('says where the fuel comes from when it stands on an own planet',()=>{
-  mock.berths={perto:['nave']};const worlds=[world('casa',0),world('perto',5)];
-  mount(0,[5,0],worlds).open();expect(screen.getByText('Selecione Mundo perto em Planeta atual: a nova missão usa o combustível de Mundo perto.')).toBeInTheDocument();cleanup();
-  mount(0,[5,0],worlds,'perto').open();expect(screen.getByText('A nova missão usa o combustível de Mundo perto.')).toBeInTheDocument();expect(next()).toContain('target=casa');cleanup();
+ it('offers no mission with fewer ships than the advice asks for',()=>{mount(0,[6,0],[world('casa',0),{...world('perto',0),y:1}],'perto',[],2).open();expect(help()).toMatch(/^Reposicione 60 Horizon/);expect(screen.getByRole('link',{name:'Nova missão com esta frota'})).toBeInTheDocument();expect(screen.queryByRole('link',{name:/^Reposicionar/})).toBeNull();});
+ it('names the stock of a planet that cannot pay the second fleet',()=>{const poor={...world('casa',0),stocks:{ion_fuel:7}};mount(0,[6,0],[poor,world('perto',5)]).open();expect(help()).toContain('gasta 120 de Combustível iônico: faltam 113 em Mundo casa.');});
+ it('never repeats the advice after it was followed: wait, then go together',()=>{
+  const worlds=[world('casa',0),world('perto',5)];mount(0,[6,0],worlds,'casa',[{id:'outra',reserve:60,status:'TRANSIT'}]).open();expect(help()).toBe('Espere 2min: outra frota traz combustível. Depois reforce Mundo perto (5:0) com as 2 frotas juntas.');cleanup();
+  mount(0,[6,0],worlds,'casa',[{id:'outra',reserve:60}]).open();expect(help()).toBe('Reforce Mundo perto (5:0) com as 2 frotas juntas: o combustível somado dá.');
+  fireEvent.click(screen.getByRole('link',{name:'Nova missão com as 2 frotas'}));expect(JSON.parse(sessionStorage.getItem('starz.mission.casa')!)).toMatchObject({ids:['nave','outra-0'],mission:'REINFORCE',target:'perto'});
+ });
+ it('counts what a fleet on the spot already brings',()=>{const near=[world('casa',0),{...world('perto',0),y:1}];mount(0,[6,0],near,'casa',[{id:'outra',reserve:610,ships:10}]).open();expect(help()).toContain('Reposicione mais 50 Horizon');});
+ it('does not count a fleet that a core holds',()=>{mock.held=['outra'];mount(0,[6,0],[world('casa',0),world('perto',5)],'casa',[{id:'outra',reserve:60}]).open();expect(help()).toMatch(/^Reposicione 1 Horizon/);});
+ it('says that nothing helps now, and what would change it',()=>{
+  mount(0,[6,0],[world('casa',0)]).open();expect(help()).toBe('Nenhuma frota sua pode buscar esta agora. O que muda isso: uma colônia em 6:0.');expect(screen.getByText(/a frota tem 0\./)).toBeInTheDocument();cleanup();
+  mount(50,[6,0],[world('casa',0)]).open();expect(help()).toBe('Nenhuma frota sua pode buscar esta agora. O que muda isso: Economia de combustível no nível 4 ou uma colônia em 6:0.');cleanup();
+  mount(0,[0,0],[world('casa',0)]).open();expect(help()).toBe('Nenhuma frota sua pode buscar esta agora. O que muda isso: uma colônia em outro sistema.');
+ });
+ it('gives no advice while it is not known where the fleet stands',()=>{mock.waiting=['perto'];mount(0,[5,0],[world('casa',0),world('perto',5)]).open();expect(screen.getByText('Falta combustível para voltar.')).toBeInTheDocument();expect(screen.getByText(/a frota tem 0\./)).toBeInTheDocument();expect(document.querySelector('[data-page-title="Volta"]')).toBeNull();});
+ it('gives advice as soon as every planet answered that the fleet is not there',()=>{mount(0,[5,0],[world('casa',0),world('perto',5)]).open();expect(help()).toMatch(/^Reposicione 1 Horizon .* Depois reforce Mundo perto/);});
+ it('says what the way home costs when it stands on an own planet',()=>{
+  mock.berths={perto:['nave']};const worlds=[world('casa',0),{...world('perto',5),stocks:{ion_fuel:30}}];
+  mount(0,[5,0],worlds).open();expect(help()).toBe('Selecione Mundo perto em Planeta atual. Reforçar Mundo casa (0:0) gasta 100 de Combustível iônico: faltam 70 em Mundo perto.');cleanup();
+  mount(0,[5,0],worlds,'perto').open();expect(help()).toMatch(/^Reforçar Mundo casa/);expect(next()).toContain('target=casa');cleanup();
   mock.berths={casa:['nave']};mount(0,[0,0],worlds).open();expect(screen.getByText('Já está na origem.')).toBeInTheDocument();expect(back()).toBeDisabled();
  });
  it('asks for another planet first when the fleet stands on none of the selected system',()=>{const f=mount(0,[5,0],[world('casa',0),world('perto',5)],'perto');f.open(f.need(5));expect(screen.getByText(/^Selecione um planeta de outro sistema\. O combustível dá para reforçar Mundo perto/)).toBeInTheDocument();});
 });
 
 describe('the report of a bombardment',()=>{
- // Recorded from GET /api/universe after a real bombardment: no names, no coordinates and no ammunition in it.
- const recorded={at:1798750469.578257,kind:'stellar_bombardment',loot:{},outcome:'resolved',attacker:'norte',defender:'sul',planet_id:'181c3510-1488-4643-add1-18c76248e802',technology:{attacker:{}},hull_damage:0,defenses_after:[],defenses_before:[],shield_absorbed:0,infrastructure_losses:{processor:1}} as unknown as BattleReport;
- const universe=(battle:BattleReport,known=true)=>({empire_id:'norte',battles:[battle],players:known?[{id:'norte',name:'almirante_norte',planets:[]},{id:'sul',name:'almirante_sul',planets:[{id:recorded.planet_id,x:-1,y:-1,index:0}]}]:[]}) as unknown as Universe;
- const open=(battle:BattleReport,worlds?:{id:string;name:string}[],known=true)=>{render(<MemoryRouter><ReportsBoard universe={universe(battle,known)} worlds={worlds} catalog={catalog} now={0}/></MemoryRouter>);fireEvent.click(screen.getByRole('tab',{name:/^Batalhas/}));const card=screen.getByRole('button',{name:/Bombardeio concluído/}).textContent;fireEvent.click(screen.getByRole('button',{name:'Abrir relatório'}));return {card,dialog:screen.getByRole('dialog').textContent};};
- it('names the planet that the server names',()=>{const {card,dialog}=open({...recorded,planet_name:'Z457-2 1'});expect(card).toContain('Z457-2 1');expect(dialog).toContain('Planeta: Z457-2 1 · -1:-1:0');});
- it('opens as the server sends it: the name for the owner, the coordinates for the attacker',()=>{
-  const own=open(recorded,[{id:recorded.planet_id,name:'Z457-2 1'}]);expect(own.card).toContain('Z457-2 1');expect(own.dialog).toContain('Planeta: Z457-2 1 · -1:-1:0');expect(own.dialog).toContain('almirante_norte → almirante_sul');expect(own.dialog).not.toContain('Munição restante');cleanup();
-  const other=open(recorded);expect(other.card).toContain('Planeta -1:-1:0');expect(other.dialog).toContain('Planeta: -1:-1:0');
- });
- it('shows no piece of an id when nothing is known',()=>{
-  const {card,dialog}=open(recorded,undefined,false);expect(card).toContain('Planeta não informado');expect(dialog).toContain('Planeta: não informado');expect(card!+dialog).not.toContain('181c3510');cleanup();
-  render(<BattleDetails battle={recorded} catalog={catalog}/>);expect(screen.getByRole('button')).toHaveTextContent('Bombardeio estelar');
+ // Recorded from GET /api/universe after a real bombardment, by the version before the names: no names, no coordinates and no ammunition in it.
+ const old={at:1798750469.578257,kind:'stellar_bombardment',loot:{},outcome:'resolved',attacker:'norte',defender:'sul',planet_id:'181c3510-1488-4643-add1-18c76248e802',technology:{attacker:{}},hull_damage:0,defenses_after:[],defenses_before:[],shield_absorbed:0,infrastructure_losses:{processor:1}} as unknown as BattleReport;
+ const now={...old,attacker_name:'almirante_norte',defender_name:'almirante_sul',planet_name:'Z457-2 1',coordinates:[-1,-1,0]} as BattleReport;
+ const open=(battle:BattleReport)=>{render(<MemoryRouter><ReportsBoard universe={{empire_id:'norte',battles:[battle],players:[]} as unknown as Universe} catalog={catalog} now={0}/></MemoryRouter>);fireEvent.click(screen.getByRole('tab',{name:/^Batalhas/}));const card=screen.getByRole('button',{name:/Bombardeio concluído/}).textContent;fireEvent.click(screen.getByRole('button',{name:'Abrir relatório'}));return {card,dialog:screen.getByRole('dialog').textContent};};
+ it('names the planet, its place and both empires',()=>{const {card,dialog}=open(now);expect(card).toContain('Z457-2 1');expect(dialog).toContain('Planeta: Z457-2 1 · -1:-1:0');expect(dialog).toContain('almirante_norte → almirante_sul');expect(dialog).not.toContain('Munição restante');});
+ it('shows no piece of an id in a report of the version before',()=>{const {card,dialog}=open(old);expect(card).toContain('Planeta não informado');expect(dialog).toContain('Planeta não informado · perdas');expect(card!+dialog).not.toContain('181c3510');});
+ it('says the same where the report opens by itself, as in Registros and Defesas',()=>{
+  for(const [battle,text] of [[now,'Planeta: Z457-2 1 · -1:-1:0'],[old,'Planeta não informado']] as const){render(<BattleDetails battle={battle} catalog={catalog}/>);expect(screen.getByRole('button')).toHaveTextContent('Bombardeio estelar');fireEvent.click(screen.getByRole('button'));expect(screen.getByRole('dialog')).toHaveTextContent(text);cleanup();}
  });
 });
 

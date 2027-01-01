@@ -16,8 +16,10 @@ import { ShipThumb } from '../components/ships/ShipThumb';
 import type { ShellContext } from '../components/shell/AppShell';
 import type { Fleet } from '../types/game';
 import type { Universe } from '../universe/types';
+import { useMedia } from './useMedia';
 import { CardPager, cardPages, useCardsPerPage } from './CardPages';
 import { berthsToAsk, stranded, type Stranded } from './serverRules';
+import { saveMissionDraft } from '../universe/missionDraft';
 
 export function FleetWorkspace(){
  const {state,activePlanetId}=useOutletContext<ShellContext>();const [params]=useSearchParams();
@@ -38,12 +40,12 @@ function recallRefusal(fleet: Fleet): Stranded | undefined {
 /** Only a fleet that arrived can be held with a core, or lack the fuel from where it stands, so only then the server is asked. */
 function ArrivedOrders({ fleet, planetId, children }: { fleet: Fleet; planetId?: string; children: (refusal?: Stranded, held?: boolean) => ReactNode }) {
   const { state, catalog } = useOutletContext<ShellContext>(), berths = berthsToAsk(catalog, state, fleet);
-  const held = useCustody(planetId).data?.operations.some(item => item.status === 'returning' && item.held_reason && item.fleet_id === fleet.id);
+  const locked = (useCustody(planetId).data?.operations ?? []).filter(item => item.status === 'returning' && item.held_reason).map(item => item.fleet_id), held = locked.includes(fleet.id);
   // The state does not say on which planet a fleet stands; the defenders of each planet do.
   const answers = useQueries({ queries: berths.map(world => ({ queryKey: ['universe', world.id], queryFn: () => apiRequest<Universe>(`/api/universe?planet_id=${world.id}`), refetchInterval: 10000 })) });
   if (held) return children({ refusal: 'Retida no transporte do núcleo.' }, true);
   const at = answers.findIndex(answer => answer.data?.defenses?.ships?.some(ship => fleet.ship_ids.includes(ship.id)));
-  return children(stranded(catalog, state, fleet, at >= 0 ? berths[at].id : answers.every(answer => answer.data) ? null : undefined, n => fmt(n, 1)));
+  return children(stranded(catalog, state, fleet, at >= 0 ? berths[at].id : answers.every(answer => answer.data) ? null : undefined, n => fmt(n, 1), locked.filter(id => !!id) as string[]));
 }
 const shipCount = (n: number) => `${n} nave${n === 1 ? '' : 's'}`;
 /** Fleet cards that leave room for the panel: fewer on a phone, down to one on a short phone. */
@@ -54,6 +56,8 @@ export function FleetsView() {
   const client=useQueryClient(),[recalling,setRecalling]=useState(false);
   async function recall(fleet_id:string){setRecalling(true);try{await apiRequest('/api/universe/recall',{method:'POST',body:JSON.stringify({planet_id:activePlanetId,fleet_id})});await Promise.all([client.invalidateQueries({queryKey:['state']}),client.invalidateQueries({queryKey:['universe']})]);setFeedback({kind:'success',message:'Retorno ordenado. Acompanhe a chegada à origem.'});}catch(e){setFeedback({kind:'error',message:(e as Error).message});}finally{setRecalling(false);}}
   const [selectedId, select] = useState(''),[operation,setOperation]=useState(''),perPage=useCardsPerPage(cardsPerPage);
+  // On a phone each step of an advice is a part of its own, so that a low panel turns them in pages.
+  const phone = useMedia('(max-width:700px),(max-height:500px)');
   const now = state.observed_at ?? Date.now() / 1000;
   const ships = [...new Map(state.ships.map(ship => [ship.id, ship])).values()];
   const attached = new Set(state.fleets.flatMap(fleet => fleet.ship_ids));
@@ -70,7 +74,16 @@ export function FleetsView() {
     const total = hull?.hull_points ?? 0, health = Math.ceil(state.ship_health?.[id] ?? total);
     return <button type="button" className="ship-card naval-ship-row" title={id} key={id} aria-current={selected?.id === id || undefined} onClick={() => select(id)}><ShipThumb hull={hull}/><strong>{label(catalog, ship.hull_id)}</strong><small data-damaged={health < total || undefined}>{ship.ready_at > now ? `Em montagem · ${duration(ship.ready_at - now)}` : `Casco ${fmt(health)} / ${fmt(total)}`}</small><small>ID {id.slice(0, 8)}{!fleet && ship.system_x != null && ship.system_y != null && ` · em ${ship.system_x}:${ship.system_y}`}</small></button>;
   };
-  const orders = (fleet: Fleet, refusal?: Stranded, held?: boolean) => <div className="fleet-actions">{fleet.status==='ARRIVED'&&!held&&<Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}${refusal?.target ? `&mission=REINFORCE&target=${encodeURIComponent(refusal.target)}` : ''}`}>Nova missão com esta frota</Link>}{refusal && <p>{refusal.refusal}</p>}<button type="button" disabled={recalling || !!refusal} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>;
+  /** The ships that the advice asks for, when they stand at the selected planet: a fleet may be elsewhere, so only ships of no fleet count. */
+  const rescuers = (second: Stranded['second']) => second?.from === activePlanetId ? ready.filter(ship => ship.hull_id === second?.hull && ship.origin_planet_id === second.from && ship.system_x === state.system.x && ship.system_y === state.system.y && ['propulsion_id', 'fuel_id'].every(key => ship[key as 'fuel_id'] === ships.find(item => item.id === fleet?.ship_ids[0])?.[key as 'fuel_id'])).slice(0, second?.count).map(ship => ship.id) : [];
+  /** The next mission that the advice asks for, with its ships already chosen. The planner reads the choice from its draft. */
+  const advised = (fleet: Fleet, refusal?: Stranded) => {
+    const ids = refusal?.together ? state.fleets.filter(item => refusal.together!.includes(item.id)).flatMap(item => item.ship_ids) : rescuers(refusal?.second);
+    if (!activePlanetId || !ids.length || refusal?.second && ids.length < refusal.second.count) return;
+    const mission = refusal?.together ? 'REINFORCE' : 'MOVE', target = refusal?.together ? refusal.target! : '';
+    return <Link className="button primary" to="/fleets?plan=1" onClick={() => saveMissionDraft(activePlanetId, { ids, mission, target, x: fleet.x, y: fleet.y, index: 0, resource: 'raw_ore', amount: 20 })}>{refusal?.together ? `Nova missão com as ${refusal.together.length} frotas` : `Reposicionar ${ids.length} ${hullOf(ids[0])?.name}`}</Link>;
+  };
+  const orders = (fleet: Fleet, refusal?: Stranded, held?: boolean) => <div className="fleet-actions">{fleet.status==='ARRIVED'&&!held&&(advised(fleet, refusal) ?? <Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}${refusal?.target ? `&mission=REINFORCE&target=${encodeURIComponent(refusal.target)}` : ''}`}>Nova missão com esta frota</Link>)}{refusal && <p>{refusal.refusal}</p>}<button type="button" disabled={recalling || !!refusal} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>;
   const cards = [
     ...state.fleets.map(item => ({ key: item.id, hull: hullOf(item.ship_ids[0]), title: missionOf(item), count: item.ship_ids.length, state: item.status === 'TRANSIT' ? 'transit' : 'arrived', text: item.status === 'TRANSIT' ? `Chega em ${duration(item.eta)}` : `Em ${item.x}:${item.y}`, progress: item.status === 'TRANSIT' ? progressOf(item) : undefined })),
     ...(free.length ? [{ key: 'free', hull: hullOf(free[0].id), title: 'Naves disponíveis', count: ready.length, state: ready.length ? 'ready' : 'waiting', text: ready.length < free.length ? `Mais ${free.length - ready.length} em montagem` : 'Prontas para missão', progress: undefined }] : []),
@@ -82,7 +95,7 @@ export function FleetsView() {
 
   const body = (fleet: Fleet, refusal?: Stranded, held?: boolean) => <>
     <ContentPages label="Dados da frota" resetKey={fleet.id}>
-      {refusal?.help && <p className="ux-warning" role="status" data-page-title="Volta">{refusal.help}</p>}
+      {(phone ? refusal?.help ?? [] : refusal?.help ? [refusal.help.join(' ')] : []).map(step => <p className="ux-warning" role="status" data-page-title="Volta" key={step}>{step}</p>)}
       {refusal?.numbers && <p>{refusal.numbers}</p>}
       <dl className="installation-stats" aria-label="Viagem"><div><dt>Chegada</dt><dd>{inTransit ? duration(fleet.eta) : 'Chegou'}</dd></div>{fleet.fuel_reserve !== undefined && <div><dt>Combustível</dt><dd>{fmt(fleet.fuel_reserve, 1)}</dd></div>}<div><dt>Modo</dt><dd>{modeNames[fleet.mode] ?? label(catalog, fleet.mode)}</dd></div></dl>
       <p>{label(catalog, fleet.propulsion)}</p>

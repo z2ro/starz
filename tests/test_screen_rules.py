@@ -5,12 +5,15 @@ After a change of the rule, write the file again with ``python -m tests.test_scr
 """
 import json
 import unittest
+from copy import deepcopy
 from pathlib import Path
 
 from starz import pace
 from starz.api import catalog
+from starz.data import DataValidationError
 from starz.persistent.service import way_home
 from starz.simulation import Engine
+from tests.universe_state import dispatch
 
 FILE = Path(__file__).parent / 'fixtures/screenRules.json'
 HOME = {'id': 'home', 'x': 0, 'y': 0, 'planet_index': 0}
@@ -52,16 +55,63 @@ def fuel():
                 yield {'levels': e.state.universe['levels'], 'ships': e.state.ships, 'x': x, 'y': y, 'fuel': way_home(e, fleet)[2]}
 
 
+def ships(hull, drive, count, x, y):
+    fuel = catalog.get('propulsion', drive).compatible_fuels[0]
+    return [{'id': f'{hull}-{x}-{y}-{i}', 'hull_id': hull, 'propulsion_id': drive, 'fuel_id': fuel, 'mass': catalog.get('ships', hull).mass,
+             'ready_at': 0, 'origin_planet_id': 'home', 'system_x': x, 'system_y': y} for i in range(count)]
+
+
+def rescue():
+    """The fewest ships of the same class that the orders of the server accept as a second fleet, or None."""
+    line = [(0, 0), (0, 1)]
+    for levels, hull, drive, size, reserve, at, worlds in (
+            ({}, 'scout_hull', 'chemical_drive', 1, 0, (6, 0), line), ({}, 'scout_hull', 'chemical_drive', 1, 0, (15, 0), line),
+            ({}, 'scout_hull', 'chemical_drive', 1, 5, (6, 0), [(0, 0), (5, 0)]), ({}, 'scout_hull', 'chemical_drive', 3, 40, (6, 2), [(0, 0), (4, 1), (9, 9)]),
+            ({'fuel_efficiency': 4}, 'vanguard_hull', 'nuclear_drive', 2, 5, (-7, 12), [(0, 0), (-6, 9)]),
+            ({'fuel_efficiency': 9}, 'atlas_hull', 'nuclear_drive', 12, 90, (3, 3), [(0, 0), (3, 4)]), ({}, 'wayfarer_hull', 'chemical_drive', 60, 0, (3, 3), [(0, 0), (3, 4)])):
+        base = engine(levels)
+        s = base.state
+        s.planets = [{'id': f'{x}:{y}', 'x': x, 'y': y, 'planet_index': i} for i, (x, y) in enumerate(worlds)]
+        far = max(s.planets, key=lambda p: (p['x'] - at[0]) ** 2 + (p['y'] - at[1]) ** 2)
+        near = min(s.planets, key=lambda p: (p['x'] - at[0]) ** 2 + (p['y'] - at[1]) ** 2)
+        s.planet_id, s.system_x, s.system_y = far['id'], far['x'], far['y']
+        lost = ships(hull, drive, size, *at)
+        s.ships = lost
+        s.fleets = [{'id': 'lost', 'ship_ids': [ship['id'] for ship in lost], 'status': 'ARRIVED', 'mission': 'MOVE', 'x': at[0], 'y': at[1],
+                     'origin_planet_id': s.planets[0]['id'], 'fuel_reserve': reserve}]
+        expected = None
+        for count in range(1, 101 - size):
+            e = deepcopy(base)
+            more = ships(hull, drive, count, far['x'], far['y'])
+            for ship in more:
+                ship['origin_planet_id'] = far['id']
+            e.state.ships = [*e.state.ships, *more]
+            before = sum(e.state.stocks[f] for f in catalog.items['fuels'])
+            second = dispatch(e, *at, [ship['id'] for ship in more])
+            launch = before - sum(e.state.stocks[f] for f in catalog.items['fuels'])
+            second.update(status='ARRIVED', x=at[0], y=at[1])
+            try:
+                dispatch(e, near['x'], near['y'], [ship['id'] for ship in e.state.ships])
+            except DataValidationError as refused:
+                if 'Reserva insuficiente' not in str(refused):
+                    raise
+                continue
+            expected = {'count': count, 'hull': hull, 'from': far['id'], 'launch': launch}
+            break
+        yield {'levels': s.universe['levels'], 'ships': lost, 'reserve': reserve, 'x': at[0], 'y': at[1],
+               'planets': [{k: p[k] for k in ('id', 'x', 'y')} for p in s.planets], 'to': near['id'], 'second': expected}
+
+
 def server():
     speed = pace.SPEED
     try:
-        cases = {'assembly': list(assembly()), 'fuel': list(fuel())}
+        cases = {'assembly': list(assembly()), 'fuel': list(fuel()), 'rescue': list(rescue())}
     finally:
         pace.configure(speed)
     dump = lambda kind: [item.model_dump(mode='json') for item in catalog.items[kind].values()]
     keep = lambda kind, *keys: [{key: item[key] for key in ('id', *keys)} for item in dump(kind)]
-    rules = [{**t, 'effects': {k: v for k, v in t['effects'].items() if k in ('fuel', 'ship_speed')}} for t in keep('technologies', 'effects', 'milestones') if {'fuel', 'ship_speed'} & set(t['effects'])]
-    return json.loads(json.dumps({**cases, 'catalog': {'technologies': rules, 'ships': keep('ships', 'duration'), 'propulsion': keep('propulsion', 'fuel_efficiency'), 'fuels': keep('fuels', 'energy_density'), 'travel_modes': keep('travel_modes', 'fuel_modifier')}}))
+    rules = [{**t, 'effects': {k: v for k, v in t['effects'].items() if k in ('fuel', 'ship_speed')}} for t in keep('technologies', 'name', 'effects', 'milestones') if {'fuel', 'ship_speed'} & set(t['effects'])]
+    return json.loads(json.dumps({**cases, 'catalog': {'technologies': rules, 'ships': keep('ships', 'duration', 'name', 'mass', 'compatible_propulsion', 'requires'), 'propulsion': keep('propulsion', 'fuel_efficiency'), 'fuels': keep('fuels', 'energy_density'), 'travel_modes': keep('travel_modes', 'fuel_modifier')}}))
 
 
 class ScreenRules(unittest.TestCase):
