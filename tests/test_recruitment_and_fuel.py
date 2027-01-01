@@ -130,6 +130,36 @@ class Prices(unittest.TestCase):
                 self.assertEqual(shown.keys(), charged.keys())
                 for resource, amount in charged.items(): self.assertAlmostEqual(shown[resource], amount)
 
+    def test_the_screen_refuses_only_what_the_server_refuses(self):
+        """Stocks around the price, as /api/state sends them: rounded to 0,01. The screen may differ from the server only inside that last cent, and only by letting the order go."""
+        e, cases = new_engine(universe_catalog()), []
+        for bonus_level in (0, 1, 2, 3, 7, 50):
+            e.state.universe['levels'] = {'recruitment': bonus_level}
+            price = recruit_cost(10, effect(e.catalog, e.state, 'recruitment'))
+            for step in range(-30, 31):
+                stocks = {r: n + step / 1000 for r, n in price.items()}
+                e.state.stocks.update(stocks)
+                try:
+                    e._pay(price)
+                    paid = True
+                except DataValidationError:
+                    paid = False
+                self.assertEqual(paid, step >= 0)
+                cases.append({'levels': {'recruitment': bonus_level}, 'stocks': {r: round(n, 2) for r, n in stocks.items()}, 'step': step, 'paid': paid})
+        script = '''import {readFileSync} from 'node:fs';
+            import {RECRUIT_PEOPLE, recruitPrice} from './frontend/src/universe/recruitment.ts';
+            import {shortage} from './frontend/src/universe/experience.ts';
+            const {technologies, cases} = JSON.parse(readFileSync(0, 'utf8'));
+            console.log(JSON.stringify(cases.map(({levels, stocks}) => shortage(stocks, recruitPrice({technologies}, {empire_levels: levels})).length === 0)));'''
+        technologies = [t.model_dump() for t in e.catalog.items['technologies'].values()]
+        run = subprocess.run(['node', '--experimental-strip-types', '--input-type=module', '-e', script], cwd=ROOT, text=True, capture_output=True,
+                             input=json.dumps({'technologies': technologies, 'cases': cases}))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        for case, allowed in zip(cases, json.loads(run.stdout), strict=True):
+            with self.subTest(case=case):
+                if case['paid'] or case['step'] < -10:
+                    self.assertEqual(allowed, case['paid'])
+
 
 class WayHome(unittest.TestCase):
     def test_every_hull_comes_home_from_a_flight_out_of_its_own_planet(self):

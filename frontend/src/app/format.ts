@@ -7,7 +7,14 @@ export function formatTemperatureKelvin(value:unknown):string {
   const celsius=value-273.15;
   return `${fmt(Math.abs(celsius)<.5?0:celsius)} °C`;
 }
-export const duration = (seconds: number) => seconds < 60 ? `${Math.max(0, Math.ceil(seconds))}s` : seconds < 3600 ? `${Math.ceil(seconds / 60)}min` : `${Math.floor(seconds / 3600)}h ${Math.ceil(seconds % 3600 / 60)}min`;
+export const duration = (seconds: number) => {
+  if (seconds < 60) return `${Math.max(0, Math.ceil(seconds))}s`;
+  const total = Math.ceil(seconds / 60), days = Math.floor(total / 1440), hours = Math.floor(total / 60) % 24, minutes = total % 60;
+  if (days) return [`${days}d`, hours && `${hours}h`, minutes && `${minutes}min`].filter(Boolean).join(' ');
+  return total < 60 ? `${total}min` : `${hours}h ${minutes}min`;
+};
+/** A designed duration in real seconds at the speed of the universe, as `seconds` in starz/pace.py. */
+export const atSpeed = (seconds: number, speed = 1) => Math.max(1, Math.ceil(seconds / speed));
 export const remaining = (stamp: number | null, now = Date.now() / 1000) => stamp === null ? 'Pausada' : duration(stamp - now);
 export const percent = (value: number) => Math.max(0, Math.min(100, value));
 export const term = (id: string) => ({ corvette: 'Corveta', freighter: 'Cargueiro', frigate: 'Fragata', destroyer: 'Destróier', science_cruiser: 'Cruzador científico', cruiser: 'Cruzador', battlecruiser: 'Cruzador de batalha', battleship: 'Encouraçado', carrier: 'Porta-naves', dreadnought: 'Dreadnought', logistics: 'Logística', escort: 'Escolta', defense: 'Defesa', science: 'Ciência', line_combat: 'Combate de linha', power_projection: 'Projeção de poder', capital: 'Capital', carrier_operations: 'Operações aéreas', command: 'Comando', exploration: 'Exploração', MOVE: 'Movimento', SURVEY: 'Levantamento', COLONIZE: 'Colonização', ARRIVED: 'Estacionada', TRANSIT: 'Em trânsito', VIABLE: 'Viável', HOSTILE: 'Hostil', UNINHABITABLE: 'Inabitável' } as Record<string, string>)[id] ?? id.replaceAll('_', ' ');
