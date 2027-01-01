@@ -186,6 +186,8 @@ def paces():
         yield case(plants, empty, full)
     # A loop that does not agree, which the catalogue must not have: only the mine works.
     yield case([['back', 9, {'b': 5}, {'a': 10}], ['mine', 9, {}, {'c': 5}], ['turn', 9, {'a': 5}, {'b': 10}], ['user', 9, {'b': 6}, {'d': 1}]], set(), {'a', 'b'})
+    # `z` has room for `y` and makes all the `x` that is used: `a` stands still, although it comes first.
+    yield case([['a', 5, {'ore': 1}, {'x': 1}], ['user', 3, {'x': 1}, {'w': 1}], ['z', 3, {'gas': 1}, {'x': 1, 'y': 1}]], set(), {'x'})
 
 
 def server():

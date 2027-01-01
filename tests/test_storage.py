@@ -60,7 +60,7 @@ class Recipes:
 
 
 class CatalogueTests(unittest.TestCase):
-    """The ground under `_paces`: it goes through the recipes in rounds, which is enough only while none of them waits for itself."""
+    """The ground under `_paces`: it goes through the recipes in rounds, which is enough only while no plants wait for each other."""
     ADVICE = 'starz/economy.py `_paces`, and its copy `pacesOf` in frontend/src/views/serverRules.ts, work only for chains. Change the recipe, or write there what a loop does before you add it.'
 
     def setUp(self):
@@ -149,6 +149,11 @@ class NothingForNothingTests(unittest.TestCase):
         stocks = {'ore': 90, 'gas': 90, 'x': 100, 'z': 0}
         self.same(self.after(recipes, stocks, {'a': 5, 'b': 5, 'user': 3}), {'ore': 87, 'gas': 90, 'x': 100, 'z': 3})
         self.same(self.after(recipes, stocks, {'a': 5, 'b': 5, 'user': 7}), {'ore': 85, 'gas': 88, 'x': 100, 'z': 7})
+
+    def test_a_maker_with_room_for_another_product_comes_before_the_first_by_name(self):
+        # `z` runs for its `y` and makes all the `x` that is used on the way: nothing is left for `a`, which would burn ore for nothing.
+        recipes = {'a': ({'ore': 1}, {'x': 1}), 'user': ({'x': 1}, {'w': 1}), 'z': ({'gas': 1}, {'x': 1, 'y': 1})}
+        self.same(self.after(recipes, {'ore': 90, 'gas': 90, 'x': 100, 'y': 0, 'w': 0}, {'a': 5, 'user': 3, 'z': 3}), {'ore': 90, 'gas': 87, 'x': 100, 'y': 3, 'w': 3})
 
     def test_of_two_that_want_the_same_empty_stock_the_first_goes_first(self):
         recipes = {'a': ({'ore': 1}, {'x': 1}), 'b': ({'ore': 1}, {'y': 1}), 'mine': ({}, {'ore': 1})}
