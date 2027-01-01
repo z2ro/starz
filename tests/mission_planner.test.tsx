@@ -36,15 +36,16 @@ afterEach(()=>{cleanup();sessionStorage.clear();Object.assign(mock,{missions:[],
 
 describe('the target of a mission',()=>{
  const unit=(id:string,owner_id:string,planet_id:string,state:string)=>({id,owner_id,planet_id,system_id:'s',state}),names=()=>within(screen.getByLabelText('Unidade estelar alvo')).getAllByRole('option',{hidden:true}).map(o=>o.textContent);
- it('names each stellar unit by its owner, its place and its state',()=>{
+ it('names each stellar unit by its place and its state, and the chosen one by its owner too',()=>{
   mock.contacts=[unit('aaaaaaaa1','rival','casa','operational'),unit('bbbbbbbb1','outro','colonia','damaged')];open(empire(),{mission:'ATTACK'});
-  expect(names()).toEqual(['Alvo planetário','Rival · 0:0:1 · Operacional','Outro · 6:0:2 · Danificado']);
+  expect(names()).toEqual(['Alvo planetário','0:0:1 · Operacional','6:0:2 · Danificado']);expect(screen.queryByText(/^Unidade de /)).toBeNull();
+  fireEvent.change(screen.getByLabelText('Unidade estelar alvo'),{target:{value:'bbbbbbbb1'}});expect(screen.getByText(/^Unidade de Outro\./)).toBeInTheDocument();
  });
  it('numbers the units that would read the same',()=>{
   mock.contacts=[unit('1','rival','casa','operational'),unit('2','rival','casa','damaged'),unit('3','rival','casa','operational')];open(empire(),{mission:'RECON'});
-  expect(names().slice(1)).toEqual(['Rival · 0:0:1 · Operacional · 1','Rival · 0:0:1 · Danificado','Rival · 0:0:1 · Operacional · 2']);
+  expect(names().slice(1)).toEqual(['0:0:1 · Operacional · 1','0:0:1 · Danificado','0:0:1 · Operacional · 2']);
  });
- it('says where a chosen unit is that is not in the list, without its id',()=>{open(empire(),{mission:'ATTACK',target:'deles',target_stellar_id:'cccccccc1'});expect(names()[1]).toBe('Alvo selecionado · Rival · 9:9:0');});
+ it('says where a chosen unit is that is not in the list, without its id',()=>{open(empire(),{mission:'ATTACK',target:'deles',target_stellar_id:'cccccccc1'});expect(names()[1]).toBe('Alvo selecionado · 9:9:0');});
  it('is said beside the mission, before the coordinates',()=>{
   open(empire(),{x:-1,y:1});step(/Destino/);const line=()=>screen.getByText(/^Destino:/);expect(line()).toHaveTextContent(/^Destino: sistema -1:1\.$/);
   // Right after the first field, so that it stands on the first page.
