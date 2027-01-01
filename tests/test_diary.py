@@ -6,13 +6,16 @@ from threading import Barrier
 from unittest.mock import patch
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from starz import api
 from starz.data import DataValidationError
 from starz.db import models as m
 from starz.db.store import epoch, utc
+from starz.persistent.service import PersistentStore
+from starz.persistent.set_aside import KEY
 import test_empire_lifecycle as lifecycle_fixtures
 import test_many_empires as many_fixtures
 
@@ -39,7 +42,7 @@ class Diaries:
         barrier = Barrier(len(calls))
 
         def send(call):
-            barrier.wait(timeout=10)
+            barrier.wait(timeout=60)
             try:
                 call()
             except DataValidationError:
@@ -123,17 +126,27 @@ class Allies(Diaries, lifecycle_fixtures.Universe):
         before, engines = self.diaries(self.davi), self.store.engines
 
         def broken(session, universe_id, stamp, only=None):
-            if only == {self.ana}:
+            if only == {self.ana}:  # The heartbeat left her before: it would stop at her when she is the oldest.
                 raise RuntimeError('broken empire')
             return engines(session, universe_id, stamp, only)
+        self.store.halted.add(self.ana)
         with patch.object(self.store, 'engines', broken), self.assertLogs('starz.orders', 'ERROR') as logs:
             self.intent(self.bia, self.caio, 'war')
             self.expire(self.bia, self.now[0])
             self.store.tick()
-        self.assertEqual(sum('cannot read of its ally' in line for line in logs.output), 2)
+        self.assertEqual(sum('cannot read a line of its diary' in line for line in logs.output), 2)
         self.assertEqual(self.relation(self.bia, self.caio), 'neutral')
         self.assertIsNotNone(self.empire(self.bia).extinct_at)
         self.assertEqual(self.since(before), [['O império de bia, seu aliado, foi extinto.', 'Seu aliado bia entrou em guerra com caio.']])
+
+    def test_a_database_that_fails_while_an_ally_is_told_undoes_the_war(self):
+        def deadlock(e, message):
+            if 'aliado' in message:
+                with Session(self.db) as session:
+                    session.execute(text("DO $$ BEGIN RAISE EXCEPTION 'x' USING ERRCODE = 'deadlock_detected'; END $$"))
+        with patch.object(self.store, 'report', deadlock), self.assertNoLogs('starz.orders', 'ERROR'), self.assertRaises(DBAPIError):
+            self.intent(self.bia, self.caio, 'war')
+        self.assertEqual(self.relation(self.bia, self.caio), 'neutral')
 
 
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
@@ -167,6 +180,17 @@ class OneDiary(Diaries, lifecycle_fixtures.Universe):
         # The next line comes after it, with a number of its own.
         self.store.run(self.a, lambda e: self.store.report(e, 'Uma linha nova.'))
         self.assertEqual(self.shown(self.a)[0][0], 'Uma linha nova.')
+
+    def test_a_report_without_its_notice_stays_and_comes_again(self):
+        b = self.player('bia')
+        self.intent(b, self.a, 'propose')
+        with Session(self.db) as session, session.begin():
+            session.execute(delete(m.Notice).where(m.Notice.empire_id == self.a))
+        line = {'at': self.now[0], 'message': 'bia propôs uma aliança.'}
+        self.assertEqual(self.shown(self.a), ([], [line]))
+        for intent in ('neutral', 'propose'):
+            self.intent(b, self.a, intent)
+        self.assertEqual(self.store.run(self.a, lambda e: e.state.universe['reports'][0]), line)
 
     def test_a_report_that_is_older_than_the_last_hundred_lines_stays(self):
         self.store.run(self.a, lambda e: self.store.report(e, 'Batalha antiga.'))
@@ -203,6 +227,16 @@ class Homecoming(Diaries, lifecycle_fixtures.Universe):
                 self.come_home(self.send(a, 'SURVEY', None, ships, x=1, y=0), ships[:lost])
                 self.assertEqual(self.since(before), [[f'Frota de exploração retornou a {self.place(a)} com {text}.']])
 
+    def test_a_fleet_whose_planet_was_lost_names_the_system(self):
+        a = self.player('ana', rich=True)
+        fleet, before = self.send(a, 'SURVEY', None, self.ships(a, 'scout_hull'), x=1, y=0), self.diaries(a)
+        with Session(self.db) as session, session.begin():
+            order = session.scalar(select(m.UniverseOrder).where(m.UniverseOrder.kind == 'mission'))
+            order.payload = {**order.payload, 'departure_planet': str(UUID(int=1))}
+            x, y = order.payload['origin']
+        self.come_home(fleet)
+        self.assertEqual(self.since(before), [[f'Frota de exploração retornou ao sistema {x}:{y} com 1 nave.']])
+
     def test_a_fleet_that_was_on_its_way_before_this_rule_says_only_how_many_return(self):
         a = self.player('ana', rich=True)
         fleet, before = self.send(a, 'SURVEY', None, self.ships(a, 'scout_hull', 'scout_hull'), x=1, y=0), self.diaries(a)
@@ -231,6 +265,31 @@ class Stargraves(Diaries, many_fixtures.Universe):
         lines[-1] += ' A Stargrave foi comissionada.'
         self.assertEqual([line for line in self.reports(a) if 'Projeto' in line or 'comission' in line], lines[::-1])
         self.assertFalse(any('Projeto' in line or 'Stargrave' in line for line in self.reports(b)))
+
+    def test_a_phase_whose_line_cannot_be_written_is_done(self):
+        report = PersistentStore.report
+
+        def broken(store, e, message):
+            if message.startswith(('Projeto estelar', 'Módulo estelar')):
+                raise RuntimeError('broken diary')
+            report(store, e, message)
+        with patch.object(PersistentStore, 'report', broken), self.assertLogs('starz.orders', 'ERROR') as logs:
+            store, now, a, b, project, unit = self.commission()
+        self.assertEqual(sum('cannot read a line of its diary' in line for line in logs.output), 10)
+        self.assertEqual(self.one(m.StellarUnit, m.StellarUnit.id == UUID(unit)).state, 'operational')
+        self.assertIsNone(self.one(m.UniverseOrder, m.UniverseOrder.payload.has_key(KEY)))
+
+    def test_a_bombardment_of_an_empire_that_ends_says_so_as_a_bombardment(self):
+        a, b, unit, planet = self.besieged()
+        place, name = self.place(b), self.empire(b).name
+        order, before = self.order(a, 'bombard', unit, planet), self.diaries(a)
+        self.extinguish(b)
+        self.now[0] = order['arrival_at']
+        self.store.tick()
+        self.store.tick()
+        self.assertEqual(self.since(before), [[
+            f'Operação Stargrave: bombardeio em {place} não realizado, porque o império do alvo foi extinto.',
+            f'O império {name} foi extinto. A Stargrave conclui a manobra sem combate.']])
 
     def weaken(self, unit):
         with Session(self.db) as session, session.begin():

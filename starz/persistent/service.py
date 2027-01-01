@@ -336,8 +336,8 @@ class PersistentStore:
             m.UniverseOrder.payload['parties'].contains([str(empire.id)]), m.UniverseOrder.payload['status'].astext == 'allied'))
         return {UUID(party) for row in rows for party in row['parties']} - {empire.id}
 
-    def tell_allies(self, session, universe_id, now, lines):
-        """Write a line in the diary of each of these empires. One that cannot be brought forward stops nobody else."""
+    def tell_each(self, session, universe_id, now, lines):
+        """Write a line in the diary of each of these empires. One that cannot be written stops nothing else."""
         for id, message in sorted(lines.items()):
             try:
                 with session.begin_nested():
@@ -348,7 +348,7 @@ class PersistentStore:
             except Exception as error:
                 if set_aside.database_failed(error): raise
                 session.expire_all()
-                set_aside.logger.error(f'Empire {id} cannot read of its ally.', exc_info=error)
+                set_aside.logger.error(f'Empire {id} cannot read a line of its diary: {message}', exc_info=error)
 
     def diplomacy(self, session, empire, e, target, intent):
         other = session.get(m.Empire, UUID(target))
@@ -386,7 +386,7 @@ class PersistentStore:
         if (before['status'] == 'war') != (payload['status'] == 'war'):
             act, sides = 'war' if payload['status'] == 'war' else 'peace', ((empire, other), (other, empire))
             friends = {side.id: self.allies(session, side) - {enemy.id} for side, enemy in sides}
-            self.tell_allies(session, empire.universe_id, e.state.last_updated, {
+            self.tell_each(session, empire.universe_id, e.state.last_updated, {
                 ally: wording.allied_act(act, [side.name for side, _ in sides if ally in friends[side.id]],
                                          next(enemy.name for side, enemy in sides if ally in friends[side.id]))
                 for ally in friends[empire.id] | friends[other.id]})
@@ -663,7 +663,7 @@ class PersistentStore:
                 stocks=e.state.stocks_by_planet[destination['id']]
                 for r,n in p.get('cargo',{}).items():stocks[r]=stocks.get(r,0)+n
                 if destination['id']==e.state.planet_id:e.state.stocks=stocks
-            here=next((world for world in worlds if world['id']==home and (world['x'],world['y'])==(fleet['x'],fleet['y'])),None)
+            here=next((world for world in worlds if world['id']==home),None)
             where='a '+wording.place(generate_system(e.state.seed,here['x'],here['y'],self.catalog).planets[here['planet_index']].name,(here['x'],here['y'])) if here else f"ao sistema {fleet['x']}:{fleet['y']}"
             count=len(fleet['ship_ids'])
             self.report(e,wording.fleet_home(fleet['name'],where,count,p.get('ships',count)))

@@ -271,6 +271,8 @@ def complete(store, session, order, engines):
         require(module.manufacture_order_id == order.id and module.status == 'manufacturing',
                 'Fabricação estelar inconsistente.')
         module.status = 'ready'
+        line = (f'Módulo estelar de {wording.MODULES[module.kind]} pronto em '
+                f'{planet_place(session, engine.state.seed, engine.catalog, module.current_planet_id)}.')
     else:
         project = _project(session, empire, order.payload['project_id'])
         phase = order.payload['phase']
@@ -286,9 +288,8 @@ def complete(store, session, order, engines):
         if phase == 5:project.status = 'commissioned'
         module.status, module.consumed_phase = 'consumed', phase
         source, system = _source_system(session, project)
-        store.report(engine, f'Projeto estelar {system.x}:{system.y}: fase {phase} de {len(PHASES)} ({wording.MODULES[module.kind]}) concluída.'
-                             + (' A Stargrave foi comissionada.' if phase == 5 else ''))
-        store.save(session, empire.id, engine)
+        line = (f'Projeto estelar {system.x}:{system.y}: fase {phase} de {len(PHASES)} ({wording.MODULES[module.kind]}) concluída.'
+                + (' A Stargrave foi comissionada.' if phase == 5 else ''))
         if phase == 2:
             require(source.removed_at is None, 'Estrela já removida.')
             source.removed_at = now
@@ -306,6 +307,7 @@ def complete(store, session, order, engines):
     module.updated_at = now
     order.payload = {**order.payload, 'applied': True}
     session.flush()
+    store.tell_each(session, empire.universe_id, engine.state.last_updated, {empire.id: line})
     return True
 
 
