@@ -1,20 +1,20 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {OperationsView} from '../frontend/src/universe/OperationsView';
 import {Activities,CostBlock,Costs} from '../frontend/src/universe/ExperienceUI';
 import {FleetsView} from '../frontend/src/views/FleetsView';
-import {fuelAfter,fuelTo,knownUnits,leaveTogether,staysBehind} from '../frontend/src/views/serverRules';
+import {freeToGo,fuelAfter,fuelTo,knownUnits,leaveTogether,staysBehind} from '../frontend/src/views/serverRules';
 import type {Catalog,Fleet,State} from '../frontend/src/types/game';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import apiCatalog from './fixtures/fleet-api-catalog.json';
 import rules from './fixtures/screenRules.json';
 
 const NOW=1_800_000_000,FAILED='A última ordem não pôde ser concluída. Tente chamar a frota de volta; se o servidor recusar, avise o administrador.';
-const mock=vi.hoisted(()=>({api:vi.fn(),again:vi.fn(async()=>undefined),missions:[] as object[],operations:[] as object[],contacts:[] as object[],modules:[] as object[],projects:[] as object[],intelligence:[] as object[],sky:[] as object[],/** The stellar answer is still on its way. */stellarWaits:false,asked:[] as {queryKey:unknown[];enabled?:boolean}[],/** The first answer about the universe is still on its way. */waiting:false}));
+const mock=vi.hoisted(()=>({api:vi.fn(),again:vi.fn(async()=>undefined),missions:[] as object[],operations:[] as object[],contacts:[] as object[],modules:[] as object[],projects:[] as object[],intelligence:[] as object[],sky:[] as object[],/** The stellar answer is still on its way. */stellarWaits:false,/** The stellar answer is a refusal. */stellarFails:false,asked:[] as {queryKey:unknown[];enabled?:boolean}[],/** The first answer about the universe is still on its way. */waiting:false}));
 vi.mock('../frontend/src/api/client',()=>({apiRequest:mock.api}));
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:mock.again}),useQueries:({queries}:{queries:unknown[]})=>queries.map(()=>({})),useQuery:(query:{queryKey:unknown[];enabled?:boolean})=>{
- mock.asked.push(query);if(query.enabled===false)return {};const [key]=query.queryKey;if(mock.waiting&&key==='universe')return {};
+ mock.asked.push(query);if(query.enabled===false)return {};const [key]=query.queryKey;if(mock.waiting&&key==='universe')return {};if(mock.stellarFails&&key==='stellar')return {error:new Error('Sem resposta estelar')};
  return {data:key==='galaxy'?{systems:mock.sky}:key==='stellar'?mock.stellarWaits?undefined:{projects:mock.projects,modules:mock.modules,units:[],contacts:mock.contacts,module_cargo:50}:key==='stellar-custody'?{operations:mock.operations}:{fleet_limit:2,missions:mock.missions,intelligence:mock.intelligence,players:[
   {id:'eu',name:'Eu',self:true,planets:[{id:'casa',x:0,y:0,index:1},{id:'colonia',x:6,y:0,index:2}]},{id:'rival',name:'Rival',self:false,planets:[{id:'deles',x:9,y:9,index:0}]},{id:'outro',name:'Outro',self:false,planets:[]}]}};
 }}));
@@ -33,7 +33,7 @@ const step=(name:RegExp)=>fireEvent.click(screen.getByRole('tab',{name}));
 const calculate=async()=>{step(/Lançamento/);fireEvent.click(screen.getByRole('button',{name:'Calcular missão'}));await screen.findByText(/^Tempo de viagem/);return screen.getByLabelText('Revisão da missão');};
 const send=()=>screen.getByRole('button',{name:/^Confirmar envio/});
 beforeEach(()=>{answer();});
-afterEach(()=>{cleanup();sessionStorage.clear();Object.assign(mock,{missions:[],operations:[],contacts:[],modules:[],projects:[],intelligence:[],sky:[],stellarWaits:false,asked:[],waiting:false});mock.api.mockReset();});
+afterEach(()=>{cleanup();sessionStorage.clear();Object.assign(mock,{missions:[],operations:[],contacts:[],modules:[],projects:[],intelligence:[],sky:[],stellarWaits:false,stellarFails:false,asked:[],waiting:false});mock.api.mockReset();});
 
 it('says no limit of fleets before the server has answered',()=>{
  mock.waiting=true;const state=empire(),shown=open(state);expect(document.body).not.toHaveTextContent(/undefined/);expect(screen.getByText('…')).toBeInTheDocument();expect(screen.queryByText(/frotas em trânsito/)).toBeNull();
@@ -195,7 +195,9 @@ describe('the way back is known before the order',()=>{
  });
  it('says what the return takes and what the fleet will have, and lets it go',async()=>{
   away();open(far(20+need-1));expect(await calculate()).toHaveTextContent(`Falta combustível para voltar a Casa. Depois da missão, em 6:0, a volta gasta ${need} de combustível e a frota terá ${need-1}.`);expect(send()).toBeEnabled();cleanup();
-  open(far(20+need));await calculate();expect(screen.queryByText(/Falta combustível/)).toBeNull();
+  open(far(20+need));await calculate();expect(screen.queryByText(/Falta combustível/)).toBeNull();cleanup();
+  // A mission that leads to the origin itself needs no way back to it.
+  answer({origin:[3,0],destination:[0,0]});open(far(20),{target:'casa'});await calculate();expect(screen.queryByText(/Falta combustível/)).toBeNull();
  });
  it('counts from where a mission that returns ends',()=>{const s=far(20),quote={origin:[3,0],destination:[9,0],launch_fuel:20,return_at:NOW+9};expect(fuelAfter(catalog,s,['a'],quote).stuck).toMatchObject({at:[3,0],reserve:0});});
  it('stops a mission that the reserves do not pay',async()=>{away();open(far(19));expect(await calculate()).toHaveTextContent('Combustível insuficiente: a missão gasta 20 e a frota tem 19.');expect(send()).toBeDisabled();});
@@ -230,18 +232,21 @@ describe('the modules of a draft',()=>{
  beforeEach(()=>{mock.modules=[module('m1'),module('m2','shielding'),module('m3','control')];mock.projects=[project];});
  it('leave it with the order that took them, as the ships and the cargo do',async()=>{
   const state=empire(),shown=open(state,{mission:'STELLAR_DELIVERY',stellar_project_id:'obra',module_ids:['m1','m2'],amount:50});await deliver();
-  expect(sent()[0]).toMatchObject({module_ids:['m1','m2'],cargo:{raw_ore:50}});expect(manifest()).toContain('Manifesto: 0 módulos.');expect(saved()).toMatchObject({ids:[],module_ids:[],amount:20,stellar_project_id:'obra'});
+  expect(sent()[0]).toMatchObject({module_ids:['m1','m2'],cargo:{raw_ore:50}});expect(manifest()).toContain('Manifesto: 0 módulos.');expect(screen.getByLabelText('Quantidade')).toHaveAttribute('min','1');expect(saved()).toMatchObject({ids:[],module_ids:[],amount:20,stellar_project_id:'obra'});
   // The list of the server still has them: they are free to be chosen, and not chosen.
   mock.modules=[module('m3','control')];shown.rerender(view({...state}));type('Quantidade Horizon','1');fireEvent.click(screen.getByRole('checkbox',{name:/Controle/,hidden:true}));await deliver();expect(sent()[1].module_ids).toEqual(['m3']);
  });
  it('and the ships that an order took cannot be chosen again before the next answer comes',async()=>{
-  let come=()=>{};open(empire([],['a']),{mission:'TRANSPORT',target:'colonia',module_ids:['m1']});await calculate();mock.again.mockImplementation(()=>new Promise(done=>{come=()=>done(undefined);}));fireEvent.click(send());
+  const come:(()=>void)[]=[];open(empire([],['a']),{mission:'TRANSPORT',target:'colonia',module_ids:['m1']});await calculate();mock.again.mockImplementation(()=>new Promise(done=>{come.push(()=>done(undefined));}));fireEvent.click(send());
   await waitFor(()=>expect(screen.getByLabelText('Quantidade Horizon')).toHaveAttribute('max','0'));expect(screen.getByText('Acabou de partir.')).toBeInTheDocument();expect(screen.queryByRole('checkbox',{name:/Contenção/,hidden:true})).toBeNull();
-  mock.again.mockImplementation(async()=>undefined);come();
+  mock.again.mockImplementation(async()=>undefined);come.forEach(answer=>answer());
+  // That answer came and still has the ship and the module: both are free again.
+  await waitFor(()=>expect(screen.getByLabelText('Quantidade Horizon')).toHaveAttribute('max','1'));expect(screen.getByRole('checkbox',{name:/Contenção/,hidden:true})).toBeInTheDocument();
  });
+ it('and the amount of the cargo stay in it with an order that took none',async()=>{open(empire(),{mission:'MOVE',amount:50});await deliver();expect(sent()[0].cargo).toEqual({});expect(saved().amount).toBe(50);});
  it('that are not ready on this planet leave the choice, and the count is that of the list',async()=>{
   mock.modules=[module('m1'),module('m2','shielding',{status:'transit'}),module('m3','control',{current_planet_id:'colonia'})];open(empire(),{mission:'TRANSPORT',target:'colonia',module_ids:['m1','m2','m3','gone']});
-  expect(manifest()).toContain('Manifesto: 1 módulo.');await waitFor(()=>expect(saved().module_ids).toEqual(['m1']));await calculate();expect(sent('mission-preview')[0].module_ids).toEqual(['m1']);
+  expect(manifest()).toContain('Manifesto: 1 módulo.');expect(screen.getByLabelText('Quantidade')).toHaveAttribute('min','0');await waitFor(()=>expect(saved().module_ids).toEqual(['m1']));await calculate();expect(sent('mission-preview')[0].module_ids).toEqual(['m1']);
  });
  it('stay in it, and no order goes, until the list has come',()=>{
   mock.stellarWaits=true;const state=empire(),shown=open(state,{mission:'TRANSPORT',target:'colonia',module_ids:['m1']});step(/Lançamento/);const calc=()=>screen.getByRole('button',{name:'Calcular missão'});
@@ -272,8 +277,14 @@ describe('what the player chose last is where the order goes',()=>{
  it('a delivery goes to its project, whatever was chosen before, and the next mission starts from there',async()=>{
   mock.projects=[{id:'obra',x:1,y:-1,status:'building',completed_phases:1}];mock.modules=[{id:'m1',kind:'control',status:'ready',current_planet_id:'casa'}];
   open(empire(),{mission:'ATTACK',target:'deles',module_ids:['m1']});type(/^Missão/,'STELLAR_DELIVERY');expect(where()).toBe('Destino: escolha o projeto.');type('Projeto de destino','obra');
-  expect(screen.getByLabelText('Coordenada X')).toBeDisabled();expect(await goes()).toEqual({text:'Destino: projeto estelar em 1:-1.',x:1,y:-1,planet:null});type(/^Missão/,'SURVEY');expect(await goes()).toEqual({text:'Destino: sistema 1:-1.',x:1,y:-1,planet:null});
+  for(const field of ['Coordenada X','Coordenada Y','Planeta de destino'])expect(screen.getByLabelText(field)).toBeDisabled();expect(screen.getByLabelText('Planeta de destino')).toHaveDisplayValue('O do projeto');expect(await goes()).toEqual({text:'Destino: projeto estelar em 1:-1.',x:1,y:-1,planet:null});type(/^Missão/,'SURVEY');expect(await goes()).toEqual({text:'Destino: sistema 1:-1.',x:1,y:-1,planet:null});
  });
+ it('a planet stays chosen while the player only looks at a delivery',()=>{open(empire(),{mission:'RECON',target:'deles'});type(/^Missão/,'STELLAR_DELIVERY');type(/^Missão/,'RECON');expect(where()).toBe('Destino: Rival · 9:9 · P1.');});
+ it('an own planet is known before the list of the empires comes, and stands in the list once',()=>{
+  mock.waiting=true;const state=empire(),shown=open(state,{mission:'MOVE',target:'colonia',x:3,y:3});expect(where()).toBe('Destino: Colônia · 6:0 · P2.');step(/Lançamento/);expect(screen.getByRole('button',{name:'Calcular missão'})).toBeEnabled();
+  mock.waiting=false;shown.rerender(view({...state}));expect(within(screen.getByLabelText('Planeta de destino')).getAllByRole('option',{hidden:true})).toHaveLength(4);
+ });
+ it('the number of a chosen planet stays in its field when the place is typed or the planet is given up',()=>{for(const field of ['Coordenada X','Planeta de destino']){open(empire(),{mission:'COLONIZE',target:'colonia',index:0});expect(value('Índice')).toBe('3');type(field,field==='Coordenada X'?'1':'');expect(value('Índice')).toBe('3');cleanup();}});
  it('a colony on a planet with an owner is said to be impossible',()=>{open(empire(),{mission:'COLONIZE',target:'deles'});expect(screen.getAllByText(/^Este planeta já tem dono/)).toHaveLength(2);type('Índice','3');expect(where()).toBe('Destino: sistema 9:9, planeta 3.');expect(screen.queryByText(/^Este planeta já tem dono/)).toBeNull();});
 });
 
@@ -285,12 +296,34 @@ describe('a stellar unit that a report knows',()=>{
   type('Subsistema','weapons');expect(await calculate()).toHaveTextContent('Atacar a unidade estelar (Danificado) em órbita de P296-1 1 (9:9), de Rival, com mira em Armamentos. Vão: 1 Horizon.');
   expect(sent('mission-preview')[0]).toMatchObject({target_planet_id:'deles',x:9,y:9,target_stellar_id:'u1',target_subsystem:'weapons'});
  });
- it.each([['no report',undefined],['a report that ran out',{expires_at:NOW-1}],['a report that the server calls old',{status:'OUTDATED'}],['a weaker report',{quality:2}],['a report that confirms no unit',{stellar_units:{status:'UNKNOWN',value:null}}]])('is not shown with %s',(_,more)=>{mock.intelligence=more?[report(more)]:[];open(empire(),{mission:'ATTACK'});expect(list()).toEqual([]);});
+ it.each([['no report',undefined],['a report that ran out',{expires_at:NOW-1}],['a report that the server calls old',{status:'OUTDATED'}],['a weaker report',{quality:2}],['a report from a time that has not come',{at:NOW+60}],['a report that only supposes the unit',{stellar_units:{status:'ESTIMATED',value:{u1:{state:'damaged',hp:9}}}}],['a report that confirms no unit',{stellar_units:{status:'UNKNOWN',value:null}}]])('is not shown with %s',(_,more)=>{mock.intelligence=more?[report(more)]:[];open(empire(),{mission:'ATTACK'});expect(list()).toEqual([]);});
  it('leaves the choice when its report runs out, and the screen says what is the target now',async()=>{
   mock.intelligence=[report()];const state=empire(),shown=open(state,{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});expect(value('Unidade estelar alvo')).toBe('u1');
   mock.intelligence=[report({status:'OUTDATED'})];shown.rerender(view({...state}));await waitFor(()=>expect(screen.getAllByText(/saiu da lista: o relatório venceu ou ela saiu dali\. O alvo agora é o planeta\./)).toHaveLength(2));expect(saved().target_stellar_id).toBe('');await calculate();expect(sent('mission-preview')[0]).not.toHaveProperty('target_stellar_id');
  });
- it('leaves the choice with another planet, and with typed coordinates',()=>{for(const [field,next] of [['Planeta de destino','colonia'],['Coordenada X','2']]){mock.intelligence=[report()];open(empire(),{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});type(field,next);expect(value('Unidade estelar alvo')).toBe('');expect(saved().target_stellar_id).toBe('');cleanup();}});
+ it('leaves the choice by itself at the second at which its report runs out',()=>{
+  vi.useFakeTimers();try{mock.intelligence=[report({expires_at:NOW+30})];open(empire(),{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});act(()=>{vi.advanceTimersByTime(20_000);});expect(list()).toHaveLength(1);act(()=>{vi.advanceTimersByTime(11_000);});expect(list()).toEqual([]);expect(saved().target_stellar_id).toBe('');}finally{vi.useRealTimers();}
+ });
+ it('leaves the choice with another planet, and with typed coordinates',()=>{for(const [field,next] of [['Planeta de destino','colonia'],['Coordenada X','2']]){mock.intelligence=[report()];open(empire(),{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});type(field,next);expect(value('Unidade estelar alvo')).toBe('');expect(saved().target_stellar_id).toBe('');expect(screen.queryByText(/saiu da lista/)).toBeNull();cleanup();}});
+ it('that left the list is told only until the player chooses again',async()=>{for(const [field,next] of [['Planeta de destino','colonia'],['Coordenada X','2']]){open(empire(),{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});await waitFor(()=>expect(screen.getAllByText(/saiu da lista/)).toHaveLength(2));type(field,next);expect(screen.queryByText(/saiu da lista/)).toBeNull();cleanup();}});
+ it('that left the list is told only for a mission that aims, and names the planet as the target only while there is one',async()=>{
+  open(empire(),{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});await waitFor(()=>expect(screen.getAllByText(/saiu da lista/)).toHaveLength(2));type(/^Missão/,'MOVE');expect(screen.queryByText(/saiu da lista/)).toBeNull();cleanup();
+  const seen=(more={})=>report({planet_id:'ermo',planet_name:'Ermo',coordinates:[4,5,2],...more}),state=empire();mock.intelligence=[seen()];const shown=open(state,{mission:'ATTACK',target:'ermo',target_stellar_id:'u1'});expect(value('Unidade estelar alvo')).toBe('u1');
+  mock.intelligence=[seen({status:'OUTDATED'})];shown.rerender(view({...state}));await waitFor(()=>expect(screen.getAllByText(/saiu da lista/)).toHaveLength(2));expect(screen.queryByText(/O alvo agora é o planeta/)).toBeNull();
+ });
+ it('leaves the choice when it stands at another planet than the chosen one',async()=>{mock.intelligence=[report()];open(empire(),{mission:'ATTACK',target:'colonia',target_stellar_id:'u1'});await waitFor(()=>expect(saved()).toMatchObject({target:'colonia',target_stellar_id:''}));});
+ it('is no part of a mission that aims at none, and is still chosen after it',async()=>{
+  mock.intelligence=[report()];open(empire(),{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});type(/^Missão/,'MOVE');expect(where()).toBe('Destino: Rival · 9:9 · P1.');await calculate();expect(sent('mission-preview')[0]).not.toHaveProperty('target_stellar_id');type(/^Missão/,'ATTACK');expect(value('Unidade estelar alvo')).toBe('u1');
+  // Without the unit the planet is the target.
+  type('Unidade estelar alvo','');expect(where()).toBe('Destino: Rival · 9:9 · P1.');
+ });
+ it('takes no aim over from the unit before it',()=>{
+  mock.intelligence=[report({stellar_units:{status:'CONFIRMED',value:{u1:{state:'damaged',hp:9,subsystems:{weapons:5}},u2:{state:'operational',hp:9,subsystems:{weapons:5}}}}})];open(armed(),{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});
+  type('Subsistema','weapons');expect(value('Subsistema')).toBe('weapons');type('Unidade estelar alvo','u2');expect(value('Unidade estelar alvo')).toBe('u2');expect(value('Subsistema')).toBe('');
+ });
+ it('is aimed at also at a planet that no list of an empire has',async()=>{
+  mock.intelligence=[report({planet_id:'ermo',planet_name:'Ermo',coordinates:[4,5,2]})];open(empire(),{mission:'ATTACK'});type('Unidade estelar alvo','u1');expect(where()).toBe('Destino: Ermo · 4:5 · P3, na unidade estelar em órbita.');await calculate();expect(sent('mission-preview')[0]).toMatchObject({target_planet_id:'ermo',x:4,y:5,target_stellar_id:'u1'});
+ });
  it('stands where the newest report saw it, and in an own orbit where the server lists it',()=>{
   const units=(...args:Parameters<typeof knownUnits>)=>knownUnits(...args).map(({id,planet_id,state})=>[id,planet_id,state]),old=report({at:NOW-300,planet_id:'antes'});
   expect(units(undefined,[old,report()],NOW)).toEqual([['u1','deles','damaged']]);expect(units({contacts:[{id:'u1',planet_id:'casa',state:'operational'}]},[report()],NOW)).toEqual([['u1','casa','operational']]);expect(units({units:[{id:'u1'}]},[report()],NOW)).toEqual([]);expect(units(undefined,[report()],NOW+600)).toEqual([]);
@@ -305,13 +338,75 @@ describe('the sentence before the order',()=>{
   open(empire(),{mission:'TRANSPORT',target:'colonia',amount:0,module_ids:['m0','m1','m2'],ids:['a','b']});expect(sentence()).toBe('Transportar 3 módulos (Contenção, Controle × 2) para Colônia (6:0). Vão: 2 Horizon.');
  });
  it.each([['MOVE','Reposicionar a frota para o planeta 1 (9:9), de Rival.'],['ESPIONAGE','Espionar o planeta 1 (9:9), de Rival.'],['RECON','Reconhecer o planeta 1 (9:9), de Rival.'],['ATTACK','Atacar o planeta 1 (9:9), de Rival.'],['SURVEY','Explorar o sistema 9:9.'],['EXPEDITION','Expedição científica ao sistema 9:9.']])('says the kind of mission for %s',(mission,text)=>{open(empire(),{mission,target:'deles'});expect(sentence()).toBe(`${text} Vão: 1 Horizon.`);});
+ it('names no ships while none is chosen',()=>{open(empire(),{mission:'SURVEY',x:1,y:1,ids:[]});step(/Lançamento/);expect(screen.getByText('Explorar o sistema 1:1.').closest('p')).toHaveTextContent(/^Explorar o sistema 1:1\.$/);});
+ it('says that nothing is carried while no cargo and no module is chosen',()=>{open(empire(),{mission:'TRANSPORT',target:'colonia',amount:0});expect(sentence()).toContain('Transportar nada para Colônia (6:0).');});
+ it('says the name that the map has for the planet of an empire, and gives it to no planet with another number',()=>{
+  mock.sky=[{x:9,y:9,knowledge_level:'SURVEYED',planets:[{...free(),name:'Q9'}]}];mock.intelligence=[{id:'r',planet_id:'ermo',planet_name:'Ermo',coordinates:[4,5,2],at:NOW-60,expires_at:NOW+600,status:'CURRENT',quality:3,stellar_units:{status:'CONFIRMED',value:{u1:{state:'damaged',hp:9}}}}];
+  open(empire([{id:'posto',ship_ids:['b'],x:9,y:9}]),{mission:'MOVE',target:'deles'});expect(sentence()).toBe('Reposicionar a frota para Q9 (9:9), de Rival. Vão: 1 Horizon.');expect(screen.getByRole('option',{name:/4:5 · P3$/,hidden:true})).toHaveTextContent('Ermo · 4:5 · P3');
+ });
+ it('has a title for an own planet that only the list of the empires has yet',()=>{const state=empire();state.planets=state.planets!.filter(p=>p.id==='casa');open(state);expect(within(screen.getByLabelText('Planeta de destino')).getByRole('option',{name:/6:0 · P3$/,hidden:true})).not.toHaveTextContent(/undefined|^ ·/);});
  it('says what a colony takes, and what is missing for it with the way to more people',()=>{
   mock.sky=system([free()]);const state=empire();state.population={...state.population,available:12};state.stocks.raw_ore=20;open(state,{mission:'COLONIZE',x:1,y:1,index:0});
   expect(sentence()).toBe('Fundar colônia em Q673-1 1 (1:1), com 20 habitantes e 120 de Ferrita bruta. Vão: 1 Horizon.');for(const line of screen.getAllByText(/^Faltam 8 de 20 habitantes livres\./))expect(within(line).getByRole('link',{name:'Aumentar população →',hidden:true})).toHaveAttribute('href','/development?section=population');
-  expect(screen.getAllByText(/^Recursos insuficientes: Ferrita bruta \(100 faltando\)/)).toHaveLength(2);cleanup();
+  expect(screen.getAllByText(/^Recursos insuficientes: Ferrita bruta \(100 faltando\)/)).toHaveLength(2);expect(screen.queryByText(/^Ainda não dá para fundar/)).toBeNull();cleanup();
   mock.sky=system([free({reason:'Astrofísica insuficiente: limite de colônias.'})]);const rich=empire();rich.population={...rich.population,available:20};open(rich,{mission:'COLONIZE',x:1,y:1,index:0});expect(screen.getAllByText('Ainda não dá para fundar aqui: Astrofísica insuficiente: limite de colônias.')).toHaveLength(2);expect(screen.queryByText(/^Faltam .+ habitantes/)).toBeNull();
  });
+ it('says nothing about a colony where the planet has an owner, by the list or by the map',()=>{
+  const price=/^Recursos insuficientes|^Ainda não dá para fundar/;for(const [draft,sky] of [[{target:'deles'},[{...system([free({reason:'Astrofísica insuficiente.'})])[0],x:9,y:9}]],[{x:1,y:1,index:0},system([{...free({reason:'Astrofísica insuficiente.'}),ownership:'OCCUPIED'}])]] as const){mock.sky=sky as object[];const state=empire([{id:'posto',ship_ids:['b'],x:9,y:9}]);state.stocks.raw_ore=20;open(state,{mission:'COLONIZE',...draft});expect(screen.queryByText(price)).toBeNull();cleanup();}
+ });
  it('gives the way to more people beside a refusal of the server',async()=>{open(empire());step(/Lançamento/);mock.api.mockRejectedValueOnce(new Error('População disponível insuficiente.'));fireEvent.click(screen.getByRole('button',{name:'Calcular missão'}));expect(within(await screen.findByRole('alert')).getByRole('link',{name:'Aumentar população →'})).toHaveAttribute('href','/development?section=population');});
+});
+
+describe('no order goes before the screen knows its target',()=>{
+ const calc=()=>screen.getByRole('button',{name:'Calcular missão'}),last=()=>sent('mission-preview').slice(-1)[0];
+ it('a planet of a link waits for the list of the empires, and the order goes there and not to the old coordinates',async()=>{
+  mock.waiting=true;const state=empire(),shown=open(state,{mission:'SURVEY',x:3,y:3},'target=deles&mission=RECON');step(/Lançamento/);expect(calc()).toBeDisabled();expect(send()).toBeDisabled();expect(saved().target).toBe('deles');
+  mock.waiting=false;shown.rerender(view({...state}));await waitFor(()=>expect(calc()).toBeEnabled());await calculate();expect(last()).toMatchObject({target_planet_id:'deles',x:9,y:9});
+ });
+ it('a stellar unit waits for the list of the units, and the attack goes to it and not to the planet',async()=>{
+  mock.contacts=[{id:'u1',owner_id:'rival',planet_id:'casa',state:'operational'}];mock.stellarWaits=true;const state=empire(),shown=open(state,{mission:'ATTACK',target:'casa',target_stellar_id:'u1'});step(/Lançamento/);expect(calc()).toBeDisabled();expect(send()).toBeDisabled();expect(saved().target_stellar_id).toBe('u1');
+  mock.stellarWaits=false;shown.rerender(view({...state}));await waitFor(()=>expect(calc()).toBeEnabled());await calculate();expect(last()).toMatchObject({target_planet_id:'casa',target_stellar_id:'u1'});
+ });
+ it('a stellar unit that only a report knows waits for the reports',async()=>{
+  mock.intelligence=[{id:'r',planet_id:'casa',planet_name:'Casa',coordinates:[0,0,1],at:NOW-60,expires_at:NOW+600,status:'CURRENT',quality:3,stellar_units:{status:'CONFIRMED',value:{u1:{state:'damaged',hp:9}}}}];
+  mock.waiting=true;const state=empire(),shown=open(state,{mission:'ATTACK',target:'casa',target_stellar_id:'u1'});step(/Lançamento/);expect(calc()).toBeDisabled();expect(saved().target_stellar_id).toBe('u1');
+  mock.waiting=false;shown.rerender(view({...state}));await waitFor(()=>expect(calc()).toBeEnabled());await calculate();expect(last()).toMatchObject({target_stellar_id:'u1'});
+ });
+ it('a stellar answer that fails does not keep the order back: what it would say leaves the choice',async()=>{
+  mock.stellarFails=true;open(empire(),{mission:'ATTACK',target:'casa',target_stellar_id:'u1'});await waitFor(()=>expect(saved().target_stellar_id).toBe(''));expect(screen.getAllByText(/saiu da lista/)).toHaveLength(2);step(/Lançamento/);expect(calc()).toBeEnabled();cleanup();
+  open(empire(),{mission:'TRANSPORT',target:'colonia',module_ids:['m1']});await waitFor(()=>expect(saved().module_ids).toEqual([]));step(/Lançamento/);expect(calc()).toBeEnabled();
+ });
+ it('a colony needs the number of a planet',async()=>{open(empire(),{mission:'COLONIZE',x:1,y:1,index:0});type('Índice','0');step(/Lançamento/);expect(calc()).toBeDisabled();type('Índice','2');expect(calc()).toBeEnabled();await calculate();expect(last().planet_index).toBe(1);});
+ it('what the chosen mission does not use stops nothing',async()=>{
+  mock.stellarWaits=true;open(empire(),{mission:'SURVEY',x:1,y:1,index:-1,target_stellar_id:'u1',module_ids:['m1']});step(/Lançamento/);expect(calc()).toBeEnabled();await calculate();expect(last()).toMatchObject({x:1,y:1,planet_index:null});expect(saved().target_stellar_id).toBe('u1');
+ });
+});
+
+describe('a delivery of a draft',()=>{
+ const project={id:'obra',x:1,y:-1,status:'building',completed_phases:1};
+ beforeEach(()=>{mock.modules=[{id:'m1',kind:'control',status:'ready',current_planet_id:'casa'}];});
+ it('goes to the place of its project, whatever the coordinates of the draft say',async()=>{
+  mock.projects=[project];open(empire(),{mission:'STELLAR_DELIVERY',stellar_project_id:'obra',module_ids:['m1'],target:'deles',x:6,y:0});expect([value('Coordenada X'),value('Coordenada Y')]).toEqual(['1','-1']);await calculate();
+  expect(sent('mission-preview')[0]).toMatchObject({stellar_project_id:'obra',target_planet_id:null,x:1,y:-1});expect(saved()).toMatchObject({x:1,y:-1});expect(screen.getByText(/^Esta missão não vai ao planeta de um império/)).toBeInTheDocument();
+ });
+ it('loses a project that has ended, once the list has come, and no order goes without one',async()=>{
+  mock.projects=[{...project,status:'completed'}];mock.stellarWaits=true;const state=empire(),shown=open(state,{mission:'STELLAR_DELIVERY',stellar_project_id:'obra',module_ids:['m1']});expect(saved().stellar_project_id).toBe('obra');
+  mock.stellarWaits=false;shown.rerender(view({...state}));await waitFor(()=>expect(saved().stellar_project_id).toBe(''));expect(within(screen.getByLabelText('Projeto de destino')).getAllByRole('option',{hidden:true})).toHaveLength(1);
+  await calculate();expect(send()).toBeDisabled();expect(screen.getByLabelText('Revisão da missão')).toHaveTextContent('ao projeto que falta escolher');
+ });
+});
+
+describe('the map is asked around a place from which it is known',()=>{
+ const asked=()=>mock.asked.filter(query=>query.queryKey[0]==='galaxy').slice(-1)[0],centre=()=>{const query=asked();return query.enabled===false?undefined:query.queryKey.slice(1,3);};
+ const at=(x:number,fleets:Parked[]=[],draft:object={})=>{cleanup();open(empire(fleets,['a','b','c']),{mission:'COLONIZE',x,y:0,index:3,...draft});return centre();};
+ const far={id:'longe',ship_ids:['b'],x:20,fuel_reserve:9},post={id:'posto',ship_ids:['c'],x:11,fuel_reserve:9};
+ it('for a colony: the home planet, else a fleet that stands near, else nobody',()=>{
+  expect(at(2,[post])).toEqual([0,0]);expect(at(10,[far,post])).toEqual([11,0]);expect(at(10,[far])).toBeUndefined();expect(at(10,[{...post,status:'TRANSIT'}])).toBeUndefined();
+ });
+ it('for other missions only when the sentence needs it, and never for a delivery',()=>{
+  expect(at(2,[],{mission:'MOVE'})).toBeUndefined();step(/Lançamento/);expect(centre()).toEqual([0,0]);
+  mock.projects=[{id:'obra',x:1,y:0,status:'building',completed_phases:1}];at(2,[],{mission:'STELLAR_DELIVERY',stellar_project_id:'obra'});step(/Lançamento/);expect(centre()).toBeUndefined();
+ });
 });
 
 describe('the ships that are ready',()=>{
@@ -319,5 +414,24 @@ describe('the ships that are ready',()=>{
   const state=empire([{id:'f',ship_ids:['b'],x:0},{id:'g',ship_ids:['c'],x:3,fuel_reserve:9},{id:'h',ship_ids:['d'],x:0,status:'TRANSIT'}],['a','b','c','d','e']);state.ships.forEach(s=>{s.planet_id=s.id==='e'?'colonia':['a','b'].includes(s.id)?'casa':null;if(s.id==='e')s.system_x=6;});
   open(state);expect(screen.getByText(/^01 · Composição da frota/)).toHaveTextContent('2 prontas neste planeta');expect(screen.getByText('Horizon · 2 prontas')).toBeInTheDocument();cleanup();
   render(view(state,'/fleets',<FleetsView/>));expect(screen.queryByText('Naves disponíveis')).toBeNull();fireEvent.click(screen.getByRole('button',{name:/^Naves sem frota, 2 naves/}));expect(screen.getByText(`Prontas em ${state.system.planet.name}: 2, com 1 de frotas paradas aqui.`)).toBeInTheDocument();
+ });
+ it.each<[string,number,number,()=>State]>([
+  ['with all ships in a parked fleet',2,2,()=>empire([{id:'f',ship_ids:['a','b'],x:0,fuel_reserve:9}])],
+  ['with one ship in no fleet',2,1,()=>empire([{id:'f',ship_ids:['b'],x:0,fuel_reserve:9}])],
+  ['with none ready, all on their way',0,0,()=>empire([{id:'f',ship_ids:['a','b'],x:0,status:'TRANSIT',fuel_reserve:9}])],
+  ['with none ready, all in assembly',0,0,()=>{const s=empire();s.ships.forEach(ship=>{ship.ready_at=NOW+60;});return s;}],
+  ['with a fleet that only stands elsewhere',0,0,()=>empire([{id:'f',ship_ids:['a','b'],x:3,fuel_reserve:9}])],
+  ['with no ship at all',0,0,()=>empire([],[])],
+ ])('are the same number in the planner and in Frotas %s',(_,count,parked,make)=>{
+  const state=make();state.ships.forEach(ship=>{ship.planet_id=state.fleets.some(f=>f.x||f.status==='TRANSIT')?null:'casa';});
+  open(state,{ids:[]});expect(screen.getByText(/^01 · Composição da frota/)).toHaveTextContent(`· ${count} ${count===1?'pronta':'prontas'} neste planeta`);cleanup();
+  render(view(state,'/fleets',<FleetsView/>));expect(screen.getByText(/^Prontas em /)).toHaveTextContent(new RegExp(`: ${count}${parked?`, com ${parked} de frotas paradas aqui`:''}\\.$`));
+ });
+ it('leave out a fleet that takes no order, in Frotas as in the planner',()=>{
+  const state=empire([{id:'f',ship_ids:['b'],x:0,fuel_reserve:9}]);state.ships.forEach(ship=>{ship.planet_id='casa';});mock.missions=[{id:'m',fleet_id:'f',mission:'MOVE',due_at:NOW-60}];
+  open(state);expect(screen.getByText(/^01 · Composição da frota/)).toHaveTextContent('· 1 pronta neste planeta');cleanup();render(view(state,'/fleets',<FleetsView/>));expect(screen.getByText(/^Prontas em /)).toHaveTextContent(/: 1\.$/);
+ });
+ it('are free only when built, not on their way and not held',()=>{
+  const state=empire([{id:'f',ship_ids:['b'],status:'TRANSIT',fuel_reserve:9},{id:'g',ship_ids:['c'],fuel_reserve:9},{id:'h',ship_ids:['d'],fuel_reserve:9}],['a','b','c','d','e']);state.ships[4].ready_at=NOW+1;expect(state.ships.filter(freeToGo(state,['g'],NOW)).map(ship=>ship.id)).toEqual(['a','d']);
  });
 });

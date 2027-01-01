@@ -60,6 +60,10 @@ it('says on the map why a planet takes no colony at all',()=>{
  mount(short('Ambiente não suporta colonização atual.',{viability:'HOSTILE'}));fireEvent.click(screen.getByRole('button',{name:/P1 · Pelagos/}));expect(mission()).toContain('mission=MOVE');expect(screen.getByText('Destino -2:-1 · planeta 1, sem colônia.')).toBeVisible();expect(screen.getByText(/· Não recebe colônia: Ambiente não suporta colonização atual\.$/)).toBeVisible();expect(screen.queryByRole('link',{name:'Aumentar população →'})).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Ver requisitos de colonização'}));expect(within(screen.getByRole('dialog',{name:'Colonização · Pelagos'})).getByText('Ambiente não suporta colonização atual.')).toBeVisible();
 });
+it.each([['that has an owner',{viability:'HOSTILE',ownership:'OCCUPIED'},{},'MOVE'],['that the server lets the player colonize',{viability:'HOSTILE'},{eligible:true},'COLONIZE'],['for which the server gives no reason',{viability:'HOSTILE'},{reason:null},'MOVE'],['that could hold a colony and has an owner',{viability:'VIABLE',ownership:'OCCUPIED'},{},'MOVE']])('does not say that a planet takes no colony: one %s',(_,more,colonization,kind)=>{
+ const system=short('Motivo.',more);Object.assign(system.planets![0].colonization!,colonization);mount(system);fireEvent.click(screen.getByRole('button',{name:/P1 · Pelagos/}));
+ expect(mission()).toContain('mission='+kind);expect(screen.getByText('Destino -2:-1 · planeta 1.')).toBeVisible();expect(screen.queryByText(/Não recebe colônia/)).toBeNull();
+});
 it.each(['occupied','unknown'] as const)('never offers colonization for %s',kind=>{
  mount(fixtures[kind]);fireEvent.click(screen.getByRole('button',{name:kind==='occupied'?/P1 · Fortaleza/:/P1 · Enigmático/}));
  expect(screen.queryByRole('button',{name:'Ver requisitos de colonização'})).toBeNull();
