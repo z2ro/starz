@@ -57,20 +57,26 @@ export const inSelectedSystem = (state: State, ship: Ship) => same(placeOf(state
 /** The least fuel that a mission takes is 1. */
 const fuelled = (fleet?: Fleet) => !!fleet && (fleet.fuel_reserve ?? Infinity) >= 1;
 
+/** The most ships that one mission takes: `dispatch` in starz/persistent/service.py. */
+const MISSION_SHIPS = 100;
+
 /**
  * Why a ship that is free to go does not leave by an order from the selected planet, for the place where it stands: `dispatch` in starz/persistent/service.py.
  * In the system of that planet the order takes only the ships that stand on it. From any other system ships leave with the reserves of
- * their fleets, so there a ship without fuel goes only beside a fleet that has some: undefined once one is among the `chosen`.
+ * their fleets, so there a ship without fuel goes only beside a fleet that has some, with the same engine and fuel, and when both
+ * fit whole in one mission: undefined once one is among the `chosen`.
  */
 export function staysBehind(state: State, ship: Ship, chosen: string[], free: (ship: Ship) => boolean): string | undefined {
   const here = inSelectedSystem(state, ship), at = placeOf(state, ship);
   if (here ? ship.planet_id === undefined || ship.planet_id === state.active_planet?.id : fuelled(fleetOf(state, ship.id))) return;
-  const carriers = here ? [] : state.ships.filter(other => fuelled(fleetOf(state, other.id)) && same(placeOf(state, other), at) && free(other));
-  if (carriers.some(other => chosen.includes(other.id))) return;
+  const size = fleetOf(state, ship.id)?.ship_ids.length ?? 1;
+  const carriers = here ? [] : state.fleets.filter(fleet => fuelled(fleet) && same(fleet, at) && fleet.ship_ids.length + size <= MISSION_SHIPS
+    && state.ships.some(other => fleet.ship_ids.includes(other.id) && free(other) && other.propulsion_id === ship.propulsion_id && other.fuel_id === ship.fuel_id));
+  if (carriers.some(fleet => fleet.ship_ids.some(id => chosen.includes(id)))) return;
   const world = state.planets?.find(item => item.id === ship.planet_id);
-  const other = carriers.length ? `antes uma frota com combustível em ${at.x}:${at.y}` : '';
+  const other = carriers.length ? `antes uma frota de mesmo motor com combustível em ${at.x}:${at.y}` : '';
   if (world) return `Está em ${world.name}. Escolha esse planeta${other ? `, ou ${other}` : ' para usá-la'}.`;
-  return other ? `Está sem combustível. Escolha ${other}.` : 'Está fora dos seus planetas. Veja em Frotas como trazê-la.';
+  return other ? `Está sem combustível. Escolha ${other}.` : 'Está fora dos seus planetas. Veja em Frotas o que fazer.';
 }
 
 /**
@@ -82,8 +88,7 @@ export function leaveTogether(state: State, ids: string[], free: (ship: Ship) =>
   const able = ids.flatMap(ready), chosen = able.filter(ship => !staysBehind(state, ship, able.map(item => item.id), free)), last = chosen[chosen.length - 1];
   if (!last) return [];
   const together = chosen.filter(ship => same(placeOf(state, ship), placeOf(state, last))).map(ship => ship.id);
-  const whole = inSelectedSystem(state, last) ? together : [...new Set(together.flatMap(id => fleetOf(state, id)?.ship_ids ?? [id]))];
-  return whole.flatMap(ready).filter(ship => !staysBehind(state, ship, whole, free)).map(ship => ship.id);
+  return inSelectedSystem(state, last) ? together : [...new Set(together.flatMap(id => fleetOf(state, id)?.ship_ids ?? [id]))];
 }
 
 /** The own planets where an arrived fleet may stand, when its reserve does not reach its origin. */
@@ -111,8 +116,6 @@ export function fuelAfter(catalog: Catalog, state: State, ids: string[], quote: 
   return lack && lack.origin.id !== target ? { stuck: { at, ...lack } } : {};
 }
 
-/** The most ships that one mission takes: `dispatch` in starz/persistent/service.py. */
-const MISSION_SHIPS = 100;
 type Rescue = { to: World; fleets: Fleet[]; second?: Second };
 /**
  * How this fleet, which reaches no own planet alone, gets to the closest one with the fuel of others: together with fleets

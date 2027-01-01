@@ -100,7 +100,7 @@ describe('where a ship stands',()=>{
  const at=(fleets:Parked[],places:Record<string,string|null>,twin=false)=>{const s=empire(fleets,['a','b',...Object.keys(places)]);s.ships.forEach(ship=>Object.assign(ship,{planet_id:ship.id in places?places[ship.id]:'casa',system_x:places[ship.id]==='colonia'&&!twin?6:0,system_y:0}));if(twin)s.planets![1].x=0;return s;};
  const box=(id:string)=>screen.getByText((_,el)=>el?.tagName==='LABEL'&&!!el.textContent?.includes(`Horizon · ${id}`)),check=(id:string)=>within(box(id)).getByRole('checkbox');
  const count=(n:number)=>expect(screen.getByRole('tab',{name:`1 · Naves (${n})`})).toBeInTheDocument(),amount=()=>screen.getByLabelText('Quantidade Horizon'),whole=()=>screen.getByLabelText('Quantidade da frota em 3:0');
- const colony='Está em Colônia. Escolha esse planeta para usá-la.',outside='Está fora dos seus planetas. Veja em Frotas como trazê-la.';
+ const colony='Está em Colônia. Escolha esse planeta para usá-la.',outside='Está fora dos seus planetas. Veja em Frotas o que fazer.';
  it.each([['of another system',false],['of the same system',true]])('offers no ship that never left another planet %s, and names the planet',async(_,twin)=>{
   open(at([],{c:'colonia'},twin),{ids:['a','c']});expect(check('c')).toBeDisabled();expect(box('c')).toHaveTextContent(colony);expect(check('a')).toBeEnabled();expect(screen.getByText('Horizon · 2 prontas')).toBeInTheDocument();expect(amount()).toHaveAttribute('max','2');
   await waitFor(()=>count(1));
@@ -124,9 +124,22 @@ describe('where a ship stands',()=>{
  });
  it('offers a fleet without fuel only beside one that has some',()=>{
   open(pair(0),{ids:[]});expect(check('c')).toBeDisabled();expect(box('c')).toHaveTextContent(outside);cleanup();
-  open(pair(0,[{id:'g',ship_ids:['e'],fuel_reserve:30}],{e:null}),{ids:[]});expect(check('c')).toBeDisabled();expect(box('c')).toHaveTextContent('Está sem combustível. Escolha antes uma frota com combustível em 3:0.');
+  open(pair(0,[{id:'g',ship_ids:['e'],fuel_reserve:30}],{e:null}),{ids:[]});expect(check('c')).toBeDisabled();expect(box('c')).toHaveTextContent('Está sem combustível. Escolha antes uma frota de mesmo motor com combustível em 3:0.');
   fireEvent.click(check('e'));fireEvent.click(check('c'));count(3);fireEvent.click(check('e'));count(0);cleanup();
-  const s=at([{id:'g',ship_ids:['e'],x:6,fuel_reserve:30}],{c:'colonia',e:'colonia'});open(s,{ids:[]});expect(box('c')).toHaveTextContent('Está em Colônia. Escolha esse planeta, ou antes uma frota com combustível em 6:0.');
+  const s=at([{id:'g',ship_ids:['e'],x:6,fuel_reserve:30}],{c:'colonia',e:'colonia'});open(s,{ids:[]});expect(box('c')).toHaveTextContent('Está em Colônia. Escolha esse planeta, ou antes uma frota de mesmo motor com combustível em 6:0.');
+ });
+ it('names no fleet with another engine, or with another fuel, and does not go with it',()=>{
+  const dry='Está sem combustível. Escolha antes uma frota de mesmo motor com combustível em 3:0.',two=(change:object,colony=false)=>{const s=pair(0,[{id:'g',ship_ids:['e'],fuel_reserve:30}],{e:null});Object.assign(s.ships.find(ship=>ship.id==='e')!,change);if(colony)s.ships.forEach(ship=>{if(ship.id==='c')ship.planet_id='colonia';});return s;};
+  for(const change of [{propulsion_id:'nuclear_drive',fuel_id:'fusion_fuel'},{propulsion_id:'nuclear_drive'},{fuel_id:'fusion_fuel'}]){
+   open(two(change),{ids:[]});expect(box('c')).toHaveTextContent(outside);fireEvent.click(check('e'));count(1);expect(check('c')).toBeDisabled();expect(box('c')).toHaveTextContent(outside);cleanup();
+   open(two(change,true),{ids:[]});expect(box('c')).toHaveTextContent(colony);cleanup();
+  }
+  open(two({}),{ids:[]});expect(box('c')).toHaveTextContent(dry);
+ });
+ it('names no fleet of another system',()=>{open(pair(0,[{id:'g',ship_ids:['e'],x:4,fuel_reserve:30}],{e:null}),{ids:['e']});count(1);expect(check('c')).toBeDisabled();expect(box('c')).toHaveTextContent(outside);});
+ it('names no fleet that does not fit in one mission with it',()=>{
+  const crowd=(n:number)=>{const more=Array.from({length:n},(_,i)=>'m'+i),s=pair(0,[{id:'g',ship_ids:more,fuel_reserve:900}],Object.fromEntries(more.map(id=>[id,null])));return staysBehind(s,s.ships.find(ship=>ship.id==='c')!,[],()=>true);};
+  expect(crowd(98)).toContain('Escolha antes');expect(crowd(99)).toBe(outside);
  });
  it('asks for ships of the selected planet where the mission takes something from it',()=>{
   open(pair(),{ids:['c'],mission:'TRANSPORT'});step(/Lançamento/);const why=()=>screen.queryByText('Transportar recursos: só com naves do planeta selecionado. As escolhidas estão em 3:0.');
