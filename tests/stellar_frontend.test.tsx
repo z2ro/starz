@@ -294,6 +294,12 @@ describe('where things are',()=>{
   unit.state='transit';mount('units');expect(screen.getAllByText(/em viagem/).length).toBe(2);
  });
 });
+it('says that the place of a core is not known, and no more, when the server does not tell it',()=>{
+ const core:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:null,state:'sealed_wreck',location_status:'UNKNOWN',roles:{operational_owner:false,historical_owner:true,custodian:false,controller:false}};
+ mock.stellar.units=mock.custody.units=[core];mount('units');expect(screen.getAllByText(/local não conhecido/)).toHaveLength(2);expect(screen.queryByText(/longe dos planetas|órbita/i)).toBeNull();cleanup();
+ mount('custody');expect(screen.getByText(/^Local não conhecido · custódia/)).toBeTruthy();expect(screen.queryByText(/longe dos planetas|órbita/i)).toBeNull();cleanup();
+ core.location_status='KNOWN';mount('units');expect(screen.getAllByText(/longe dos planetas/)).toHaveLength(2);cleanup();mount('custody');expect(screen.getByText(/^Sem órbita · custódia/)).toBeTruthy();
+});
 it('says until when a core is unstable, and lets nobody claim it before',()=>{
  const unit=mock.stellar.units[0],now=planetSnapshot().observed_at??Math.floor(Date.now()/1000);Object.assign(unit,{state:'sealed_wreck',planet_id:'target',roles:{operational_owner:false,historical_owner:false,custodian:false,controller:true},stable_at:now+3600});
  mount('custody');const text=`Núcleo em estabilização até ${new Date((now+3600)*1000).toLocaleString('pt-BR')}.`;
