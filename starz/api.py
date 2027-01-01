@@ -5,6 +5,7 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from pathlib import Path
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -14,7 +15,7 @@ from .persistent.lifecycle import record_access
 from .persistent.combat import berth
 from .persistent.service import PersistentStore, can_colonize, colonization_status
 from .persistent.routes import router as persistent_router
-from .db.models import PlayerSession, PlayerAccount
+from .db.models import PlayerSession, PlayerAccount, Planet, StarSystem, StellarUnit, UniverseOrder
 import asyncio
 import logging
 from sqlalchemy import text
@@ -23,9 +24,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .data import Catalog, DataValidationError
-from .db.store import database_engine
+from .db.store import database_engine, epoch
 from .settings import Settings
-from . import pace, devtools
+from . import pace, devtools, wording
 from .effects import unlocked_content
 from .progression import building_quote, research_quote, effect
 from .universe import generate_system
@@ -134,9 +135,33 @@ def index():
     return FileResponse(ROOT / "frontend" / "dist" / "index.html")
 
 
+def own_stargraves(session, empire):
+    """Where each Stargrave of this empire stands, and for one on its way where it arrives and when. No other empire gets this."""
+    units = []
+    for unit, system in session.execute(
+            select(StellarUnit, StarSystem).join(StarSystem, StarSystem.id == StellarUnit.system_id)
+            .where(StellarUnit.universe_id == empire.universe_id, StellarUnit.empire_id == empire.id,
+                   StellarUnit.state.in_(('operational', 'damaged', 'incapacitated', 'transit')))
+            .order_by(StellarUnit.created_at, StellarUnit.id)):
+        item = {'id': str(unit.id), 'state': unit.state, 'x': system.x, 'y': system.y}
+        if unit.state == 'transit':
+            order = session.get(UniverseOrder, UUID(unit.payload['active_order_id']))
+            destination = session.get(StarSystem, session.get(Planet, UUID(order.payload['target_planet_id'])).system_id)
+            item.update(destination_x=destination.x, destination_y=destination.y,
+                        departure_at=order.payload['result']['departure_at'], arrival_at=epoch(order.due_at))
+        units.append(item)
+    return units
+
+
 @app.get("/api/state")
 def state(planet_id: str | None = None):
-    return action(state_snapshot, planet_id=planet_id)
+    def snapshot(session, empire, engine):
+        stargraves = own_stargraves(session, empire)
+        return {**state_snapshot(engine), **({'stargraves': stargraves} if stargraves else {})}
+    try:
+        return app.state.store.transaction(current_empire.get(), snapshot, planet_id)
+    except DataValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get('/api/planets')
@@ -240,7 +265,7 @@ def state_snapshot(engine):
     system = engine.system()
     standing = ship_places(engine)
     capacities = engine.capacities()
-    return {"ship_health": engine.state.universe.get("ship_health",{}), "defenses": engine.state.defenses, "storage": engine.storage_limits(), "speed": pace.SPEED, "first_session": engine.first_session(), "dev_unlock": settings_at_import.dev_unlock, "science": engine.science(), "research_domains": engine.state.universe.get("research_domains"), "economic_districts": [d.model_dump() for d in engine.economic_catalog().items['districts'].values()], "building_quotes": {k: building_quote(engine.catalog, engine.state, k) for k in engine.catalog.items['districts'] if engine.state.districts.get(k, 0) < 50}, "research_work": research_quote(engine.catalog, engine.state, engine.state.research['active'])['work'] if engine.state.research['active'] else None, "empire_levels": engine.state.universe.get("levels", {}), "observed_at": engine.state.last_updated, "system": system.to_dict(), "active_planet": {"id": engine.state.planet_id, "planet_index": engine.state.planet_index, "home": engine.state.planet_id == engine.state.home_planet_id}, "planets": planet_list(engine), "stocks": {key: round(value, 2) for key, value in engine.state.stocks.items()}, "capacities": capacities, "population": {"total": engine.state.population_total, "available": capacities["available_population"], "capacity": (100 + sum(engine.catalog.get("districts", key).population_capacity * level for key, level in engine.state.districts.items())) * (1 + effect(engine.catalog, engine.state, "population"))}, "districts": dict(engine.state.districts), "construction": list(engine.state.construction), "research": dict(engine.state.research), "ships": [{**ship, "planet_id": standing[ship["id"]]} for ship in engine.state.ships], "fleets": [{**fleet, "operation": operation(fleet), "eta": max(0, round(fleet["arrival_at"] - engine.state.last_updated)) if fleet["status"] == "TRANSIT" else 0} for fleet in engine.state.fleets], "notices": engine.state.notices[:5], "travel_modes": [item.model_dump() for _, item in sorted(catalog.items['travel_modes'].items())], "unlocked_content": sorted(unlocked_content(catalog, engine.state.research['completed']))}
+    return {"ship_health": engine.state.universe.get("ship_health",{}), "defenses": engine.state.defenses, "storage": engine.storage_limits(), "speed": pace.SPEED, "first_session": engine.first_session(), "dev_unlock": settings_at_import.dev_unlock, "science": engine.science(), "research_domains": engine.state.universe.get("research_domains"), "economic_districts": [d.model_dump() for d in engine.economic_catalog().items['districts'].values()], "building_quotes": {k: building_quote(engine.catalog, engine.state, k) for k in engine.catalog.items['districts'] if engine.state.districts.get(k, 0) < 50}, "research_work": research_quote(engine.catalog, engine.state, engine.state.research['active'])['work'] if engine.state.research['active'] else None, "empire_levels": engine.state.universe.get("levels", {}), "observed_at": engine.state.last_updated, "system": system.to_dict(), "active_planet": {"id": engine.state.planet_id, "planet_index": engine.state.planet_index, "home": engine.state.planet_id == engine.state.home_planet_id}, "planets": planet_list(engine), "stocks": {key: round(value, 2) for key, value in engine.state.stocks.items()}, "capacities": capacities, "population": {"total": engine.state.population_total, "available": capacities["available_population"], "capacity": (100 + sum(engine.catalog.get("districts", key).population_capacity * level for key, level in engine.state.districts.items())) * (1 + effect(engine.catalog, engine.state, "population"))}, "districts": dict(engine.state.districts), "construction": list(engine.state.construction), "research": dict(engine.state.research), "ships": [{**ship, "planet_id": standing[ship["id"]]} for ship in engine.state.ships], "fleets": [{**fleet, "name": wording.own_fleet(fleet), "operation": operation(fleet), "eta": max(0, round(fleet["arrival_at"] - engine.state.last_updated)) if fleet["status"] == "TRANSIT" else 0} for fleet in engine.state.fleets], "notices": engine.state.notices[:5], "travel_modes": [item.model_dump() for _, item in sorted(catalog.items['travel_modes'].items())], "unlocked_content": sorted(unlocked_content(catalog, engine.state.research['completed']))}
 
 
 def planet_list(engine):

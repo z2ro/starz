@@ -11,6 +11,8 @@ export type Catalog = {defenses?:import('../universe/defenseTypes').DefenseDesig
 export type Planet = { name: string; mass: number; radius: number; gravity: number; orbital_distance: number; temperature: number; atmosphere: string; radiation: number; magnetic_field: number; water: number; geological_activity: number; mineral_profile: Record<string, number>; usable_surface: number };
 export type Fleet = { operation?: string; id: string; name: string; status: 'ARRIVED' | 'TRANSIT'; mission: 'MOVE' | 'SURVEY' | 'COLONIZE'; target_planet_index?: number | null; x: number; y: number; destination_x: number; destination_y: number; ship_ids: string[]; eta: number; propulsion: string; mode: string; fuel_cost: number; fuel_reserve?: number; departure_at: number; arrival_at: number };
 export type Ship = { id: string; hull_id: string; propulsion_id: string; fuel_id: string; crew: number; mass: number; ready_at: number; origin_planet_id?: string | null; system_x?: number | null; system_y?: number | null; /** Own planet where the ship stands or is built; null in open space and on its way. */ planet_id?: string | null };
+/** A Stargrave of the player: the system where it stands, and while `state` is `transit` the system that it left, its destination and both times. */
+export type Stargrave = { id: string; state: string; x: number; y: number; destination_x?: number; destination_y?: number; departure_at?: number; arrival_at?: number };
 export type State = {
   economic_districts: District[]; empire_levels?: Record<string,number>; research_work?: number | null; building_quotes?: Record<string,{cost:Record<string,number>;duration:number;level:number;next_level:number;/** False for the free first levels of the home planet that wait for no free energy and no free worker. */ asks_free_capacity?:boolean}>;
   observed_at?: number;
@@ -36,6 +38,8 @@ export type State = {
   active_planet?: { id: string | null; planet_index: number; home: boolean };
   planets?: Array<{ id: string; name: string; x: number; y: number; planet_index: number; population_total: number; home: boolean; stocks?: Record<string, number> }>;
   fleets: Fleet[];
+  /** The player's own Stargraves, on the map. Absent without one. */
+  stargraves?: Stargrave[];
   ships: Ship[];
   travel_modes: TravelMode[];
   notices: string[];

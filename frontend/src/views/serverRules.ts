@@ -1,5 +1,10 @@
 import { coverage, duration, label } from '../app/format';
+import { missionNames } from '../universe/experience';
 import type { Catalog, Fleet, Hull, Ship, State } from '../types/game';
+
+const coreMissions: Record<string, string> = { CORE_PICKUP: 'Coleta do núcleo', CORE_TRANSPORT: 'Transporte do núcleo', CORE_RETURN: 'Retorno do núcleo' };
+/** What a fleet does, in the words of the player. One that is not known here shows no id. */
+export const missionName = (id: string) => missionNames[id] ?? coreMissions[id] ?? 'Missão';
 
 /** Sum of one effect over the researched levels: `effect` in starz/progression.py. */
 export function effect(catalog: Catalog, state: State, key: string) {
@@ -100,11 +105,17 @@ export function knownUnits(stellar: { contacts?: KnownUnit[]; units?: { id: stri
 }
 
 /**
+ * Why a free planet takes no colony. The server asks for the limit of colonies before the environment and stops at the first refusal,
+ * so at the limit its answer alone would send a player to research for a planet that takes no colony anyway.
+ */
+export const colonyRefusal = (reason: string | null | undefined, viability?: string) => reason?.startsWith('Astrofísica insuficiente') && viability && viability !== 'VIABLE' ? `Ambiente não suporta colonização atual. ${reason}` : reason;
+
+/**
  * What a colony on a free planet still lacks, from the selected planet, which pays for it: `colonization_status` in starz/simulation.py.
  * The map asks the server for the home planet, so people and resources are counted here. `reason`: what neither of them changes.
  */
-export function colonyLacks(state: State, { reason, population }: { reason: string | null; population: number }) {
-  return { reason: reason && !/^(População|Recursos|Nenhuma)/.test(reason) ? reason : undefined, people: Math.max(0, population - state.population.available) };
+export function colonyLacks(state: State, { reason, population, viability }: { reason: string | null; population: number; viability?: string }) {
+  return { reason: reason && !/^(População|Recursos|Nenhuma)/.test(reason) ? colonyRefusal(reason, viability) : undefined, people: Math.max(0, population - state.population.available) };
 }
 
 /** The most ships that one mission takes: `dispatch` in starz/persistent/service.py. */

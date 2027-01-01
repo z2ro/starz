@@ -3,6 +3,7 @@ import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Routes,Route} from 'react-router-dom';
 import {planetIdentity,systemPlanetSummary,knownPlanetValue} from '../frontend/src/galaxy/planetIdentity';
 import {identityFixtures as fixtures,identityRoster as roster} from './fixtures/galaxyIdentity';
+import {stargraveMover,visualPosition} from '../frontend/src/galaxy/galaxyPresentation';
 import {planetSnapshot,planetCatalog} from './fixtures/planetIntegration';
 import {GalaxyView} from '../frontend/src/views/GalaxyView';
 import type {GalaxySystem} from '../frontend/src/types/game';
@@ -31,8 +32,8 @@ it('counts only known planets, preserving partial ownership uncertainty and fog 
  expect(systemPlanetSummary(fixtures.unknown,roster)).toEqual({known:1,owned:null,confirmedOwned:0});
  expect(systemPlanetSummary({...fixtures.two,knowledge_level:'UNKNOWN'},roster)).toEqual({known:null,owned:null,confirmedOwned:null});
 });
-function mount(system:GalaxySystem){
- query.data={systems:[system],home:[-2,-1],center:[-2,-1],radius:2};const state=planetSnapshot();state.planets=roster;
+function mount(system:GalaxySystem,more:object={}){
+ query.data={systems:[system],home:[-2,-1],center:[-2,-1],radius:2};const state=planetSnapshot();state.planets=roster;Object.assign(state,more);
  const execute=vi.fn(),setActivePlanetId=vi.fn();
  render(<MemoryRouter><Routes><Route element={<Outlet context={{state,catalog:planetCatalog,execute,setActivePlanetId}}/>}><Route path="/" element={<GalaxyView/>}/><Route path="/planet" element={<p>Existing planet inspector</p>}/></Route></Routes></MemoryRouter>);return{execute,setActivePlanetId};
 }
@@ -40,7 +41,7 @@ it('shows system identity separately and manages the correct homeworld',()=>{
  const {setActivePlanetId}=mount(fixtures.two),inspector=screen.getByRole('complementary',{name:'Inspetor do sistema'});
  expect(within(inspector).getByText(/Estrela classe K.*2 planetas conhecidos.*1 próprio/)).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:/P2 · Nativa/}));
- expect(within(inspector).getByText('Mundo natal',{exact:true})).toBeTruthy();
+ expect(within(inspector).getByText('Planeta natal',{exact:true})).toBeTruthy();
  expect(within(inspector).getByText('P2 · Nativa')).toBeTruthy();expect(within(inspector).getByText('17 °C')).toBeTruthy();
  expect(screen.getByRole('link',{name:'Planejar missão para -2:-1'})).toHaveAttribute('href',`#/fleets?plan=1&x=-2&y=-1&mission=REINFORCE&target=${roster[0].id}`);
  fireEvent.click(screen.getByRole('link',{name:'Abrir planeta e instalações'}));expect(setActivePlanetId).toHaveBeenCalledWith(roster[0].id);expect(screen.getByText('Existing planet inspector')).toBeTruthy();
@@ -89,7 +90,7 @@ it('labels a known absent star without an ordinary-star marker or live luminosit
  expect(within(inspector).getByText('Estrela ausente · sistema preservado.')).toBeTruthy();
  expect(within(inspector).queryByText('Luminosidade')).toBeNull();
  expect(within(inspector).queryByText(/Estrela classe K/)).toBeNull();
- const marker=screen.getByRole('button',{name:/coordenadas -2:-1, SURVEYED, astro confinado\/ausente/});
+ const marker=screen.getByRole('button',{name:/coordenadas -2:-1, mapeado, astro confinado\/ausente/});
  expect(marker.querySelector('.absent-stellar-symbol')).not.toBeNull();
  expect(marker.querySelector('.stellar-symbol')).toBeNull();
  expect(marker).toHaveAttribute('data-system-key','-2:-1');
@@ -100,7 +101,7 @@ it('labels a known absent star without an ordinary-star marker or live luminosit
 it('does not reveal absence or historical stellar data from a malformed UNKNOWN system',()=>{
  const unknown:GalaxySystem={...fixtures.two,knowledge_level:'UNKNOWN',name:'SECRET_SOURCE',star:{...fixtures.two.star!,present:false,canonical_star_id:'SECRET_STAR',lifecycle:'absent'}};
  mount(unknown);
- const marker=screen.getByRole('button',{name:/Localização não identificada, coordenadas -2:-1, UNKNOWN/});
+ const marker=screen.getByRole('button',{name:/Localização não identificada, coordenadas -2:-1, não identificado/});
  expect(marker.querySelector('.unidentified-symbol')).not.toBeNull();
  expect(marker.querySelector('.absent-stellar-symbol')).toBeNull();
  expect(marker.querySelector('.stellar-symbol')).toBeNull();
@@ -108,3 +109,35 @@ it('does not reveal absence or historical stellar data from a malformed UNKNOWN 
  expect(screen.queryByText(/SECRET_SOURCE|SECRET_STAR/)).toBeNull();
  expect(screen.queryByRole('button',{name:'Abrir sistema',exact:true})).toBeNull();
 });
+const LIMIT='Astrofísica insuficiente: limite de colônias.';
+it.each([['a hostile planet','HOSTILE','Ambiente não suporta colonização atual. '+LIMIT],['a planet that could hold a colony','VIABLE',LIMIT]])('says at the limit of colonies what stands against %s',(_,viability,text)=>{
+ mount(short(LIMIT,{viability}));fireEvent.click(screen.getByRole('button',{name:/P1 · Pelagos/}));const line=screen.getByRole('complementary',{name:'Inspetor do sistema'});expect(line).toHaveTextContent(viability==='HOSTILE'?'· Não recebe colônia: '+text:text);if(viability==='VIABLE')expect(line).not.toHaveTextContent(/Não recebe colônia|Ambiente não suporta/);
+ fireEvent.click(screen.getByRole('button',{name:'Ver requisitos de colonização'}));expect(screen.getByRole('dialog',{name:'Colonização · Pelagos'})).toHaveTextContent(text);
+});
+const at=(x:number,y:number)=>{const p=visualPosition({x,y});return `translate(${p.x} ${p.y})`;};
+const legend=()=>document.querySelector('.spatial-legend')!;
+it('explains the sign of a removed star only when one is on the map, and with that sign',()=>{
+ mount(fixtures.two);expect(legend()).not.toHaveTextContent('Estrela removida');cleanup();
+ mount({...fixtures.two,star:{...fixtures.two.star!,present:false}});const entry=screen.getByText('Estrela removida'),sign=document.querySelector('[data-system-key] .absent-stellar-symbol')!;expect(legend()).toContainElement(entry);
+ expect(entry.querySelector('.absent-stellar-symbol')!.outerHTML).toBe(sign.outerHTML);
+});
+it('shows no Stargrave to a player without one',()=>{mount(fixtures.two);expect(document.querySelector('.stargrave-symbol')).toBeNull();expect(legend()).not.toHaveTextContent('Stargrave');});
+it('shows the own Stargrave where it stands, without a route',()=>{
+ mount(fixtures.two,{stargraves:[{id:'s',state:'operational',x:-2,y:-1}]});const link=screen.getByRole('link',{name:'Sua Stargrave, em -2:-1'});expect(link).toHaveAttribute('href','#/stellar');expect(link.parentElement).toHaveAttribute('transform',at(-2,-1));
+ expect(document.querySelectorAll('.galaxy-route')).toHaveLength(0);expect(legend()).toHaveTextContent('Sua Stargrave');
+});
+it('shows the own Stargrave on its way, between the system that it left and its destination',()=>{
+ mount(fixtures.two,{observed_at:150,stargraves:[{id:'s',state:'transit',x:-2,y:-1,destination_x:0,destination_y:-1,departure_at:100,arrival_at:200}]});
+ const link=screen.getByRole('link',{name:'Sua Stargrave, em viagem para 0:-1'});expect(link.parentElement).toHaveAttribute('transform',(()=>{const a=visualPosition({x:-2,y:-1}),b=visualPosition({x:0,y:-1});return `translate(${(a.x+b.x)/2} ${(a.y+b.y)/2})`;})());expect(document.querySelectorAll('.galaxy-route')).toHaveLength(1);
+});
+it('sets the sign of a Stargrave that stands beside its star, and of one on its way on its route',()=>{
+ const sign=()=>document.querySelector('.galaxy-stargrave-marker>g')!.getAttribute('transform');
+ mount(fixtures.two,{stargraves:[{id:'s',state:'operational',x:-2,y:-1}]});expect(sign()).toMatch(/^translate\(-76 0\)/);cleanup();
+ mount(fixtures.two,{observed_at:150,stargraves:[{id:'s',state:'transit',x:-2,y:-1,destination_x:0,destination_y:-1,departure_at:100,arrival_at:200}]});expect(sign()).toMatch(/^translate\(0 0\)/);
+});
+const fleet=(operation:string)=>({id:'f',name:'Frota de ataque (2 naves)',ship_ids:['a','b'],status:'ARRIVED',mission:'MOVE',operation,x:-2,y:-1,destination_x:-2,destination_y:-1,eta:0,propulsion:'chemical_drive',mode:'NORMAL',fuel_cost:0,fuel_reserve:0,departure_at:0,arrival_at:0});
+it.each([['ATTACK','Atacar'],['CORE_PICKUP','Coleta do núcleo'],['NEW_THING','Missão']])('says what a fleet on the map does for %s, without an id',(operation,text)=>{
+ mount(fixtures.two,{ships:[],fleets:[fleet(operation)]});fireEvent.click(screen.getByRole('tab',{name:'Frotas (1)'}));const panel=screen.getByRole('complementary',{name:'Inspetor do sistema'});
+ expect(within(panel).getByRole('heading',{name:'Frota de ataque (2 naves)'})).toBeInTheDocument();expect(panel).toHaveTextContent(`Chegada em -2:-1 · ${text}`);expect(panel).not.toHaveTextContent(operation);
+});
+it('takes a Stargrave that stands for a fleet that has arrived',()=>{expect(stargraveMover({id:'s',state:'damaged',x:3,y:4})).toEqual({id:'s',status:'ARRIVED',x:3,y:4,destination_x:3,destination_y:4,departure_at:0,arrival_at:0});});

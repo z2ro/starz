@@ -139,6 +139,7 @@ explícitas e mostra erros da API.
 
 O cliente usa React Router `HashRouter` e TanStack Query. Queries de state, catálogo e
 galáxia possuem chaves explícitas; mutations invalidam o state afetado. O state sincroniza
-a cada 15 segundos enquanto há atividade temporal e a página está visível. Countdowns são
+a cada 15 segundos, e uma vez mais no próximo fim conhecido, enquanto a página está visível;
+se o fim chega com a página oculta, sincroniza quando ela volta. Countdowns são
 visuais: a autoridade do tempo é o backend. Detalhes em
 [frontend.md](frontend.md).

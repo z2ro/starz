@@ -252,6 +252,6 @@ export class OrbitalSystemRenderer {
     this.planets.forEach(p => disposeLabObject(p.model.root)); this.planets = []; this.shipCache.forEach(s => s.dispose()); this.shipCache.clear();
     this.selectedOutline.geometry.dispose();this.selectedOutline.material.dispose();
     this.stellar.dispose(); disposeLabObject(this.sky); this.orbitGeometry.dispose(); this.orbitMaterial.dispose();this.selectedOrbitMaterial.dispose(); this.pipeline.dispose();
-    this.scene.clear(); this.renderer.dispose(); canvas.remove(); this.labels.remove();
+    this.scene.clear(); this.renderer.dispose(); this.renderer.forceContextLoss(); canvas.remove(); this.labels.remove();
   }
 }

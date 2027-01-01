@@ -120,9 +120,10 @@ estado atual. O custo e o ETA de uma missão vêm do preview do backend.
 ## Tempo
 
 No carregamento, catálogo, estado e mapa são buscados em paralelo. Após ações, o estado
-é recarregado. Enquanto houver construção, pesquisa, nave em montagem ou frota em
-trânsito, a UI sincroniza a cada 15 segundos quando a aba está visível. Countdowns e
-barras entre sincronizações são apenas apresentação derivada dos timestamps. Não há
+é recarregado. A UI sincroniza a cada 15 segundos, e uma vez mais no próximo fim conhecido,
+quando a aba está visível. Se o fim chega com a aba oculta, ela sincroniza quando a aba volta.
+O fim de um módulo ou de uma fase estelar não está no estado e espera a pergunta regular.
+Countdowns e barras entre sincronizações são apenas apresentação derivada dos timestamps. Não há
 polling por frame.
 
 ## Build

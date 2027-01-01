@@ -1,4 +1,5 @@
 """Authoritative Stargrave operations reached through actual paid P3 construction."""
+import json
 import os
 import unittest
 from uuid import UUID, uuid4
@@ -6,7 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 from starz.db import models as m
 from starz.data import DataValidationError
-from starz import pace
+from starz import api, pace
 from starz.persistent import stellar
 import test_stellar_delivery as construction
 
@@ -35,6 +36,29 @@ class StargraveOperations(unittest.TestCase):
     def command(self,store,actor,data):
         from starz.persistent.stargrave import command
         return store.transaction(actor,lambda session,emp,e:command(store,session,emp,e,data))
+
+    def test_the_state_says_where_an_own_stargrave_is_and_no_other_player_reads_it(self):
+        store,now,a,b,project,unit=self.commission()
+        previous=getattr(api.app.state,'store',None);self.addCleanup(setattr,api.app.state,'store',previous);api.app.state.store=store
+        def answers(empire):
+            token=api.current_empire.set(empire)
+            try:
+                return api.state()
+            finally:api.current_empire.reset(token)
+        before=answers(b);self.assertNotIn('stargraves',before)
+        with Session(self.db) as session:
+            system=session.get(m.StarSystem,session.get(m.StellarUnit,UUID(unit)).system_id);x,y=system.x,system.y
+        self.assertEqual(answers(a)['stargraves'],[{'id':unit,'state':'operational','x':x,'y':y}])
+        home=store.run(a,lambda e:(e.state.planet_id,e.state.system_x,e.state.system_y))
+        order=self.command(store,a,{'unit_id':unit,'action':'move','target_planet_id':home[0],'idempotency_key':uuid4().hex})
+        [moving]=answers(a)['stargraves']
+        self.assertEqual(moving,{'id':unit,'state':'transit','x':x,'y':y,'destination_x':home[1],'destination_y':home[2],'departure_at':order['departure_at'],'arrival_at':order['arrival_at']})
+        self.assertEqual(answers(b).keys(),before.keys());self.assertNotIn(unit,json.dumps(answers(b)))
+        now[0]=order['arrival_at'];store.tick()
+        self.assertEqual(answers(a)['stargraves'],[{'id':unit,'state':'operational','x':home[1],'y':home[2]}])
+        for gone in ('sealed_wreck','sealed_relic'):
+            with Session(self.db) as session,session.begin():session.get(m.StellarUnit,UUID(unit)).state=gone
+            self.assertNotIn('stargraves',answers(a))
 
     def test_operational_move_is_owned_timed_and_idempotent(self):
         store,now,a,b,project,unit=self.commission()

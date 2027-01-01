@@ -14,7 +14,7 @@ Regra de layout permanente: [fullscreen workspaces](docs/ux/fullscreen-workspace
 ## Rodar com Docker Compose
 
 ```bash
-git clone git@github.com:z2ro/starz.git
+git clone https://github.com/z2ro/starz.git
 cd starz
 docker compose -f compose.persistent.yaml up -d --build --wait
 ```

@@ -60,7 +60,8 @@ class Technology(Content):
 class District(Content):
     science_domain: Literal["civil", "military", "fundamental"] | None = None
     duration: float = Field(gt=0)
-    workforce: int = Field(ge=0)
+    # Whole in the catalogue. `economic_catalog` divides it by the efficiency of the workers, and the state sends that fraction.
+    workforce: int | NonNegative = Field(ge=0)
     # It uses its workers when it operates, but an order to build it does not ask for free ones.
     builds_without_free_workers: bool = False
     # Its last level on a planet cannot be demolished: inhabitants and alloy need what it alone produces. War can still destroy it.

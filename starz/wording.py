@@ -71,6 +71,12 @@ def fleet(title):
     return f'Frota de {MISSIONS[mission]} ({"1 nave" if ships == "1 naves" else ships})'
 
 
+def own_fleet(stored):
+    """A fleet for the screens of its owner, with the ships that it has now: the stored name keeps the number of the start."""
+    mission = stored['name'].partition(' · ')[0]
+    return fleet(f"{mission} · {len(stored['ship_ids'])} naves") if mission in MISSIONS else stored['name']
+
+
 def place(name, coordinates):
     """A planet by its name, which counts the planets of a system from 1, and its system."""
     return f'{name} ({coordinates[0]}:{coordinates[1]})' if coordinates else name

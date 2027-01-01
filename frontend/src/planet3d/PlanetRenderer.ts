@@ -281,6 +281,8 @@ export class PlanetRenderer {
     this.controls.dispose();
     clearGroup(this.content);
     this.renderer.dispose();
+    // The browser keeps few contexts and frees them late by itself.
+    this.renderer.forceContextLoss();
     this.canvasHost.remove();
     this.planetGroup = undefined;
     this.cloudLayer = undefined;
