@@ -105,9 +105,10 @@ export function useServerNow(state:State,waiting:boolean){
  * One order for one click. Its button rests from the click until the first answer of the server that counts the order: what it says before
  * is old. A refused order is free again after the time of a double click. A refresh in the background stops nothing.
  * `also` has a mark of each other answer that the button reads: it rests until all of them are new. `order` must not wait for those answers.
+ * `reads` says how many of `also` the button on the screen reads now: the others are kept for when it is another one.
  * With `freeOnRefusal` the refusal frees the button at once. Without an answer the order may count: then it rests the time of a double click.
  */
-export function useSingleOrder(state:State,{also=[],freeOnRefusal=false}:{also?:readonly unknown[];freeOnRefusal?:boolean}={}){
+export function useSingleOrder(state:State,{also=[],reads=also.length,freeOnRefusal=false}:{also?:readonly unknown[];reads?:number;freeOnRefusal?:boolean}={}){
  const answers=[state,...also],latest=useRef(answers),[resting,rest]=useState<readonly unknown[]|boolean>(false);latest.current=answers;
  const give=async(order:()=>Promise<unknown>)=>{
   rest(true);const pause=new Promise(done=>setTimeout(done,700));let old:readonly unknown[]|false=false;
@@ -116,7 +117,7 @@ export function useSingleOrder(state:State,{also=[],freeOnRefusal=false}:{also?:
   catch(e){if(freeOnRefusal&&((e as {status?:number}|undefined)?.status??500)<500){rest(false);return;}}
   await pause;rest(old);
  };
- return {resting:typeof resting==='boolean'?resting:resting.some((old,i)=>old===answers[i]),give};
+ return {resting:typeof resting==='boolean'?resting:resting.some((old,i)=>i<=reads&&old===answers[i]),give};
 }
 
 /** `builds` are the installations of a step, in the order to build them: `FIRST_BUILDINGS` in starz/simulation.py. `needs` is the one that its order needs. */
@@ -191,7 +192,7 @@ function meanwhile(catalog:Catalog,state:State):Omit<Advice,'until'>|undefined{
  if(!level('volatile_well')&&takes('volatile_well'))return {text:'Enquanto isso, abra o Poço de voláteis: o Processador e quem chega gastam voláteis.',...building('volatile_well')};
  if(level('volatile_well')&&!level('fuel_refinery')&&takes('fuel_refinery'))return {text:'Enquanto isso, monte a Refinaria: ela faz o combustível das naves.',...building('fuel_refinery')};
  if(level('fuel_refinery')&&level('civil_district')===1&&takes('civil_district'))return {text:'Enquanto isso, amplie o Distrito civil: o nível 2 dá mais uma equipe de construção.',...building('civil_district')};
- const tech=studies(catalog,state,keep);if(tech)return {text:`Enquanto isso, pesquise ${tech.name}, em outro domínio.`,path:`/research?tech=${tech.id}`,cta:'Ver a pesquisa'};
+ const tech=studies(catalog,state,keep);if(tech)return {text:`Enquanto isso, pesquise ${tech.name}${Object.values(state.research_domains??{}).some(job=>job.active)?', em outro domínio':''}.`,path:`/research?tech=${tech.id}`,cta:'Ver a pesquisa'};
  if((!level('volatile_well')||!level('fuel_refinery'))&&takes('solar_field'))return {text:'Enquanto isso, amplie o Campo solar: o Poço de voláteis e a Refinaria precisam de energia.',...building('solar_field')};
  const people=recruitPrice(catalog,state);
  if(state.population.total<120&&state.population.total+RECRUIT_PEOPLE<=state.population.capacity&&!shortage(state.stocks,Object.fromEntries(Object.entries(people).map(([r,n])=>[r,n+(keep[r]??0)]))).length)return {text:`Enquanto isso, acolha ${RECRUIT_PEOPLE} habitantes: há casa para eles.`,...PEOPLE};
@@ -257,7 +258,11 @@ export function advisor(catalog:Catalog,state:State,now:number){
   if(!ready){
    const assembly=ships.filter(s=>s.ready_at>now).map(s=>s.ready_at);
    if(assembly.length)return waiting(`Sua Horizon fica pronta em ${left(soonest(assembly))}.`,soonest(assembly),MAP);
-   if(!trips.length)return {text:'Nenhuma Horizon está neste planeta. Veja em Frotas como trazer uma de volta.',path:'/fleets',cta:'Ver frotas'};
+   if(!trips.length){
+    const stuck=state.fleets.filter(f=>f.ship_ids.some(id=>ids.has(id))).every(f=>(f.fuel_reserve??Infinity)<fuelTo(catalog,state,f,state.system));
+    const another='Nenhuma Horizon está neste planeta, e a que está fora não tem combustível para voltar. Construa outra no Estaleiro.',built=ship(another);
+    return stuck&&built.text===another?built:{text:'Nenhuma Horizon está neste planeta. Veja em Frotas como trazer uma de volta.',path:'/fleets',cta:'Ver frotas'};
+   }
    const until=soonest((back.length?back:trips).map(f=>f.arrival_at));
    return {...(back.length?MAP:{path:'/fleets',cta:'Ver a viagem'}),until,text:!back.length?`Sua Horizon está em viagem por mais ${left(until)}.`:until>now?`Sua Horizon volta em ${left(until)}. Depois, explore com ela.`:'A Horizon está chegando em casa.'};
   }

@@ -123,7 +123,7 @@ describe('the advice of the guide',()=>{
   ['is of a later tier',{tier:2},{}],['is a breakthrough',{kind:'breakthrough'},{}],['asks for a technology',{requires:['naval_doctrine']},{}],['asks for a level',{level_requires:{orbital_engineering:2}},{}],['asks for a building',{infrastructure:{civil_lab:1}},{}],
   ['is too dear at its level',{},{empire_levels:{first:5}}],['is too dear, and the catalog names no growth of the price',{level_cost_growth:undefined},{empire_levels:{first:5}}],['is in a domain that is busy',{},{research_domains:{civil:{active:'x'}}}],
  ] as [string,object,object][])('advises the next research when the first one %s',(_,tech,change)=>{
-  expect(resting({},{},[FIRST,SECOND]).path).toBe('/research?tech=first');expect(resting(change as Partial<State>,{},[{...FIRST,...tech},SECOND])).toMatchObject({path:'/research?tech=computing',text:expect.stringContaining('Enquanto isso, pesquise Computação de frotas, em outro domínio.')});
+  expect(resting({},{},[FIRST,SECOND]).path).toBe('/research?tech=first');expect(resting(change as Partial<State>,{},[{...FIRST,...tech},SECOND])).toMatchObject({path:'/research?tech=computing',text:expect.stringContaining(`Enquanto isso, pesquise Computação de frotas${'research_domains' in change?', em outro domínio':''}.`)});
  });
  it('advises no research without a laboratory or without energy for it',()=>{
   const without=flying().districts;quiet(resting({districts:{...without,civil_district:2,volatile_well:1,fuel_refinery:1}},{},[FIRST]));quiet(resting({},{energy_coverage:0},[FIRST]));
@@ -185,7 +185,11 @@ describe('the advice of the guide',()=>{
   const others=[1,2].map(i=>({...AWAY,id:`o${i}`,ship_ids:[`o${i}`],arrival_at:60*i}));
   expect(mission({fleets:others})).toMatchObject({until:60,text:expect.stringMatching(/^Já há 2 frotas em viagem, e este é o limite\. A próxima chega em 1min\./)});expect(mission({fleets:others.slice(1)}).path).toBe('/galaxy');expect(mission({fleets:others,empire_levels:{computing:1}}).path).toBe('/galaxy');
   expect(mission({fleets:[AWAY]})).toEqual({path:'/fleets',cta:'Ver a viagem',until:120,text:'Sua Horizon está em viagem por mais 2min.'});
-  expect(mission({fleets:[{...AWAY,status:'ARRIVED',x:1}]})).toEqual({path:'/fleets',cta:'Ver frotas',text:'Nenhuma Horizon está neste planeta. Veja em Frotas como trazer uma de volta.'});
+  const parked=(change:object={},rest:object={})=>mission({fleets:[{...AWAY,status:'ARRIVED',x:1,...change}],...rest});
+  // 10 back: with less the one outside never returns, and the yard takes the order for another one.
+  expect(parked({fuel_reserve:9})).toEqual({path:'/shipyard',cta:'Ir ao Estaleiro',text:'Nenhuma Horizon está neste planeta, e a que está fora não tem combustível para voltar. Construa outra no Estaleiro.'});
+  for(const answer of [parked({fuel_reserve:10}),parked({fuel_reserve:9},{stocks:{...stands().stocks,refined_alloy:0}}),parked({fuel_reserve:9},{districts:without('orbital_shipyard')})])expect(answer.path).toBe('/fleets');
+  expect(parked()).toEqual({path:'/fleets',cta:'Ver frotas',text:'Nenhuma Horizon está neste planeta. Veja em Frotas como trazer uma de volta.'});
  });
  it('welcomes people only with the volatiles for it, and says when they are there or what makes them',()=>{
   const few=(change:object)=>says(ready({first_session:['solar_field'],population:{total:100,available:4,capacity:180},...change}),SHIP);
