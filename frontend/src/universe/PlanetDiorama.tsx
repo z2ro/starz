@@ -51,10 +51,8 @@ const sites:Record<string,readonly [number,number]> = {
 export const DEFENSE_SITES=['point_defense','heavy_em_cannon','orbital_missile_battery','missile_interceptor','planetary_shield','orbital_platform'] as const;
 /** Operational defence structures of each type, for the defence scene. Installations are shown separately. */
 export function defenseLevels(state:Pick<State,'defenses'>):Record<string,number> {
-  const levels:Record<string,number>={};
-
-  for(const unit of state.defenses?.units??[])if(unit.hp>0)levels[unit.type]=(levels[unit.type]??0)+1;
-
+  const levels:Record<string,number>={};
+  for(const unit of state.defenses?.units??[])if(unit.hp>0)levels[unit.type]=(levels[unit.type]??0)+1;
   return levels;
 }
 /** Seed, family and parameters of the planet globe, so the surface is generated from the same planet. */
