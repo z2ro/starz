@@ -10,14 +10,14 @@ import type { BattleReport } from '../defenseTypes';
 import { IntelligenceReport, fieldStatus, type IntelligenceField, type IntelligenceReportData } from '../IntelligenceReport';
 import type { Universe } from '../types';
 import { Board, Gone, PanelHeading, Stats, Vacant } from './Board';
-import { battleKeys, battleKind, battlePlace, battleResult, placed, stamp, timeLeft, useKept } from './relations';
+import { battleKeys, battleKind, battlePlace, battleResult, stamp, timeLeft, useKept } from './relations';
 
 const gone = <Gone title="Relatório arquivado">Relatórios novos tomaram o lugar deste. Escolha outro na lista.</Gone>;
 const sum = (units: { type: string }[] | undefined, catalog: Catalog) => { const types = [...new Set((units ?? []).map(unit => unit.type))]; return types.map(id => `${units!.filter(unit => unit.type === id).length} × ${label(catalog, id)}`).join(', ') || 'nenhuma'; };
 
-export function ReportsBoard({ universe, worlds, catalog, now }: { universe: Universe; worlds?: { id: string; name: string }[]; catalog: Catalog; now: number }) {
+export function ReportsBoard({ universe, catalog, now }: { universe: Universe; catalog: Catalog; now: number }) {
   const [kind, setKind] = useState<'intelligence' | 'battles' | 'diary'>('intelligence');
-  const intelligence = universe.intelligence ?? [], battles = (universe.battles ?? []).map(battle => placed(battle, universe, worlds)), diary = universe.reports ?? [];
+  const intelligence = universe.intelligence ?? [], battles = universe.battles ?? [], diary = universe.reports ?? [];
   return <>
     <Tabs label="Tipo de relatório" value={kind} onChange={setKind} items={[{ id: 'intelligence', label: `Inteligência (${intelligence.length})` }, { id: 'battles', label: `Batalhas (${battles.length})` }, { id: 'diary', label: 'Diário' }]}/>
     <div className="report-area" hidden={kind !== 'intelligence'}><Observations reports={intelligence} catalog={catalog} now={now}/></div>

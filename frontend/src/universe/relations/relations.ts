@@ -57,18 +57,8 @@ export function battleResult(battle: BattleReport, empireId: string): { text: st
 }
 const battleKinds: Record<string, { name: string; short: string }> = { fleet: { name: 'Ataque de frota', short: 'frota' }, stellar_bombardment: { name: 'Bombardeio estelar', short: 'bombardeio' } };
 export const battleKind = (battle: BattleReport) => battleKinds[battle.kind] ?? { name: 'Salva estratégica', short: 'mísseis' };
-/**
- * The server leaves the names and the place out of the report of a bombardment, and out of old ones. They are looked up
- * by the ids of the report: own planets, observations, and the planets of every empire. What is not found stays out.
- */
-export function placed(battle: BattleReport, universe: Universe, own: { id: string; name: string }[] = []): BattleReport {
-  const nameOf = (id?: string) => universe.players.find(player => player.id === id)?.name;
-  const world = universe.players.flatMap(player => player.planets).find(planet => planet.id === battle.planet_id);
-  return { ...battle, attacker_name: battle.attacker_name ?? nameOf(battle.attacker), defender_name: battle.defender_name ?? nameOf(battle.defender),
-    planet_name: battle.planet_name ?? [...own, ...(universe.intelligence ?? []).map(report => ({ id: report.planet_id, name: report.planet_name }))].find(planet => planet.id === battle.planet_id)?.name,
-    coordinates: battle.coordinates ?? (world && [world.x, world.y, world.index]) };
-}
-export const battlePlace = (battle: BattleReport) => battle.planet_name ?? (battle.coordinates ? `Planeta ${battle.coordinates.join(':')}` : 'Planeta não informado');
+/** Reports from before the server named the planet have no name. */
+export const battlePlace = (battle: BattleReport) => battle.planet_name ?? 'Planeta não informado';
 /** Battles have no id and new ones enter at the front, so equal ones are counted from the oldest. */
 export function battleKeys(battles: BattleReport[]) {
   const seen = new Map<string, number>();

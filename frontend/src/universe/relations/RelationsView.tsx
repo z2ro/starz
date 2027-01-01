@@ -32,7 +32,7 @@ export function RelationsView() {
     {universe ? <>
       <section className="px-diplomacy" hidden={tab !== 'diplomacy'}><DiplomacyBoard universe={universe} now={now} compact={compact} orders={orders}/></section>
       <section className="px-market" hidden={tab !== 'market'}><MarketBoard universe={universe} catalog={catalog} state={state} planetId={activePlanetId} paged={paged} compact={compact} orders={orders}/></section>
-      <section className="px-reports" hidden={tab !== 'reports'}><ReportsBoard universe={universe} worlds={state.planets} catalog={catalog} now={now}/></section>
+      <section className="px-reports" hidden={tab !== 'reports'}><ReportsBoard universe={universe} catalog={catalog} now={now}/></section>
     </> : query.error ? <Vacant role="alert" icon="help" title="Sem resposta do servidor"><p>{query.error.message}</p><button type="button" className="button primary" onClick={() => void query.refetch()}>Tentar novamente</button></Vacant>
       : <Vacant role="status" icon="universe" title="Consultando o universo…"><p>As relações, as ofertas e os relatórios aparecem quando o servidor responder.</p></Vacant>}
   </div>;
