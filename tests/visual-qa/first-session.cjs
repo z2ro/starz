@@ -51,6 +51,8 @@ let page;
    await press(button('Calcular missão'));await page.getByText(/^Tempo de viagem/).waitFor();await page.waitForTimeout(200);
    for(const at of [page.getByText(/^Tempo de viagem/),button(/^Confirmar envio de 1/)]){const box=await at.boundingBox();assert(box&&box.y>=0&&box.y+box.height<=height,'result and order in view');}
   await shot('missao-calculada');await press(button(/^Confirmar envio de 1/));
+  // The next advice is right only after the answer of the server to this order.
+  const sent=async()=>(await state()).first_session.includes('mission');for(let i=0;i<80&&!await sent();i++)await page.waitForTimeout(250);assert(await sent(),'the ship is on its way');
  };
  const order=async(at,pager)=>{await turnTo(at,pager);await page.waitForTimeout(200);assert(await at.isEnabled(),'the guide advises what cannot be ordered: '+await at.innerText());};
  /** Does what the advice leads to. False when there is only the wait. */

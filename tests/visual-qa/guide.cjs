@@ -50,6 +50,8 @@ const mime={'.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.p
    await context.route('**/api/**',r=>{if(name==='recusa'&&r.request().method()==='POST')return r.fulfill({status:409,json:{detail:refusal}});const json=answers[new URL(r.request().url()).pathname];return json?r.fulfill({json}):r.fulfill({status:404,json:{detail:'No fixture.'}});});
    // The mission was skipped in this browser, and no ship was sent.
    if(name==='7-sem-envio')await context.addInitScript(key=>localStorage.setItem(key,'{"skipped":["mission"]}'),`starz.guide.v2.${f.universe.empire_id}`);
+   // This look reads seconds. The screen counts them with this clock from the answer on: it stands, so that a slow machine reads the same.
+   if(name==='4-espera')await context.addInitScript(()=>{performance.now=()=>0;});
    await page.goto(origin+'/#/'+route);await page.locator('.px-view').waitFor({timeout:20000});
    const press=at=>phone?at.tap():at.click(),seen=[];
    if(act==='Ver'){await page.getByText('Guia concluído. Veja o que vem depois.').waitFor();await page.locator('.px-header-actions').getByText('Guia concluído').waitFor();await page.waitForTimeout(300);const r=await page.evaluate(inspectReach,{whole:true,pans:'.map-pan',part:'.toast'});for(const p of r.problems)found.add('message · '+p);await page.screenshot({path:path.join(folder,`${name}-aviso-${width}x${height}.png`)});await press(page.getByRole('button',{name:'Ver',exact:true}));}
