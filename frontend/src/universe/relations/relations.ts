@@ -61,6 +61,22 @@ const battleKinds: Record<string, { name: string; short: string }> = { fleet: { 
 export const battleKind = (battle: BattleReport) => battleKinds[battle.kind] ?? { name: 'Salva estratégica', short: 'mísseis' };
 /** Reports from before the server named the planet have no name. */
 export const battlePlace = (battle: BattleReport) => battle.planet_name ?? 'Planeta não informado';
+/** Ships that both sides lost, levels of installations and defenses that fell: only what the report holds. */
+export function battleLosses(battle: BattleReport) {
+  const { attacker_losses: attacker, defender_losses: defender, infrastructure_losses: levels } = battle;
+  return {
+    ships: attacker || defender ? { attacker: attacker?.length ?? 0, defender: defender?.length ?? 0 } : undefined,
+    levels: levels && Object.values(levels).reduce((n, count) => n + count, 0),
+    defenses: battle.defenses_before.filter(unit => !battle.defenses_after.some(after => after.id === unit.id)),
+  };
+}
+/** Where a planet is. The map, the names and this count the planets of a system from 1; the server counts them from 0. */
+export const spot = ([x, y, index]: number[]) => `${x}:${y}${index === undefined ? '' : ` · P${index + 1}`}`;
+/** The name of a planet of somebody else, when a report of the player has it. */
+export const reportedName = ({ intelligence, battles }: Pick<Universe, 'intelligence' | 'battles'>, planetId: string) =>
+  intelligence?.find(report => report.planet_id === planetId)?.planet_name
+  // The orbit of a planet of a third empire has no name in a battle.
+  ?? battles?.find(battle => battle.planet_id === planetId && battle.planet_name !== 'órbita planetária')?.planet_name;
 /** Battles have no id and new ones enter at the front, so equal ones are counted from the oldest. */
 export function battleKeys(battles: BattleReport[]) {
   const seen = new Map<string, number>();

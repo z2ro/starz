@@ -5,7 +5,7 @@ import { PixelIcon } from '../../pixel-command/PixelIcon';
 import { WorkspaceDialog } from '../../pixel-command/WorkspaceDialog';
 import type { Universe } from '../types';
 import { Board, Gone, PanelHeading, Stats, Vacant } from './Board';
-import { diplomacyOrders, relationOf, stamp, timeLeft, useKept, type Order, type Orders, type Player } from './relations';
+import { diplomacyOrders, relationOf, reportedName, spot, stamp, timeLeft, useKept, type Order, type Orders, type Player } from './relations';
 
 const rank = (player: Player) => { const { received, status } = relationOf(player); return received ? 0 : status === 'war' ? 1 : status === 'allied' ? 2 : 3; };
 const keyOf = (player: Player) => player.id;
@@ -40,7 +40,7 @@ export function DiplomacyBoard({ universe, now, compact, orders: { pending, hold
         {player.protected_until && <p>Sob proteção de iniciante até {stamp(player.protected_until)}: ninguém pode declarar guerra contra este império.</p>}
         {allows.map(([name, allowed]) => <p className="relation-fact" key={name} data-allowed={allowed}><span>{name}</span><b>{allowed ? '✓ Permitido' : '✕ Proibido'}</b></p>)}
         {others.map((item, i) => <div className="relation-order" key={item.intent} data-page-title="Outras ordens">{!i && <h3>Outras ordens</h3>}{button(player, item)}<small id={`order-${item.intent}`} data-refused={item.refused}>{item.note}</small></div>)}
-        <p>Mundos conhecidos: {player.planets.map(world => `${world.x}:${world.y}:${world.index}`).join(' · ') || 'nenhum'}</p>
+        <p>Mundos conhecidos: {player.planets.map(world => [reportedName(universe, world.id), spot([world.x, world.y, world.index])].filter(Boolean).join(' · ')).join(', ') || 'nenhum'}</p>
         {player.planets[0] && <Link className="relation-link" to={`/fleets?plan=1&target=${player.planets[0].id}&mission=RECON`}>Reconhecer território →</Link>}
         {compact && rules}
       </ContentPages>
