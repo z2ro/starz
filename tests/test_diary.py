@@ -266,6 +266,15 @@ class Stargraves(Diaries, many_fixtures.Universe):
         self.assertEqual([line for line in self.reports(a) if 'Projeto' in line or 'comission' in line], lines[::-1])
         self.assertFalse(any('Projeto' in line or 'Stargrave' in line for line in self.reports(b)))
 
+    def test_the_owner_reads_once_where_each_module_is_ready(self):
+        store, now, a, b, *_ = self.prepare()
+        self.adopt(store, now, a, b)
+        self.store.tick()
+        kinds = ('Contenção', 'Escudos', 'Controle', 'Propulsão', 'Armamentos')
+        self.assertEqual(sorted(line for line in self.reports(a) if 'Módulo' in line),
+                         sorted(f'Módulo estelar de {kind} pronto em {self.place(a)}.' for kind in kinds))
+        self.assertFalse(any('Módulo' in line for line in self.reports(b)))
+
     def test_a_phase_whose_line_cannot_be_written_is_done(self):
         report = PersistentStore.report
 
@@ -290,6 +299,20 @@ class Stargraves(Diaries, many_fixtures.Universe):
         self.assertEqual(self.since(before), [[
             f'Operação Stargrave: bombardeio em {place} não realizado, porque o império do alvo foi extinto.',
             f'O império {name} foi extinto. A Stargrave conclui a manobra sem combate.']])
+
+    def test_an_attack_whose_target_left_the_war_says_so(self):
+        store, now, a, b, _, unit = self.commission()
+        self.adopt(store, now, a, b)
+        self.intent(a, b, 'war')
+        attack = self.order(a, 'attack', unit, self.home(b))
+        self.intent(a, b, 'neutral')
+        self.intent(b, a, 'accept')
+        before, self.now[0] = self.diaries(a, b), attack['arrival_at']
+        self.store.tick()
+        self.store.tick()
+        self.assertEqual(self.since(before), [[
+            f'Operação Stargrave: ataque orbital em {self.place(b)} não realizado, '
+            'porque o alvo saiu do alcance ou da guerra, ou o armamento foi perdido.'], []])
 
     def weaken(self, unit):
         with Session(self.db) as session, session.begin():
