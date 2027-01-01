@@ -50,6 +50,16 @@ it('exposes only read-only colonization requirements and preserves the real dest
  fireEvent.click(screen.getByRole('button',{name:'Ver requisitos de colonização'}));
  expect(screen.getByRole('dialog',{name:'Colonização · Pelagos'})).toBeTruthy();expect(execute).not.toHaveBeenCalled();
 });
+const short=(reason:string,more={})=>({...fixtures.one,planets:[{...fixtures.one.planets![0],viability:'VIABLE',...more,colonization:{eligible:false,reason,population:20,cost:{}}}]}) as GalaxySystem,mission=()=>screen.getByRole('link',{name:'Planejar missão para -2:-1'}).getAttribute('href');
+it('opens the colony also while something is missing for it, and gives the way to more people',()=>{
+ mount(short('População disponível insuficiente.'));fireEvent.click(screen.getByRole('button',{name:/P1 · Pelagos/}));expect(mission()).toBe('#/fleets?plan=1&x=-2&y=-1&mission=COLONIZE&planet_index=0');
+ expect(screen.getByRole('link',{name:'Aumentar população →'})).toHaveAttribute('href','/development?section=population');expect(screen.queryByText(/Não recebe colônia/)).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Ver requisitos de colonização'}));expect(within(screen.getByRole('dialog',{name:'Colonização · Pelagos'})).getByRole('link',{name:'Aumentar população →'})).toBeInTheDocument();
+});
+it('says on the map why a planet takes no colony at all',()=>{
+ mount(short('Ambiente não suporta colonização atual.',{viability:'HOSTILE'}));fireEvent.click(screen.getByRole('button',{name:/P1 · Pelagos/}));expect(mission()).toContain('mission=MOVE');expect(screen.getByText('Destino -2:-1 · planeta 1, sem colônia.')).toBeVisible();expect(screen.getByText(/· Não recebe colônia: Ambiente não suporta colonização atual\.$/)).toBeVisible();expect(screen.queryByRole('link',{name:'Aumentar população →'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Ver requisitos de colonização'}));expect(within(screen.getByRole('dialog',{name:'Colonização · Pelagos'})).getByText('Ambiente não suporta colonização atual.')).toBeVisible();
+});
 it.each(['occupied','unknown'] as const)('never offers colonization for %s',kind=>{
  mount(fixtures[kind]);fireEvent.click(screen.getByRole('button',{name:kind==='occupied'?/P1 · Fortaleza/:/P1 · Enigmático/}));
  expect(screen.queryByRole('button',{name:'Ver requisitos de colonização'})).toBeNull();
