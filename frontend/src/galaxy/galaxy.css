@@ -170,3 +170,10 @@
 .master-ui .galaxy-stars b{font:700 14px system-ui;color:#ffc465}
 @media(max-width:700px),(max-height:500px){.master-ui .galaxy-stars{gap:2px}.master-ui .galaxy-stars li{padding:1px 8px;line-height:20px}}
 .spatial-legend svg{vertical-align:-4px}.spatial-legend .unidentified-scan{animation:none}
+.stargrave-symbol{fill:#c7a6ff;shape-rendering:crispEdges}.galaxy-stargrave-marker{fill:#c7a6ff}.galaxy-stargrave-marker:focus-visible{outline:2px solid var(--master-amber)}
+/* On an upright phone the inspector leaves its pages the height of a button: less, and the button to the full screen lay over the arrows. */
+@media(max-width:700px) and (min-height:701px){
+ .master-ui .galaxy-spatial-detail{padding:8px 12px;gap:6px}
+ .galaxy-spatial-detail .selected-planet-heading .planet-thumb{max-width:36px;max-height:36px}
+}
+@media(max-width:700px) and (min-height:701px) and (max-height:800px){.galaxy-spatial-detail>.travel-planner>p{display:none}}

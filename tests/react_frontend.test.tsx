@@ -55,7 +55,7 @@ describe('React frontend parity', () => {
     fireEvent.click(screen.getByRole('button', { name: /Localização não identificada, coordenadas 1:0/ }));
     expect(screen.getByText('Localização não identificada. Faça um levantamento para revelar a estrela e seus planetas.')).toBeInTheDocument();
     expect(screen.getByText('Não identificado', { exact: true, selector: '.badge' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Localização não identificada, coordenadas 1:0/ })).toHaveAccessibleName('Localização não identificada, coordenadas 1:0, UNKNOWN');
+    expect(screen.getByRole('button', { name: /Localização não identificada, coordenadas 1:0/ })).toHaveAccessibleName('Localização não identificada, coordenadas 1:0, não identificado');
     expect(screen.queryByText('Gravidade')).not.toBeInTheDocument();
   });
 });

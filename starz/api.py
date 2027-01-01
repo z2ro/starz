@@ -5,6 +5,7 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from pathlib import Path
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -14,7 +15,7 @@ from .persistent.lifecycle import record_access
 from .persistent.combat import berth
 from .persistent.service import PersistentStore, can_colonize, colonization_status
 from .persistent.routes import router as persistent_router
-from .db.models import PlayerSession, PlayerAccount
+from .db.models import PlayerSession, PlayerAccount, Planet, StarSystem, StellarUnit, UniverseOrder
 import asyncio
 import logging
 from sqlalchemy import text
@@ -23,7 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .data import Catalog, DataValidationError
-from .db.store import database_engine
+from .db.store import database_engine, epoch
 from .settings import Settings
 from . import pace, devtools
 from .effects import unlocked_content
@@ -134,9 +135,33 @@ def index():
     return FileResponse(ROOT / "frontend" / "dist" / "index.html")
 
 
+def own_stargraves(session, empire):
+    """Where each Stargrave of this empire stands, and for one on its way where it arrives and when. No other empire gets this."""
+    units = []
+    for unit, system in session.execute(
+            select(StellarUnit, StarSystem).join(StarSystem, StarSystem.id == StellarUnit.system_id)
+            .where(StellarUnit.universe_id == empire.universe_id, StellarUnit.empire_id == empire.id,
+                   StellarUnit.state.in_(('operational', 'damaged', 'incapacitated', 'transit')))
+            .order_by(StellarUnit.created_at, StellarUnit.id)):
+        item = {'id': str(unit.id), 'state': unit.state, 'x': system.x, 'y': system.y}
+        if unit.state == 'transit':
+            order = session.get(UniverseOrder, UUID(unit.payload['active_order_id']))
+            destination = session.get(StarSystem, session.get(Planet, UUID(order.payload['target_planet_id'])).system_id)
+            item.update(destination_x=destination.x, destination_y=destination.y,
+                        departure_at=order.payload['result']['departure_at'], arrival_at=epoch(order.due_at))
+        units.append(item)
+    return units
+
+
 @app.get("/api/state")
 def state(planet_id: str | None = None):
-    return action(state_snapshot, planet_id=planet_id)
+    def snapshot(session, empire, engine):
+        stargraves = own_stargraves(session, empire)
+        return {**state_snapshot(engine), **({'stargraves': stargraves} if stargraves else {})}
+    try:
+        return app.state.store.transaction(current_empire.get(), snapshot, planet_id)
+    except DataValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get('/api/planets')
