@@ -212,7 +212,7 @@ export function advisor(catalog:Catalog,state:State,now:number){
  };
  /** People, energy and houses wait for each other. A level less of something that uses both sets them free: what `demolish` in starz/simulation.py takes. */
  const release=():Advice=>{
-  const spare=catalog.districts.filter(d=>d.id!=='civil_district'&&d.workforce>0&&d.energy_consumption>0&&level(d.id)>(d.last_level_stays?1:0)&&!state.construction.some(j=>j.id===d.id)&&(d.id!=='orbital_shipyard'||state.capacities.shipyard_slots_available>0)).sort((a,b)=>Number(level(b.id)>1)-Number(level(a.id)>1)||b.workforce-a.workforce)[0];
+  const spare=catalog.districts.filter(d=>d.id!=='civil_district'&&d.energy_consumption>0&&level(d.id)>(d.last_level_stays?1:0)&&!state.construction.some(j=>j.id===d.id)&&(d.id!=='orbital_shipyard'||state.capacities.shipyard_slots_available>0)).sort((a,b)=>Number(level(b.id)>1)-Number(level(a.id)>1)||b.workforce-a.workforce)[0];
   const stuck='Falta gente e energia livre, e não há casa para mais gente.';
   return spare?{text:`${stuck} Demola um nível de ${spare.name}: isso libera as duas.`,...building(spare.id)}:{text:`${stuck} Nenhuma obra cabe agora.`,...STOCKS};
  };
@@ -233,9 +233,8 @@ export function advisor(catalog:Catalog,state:State,now:number){
   }
   const refused=refusedWork(state,d),solar=design('solar_field'),quote=state.building_quotes?.[id];
   // A planet that cannot build the next field now is better off with a slow installation than with none, where the server takes it.
-  if(refused==='energy'&&solar&&!(quote?.asks_free_capacity===false&&refusedWork(state,solar))){
-   return asked.includes('solar_field')?release():build('solar_field',say(need,`${d.name} usa ${fmt(d.energy_consumption)} de energia e há ${fmt(Math.max(0,freeEnergy(state)),1)} livre.`),chain);
-  }
+  if(refused==='energy'&&solar&&!(quote?.asks_free_capacity===false&&refusedWork(state,solar)))
+   return build('solar_field',say(need,`${d.name} usa ${fmt(d.energy_consumption)} de energia e há ${fmt(Math.max(0,freeEnergy(state)),1)} livre.`),chain);
   if(refused==='workers')return people(say(need,`${d.name} precisa de ${fmt(d.workforce)} trabalhadores livres`),chain);
   if(refused==='cost'&&quote)return gather(need?`${need} ${d.name} espera por recursos.`:say(why,'Faltam recursos.'),quote.cost,chain);
   if(need)return {text:say(need,`${level(id)?'Amplie':'Construa'} ${NAMES[id]} primeiro.`),...at};

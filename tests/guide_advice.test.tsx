@@ -183,7 +183,7 @@ describe('the advice of the guide',()=>{
   expect(mission({stocks:{...stands().stocks,ion_fuel:20}}).path).toBe('/galaxy');expect(mission({stocks:{...stands().stocks,ion_fuel:19}})).toMatchObject({path:'/economy',text:expect.stringMatching(/^A viagem gasta 20 de combustível, ida e volta\. .*faltam? 1/)});
   expect(mission({stocks:{...stands().stocks,ion_fuel:0},districts:without('fuel_refinery')})).toMatchObject({path:'/development?building=fuel_refinery',text:'A viagem gasta 20 de combustível, ida e volta. Falta: Combustível iônico. Construa a Refinaria primeiro.'});
   const others=[1,2].map(i=>({...AWAY,id:`o${i}`,ship_ids:[`o${i}`],arrival_at:60*i}));
-  expect(mission({fleets:others})).toMatchObject({until:60,text:expect.stringMatching(/^Já há 2 frotas em viagem, e este é o limite\. A próxima chega em 1min\./)});expect(mission({fleets:others.slice(1)}).path).toBe('/galaxy');
+  expect(mission({fleets:others})).toMatchObject({until:60,text:expect.stringMatching(/^Já há 2 frotas em viagem, e este é o limite\. A próxima chega em 1min\./)});expect(mission({fleets:others.slice(1)}).path).toBe('/galaxy');expect(mission({fleets:others,empire_levels:{computing:1}}).path).toBe('/galaxy');
   expect(mission({fleets:[AWAY]})).toEqual({path:'/fleets',cta:'Ver a viagem',until:120,text:'Sua Horizon está em viagem por mais 2min.'});
   expect(mission({fleets:[{...AWAY,status:'ARRIVED',x:1}]})).toEqual({path:'/fleets',cta:'Ver frotas',text:'Nenhuma Horizon está neste planeta. Veja em Frotas como trazer uma de volta.'});
  });
@@ -207,7 +207,7 @@ describe('the advice of the guide',()=>{
   // Neither one with a work under way nor a yard that is busy.
   expect(stuck({ore_extractor:1,processor:2},{construction:[{id:'processor',complete_at:50}]}).path).toBe('/development?building=ore_extractor');
   expect(stuck({orbital_shipyard:1,ore_extractor:1},{},{shipyard_slots_available:0}).path).toBe('/development?building=ore_extractor');expect(stuck({orbital_shipyard:1,ore_extractor:1}).path).toBe('/development?building=orbital_shipyard');
-  expect(stuck({storage_depot:1})).toMatchObject({path:'/economy',text:expect.stringMatching(/Nenhuma obra cabe agora\.$/)});
+  for(const nothing of [{storage_depot:1},{volatile_well:1}])expect(stuck(nothing)).toMatchObject({path:'/economy',text:expect.stringMatching(/Nenhuma obra cabe agora\.$/)});
  });
  it('builds what makes a resource, or what that one works on, before it waits for it',()=>{
   const poor=(districts:object,stocks:object,capacities:object={})=>mission({ships:[],districts:{orbital_shipyard:1,...districts},stocks:{ion_fuel:9,...stocks},building_quotes:{...ready().building_quotes,ore_extractor:FREE,solar_field:FREE}},capacities);
@@ -215,6 +215,9 @@ describe('the advice of the guide',()=>{
   expect(poor({solar_field:3,processor:1,volatile_well:1},{volatiles:9})).toMatchObject({path:'/development?building=ore_extractor',text:'Faltam recursos para a Horizon. Falta: Liga refinada, e para isso Ferrita bruta. Construa o Extrator primeiro.'});
   expect(poor({solar_field:3,processor:1},{volatiles:9,raw_ore:9}).path).toBe('/economy');
   expect(poor({processor:1},{volatiles:9,raw_ore:9},{energy_generation:0,energy_coverage:0})).toMatchObject({path:'/development?building=solar_field',text:expect.stringContaining('As instalações estão sem energia. Construa o Campo solar primeiro.')});
+  // On a colony the first levels have a price: what makes alloy may itself wait for alloy, and the first field too.
+  const dear={cost:{refined_alloy:770}},colony=(districts:object,capacities:object={})=>mission({ships:[],districts:{orbital_shipyard:1,...districts},stocks:{ion_fuel:9,volatiles:9,raw_ore:9},building_quotes:{processor:dear,solar_field:dear}},capacities);
+  expect(colony({solar_field:3}).path).toBe('/economy');expect(colony({processor:1},{energy_generation:0,energy_coverage:0}).path).toBe('/economy');
  });
  it('builds what needs no free energy also when the next field lacks people',()=>{
   expect(says(ready({first_session:['solar_field'],population:{total:100,available:1,capacity:100}},{energy_consumption:17}),INDUSTRY).path).toBe('/development?building=processor');

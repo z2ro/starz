@@ -72,11 +72,17 @@ Minuto em que cada etapa abriu a 1×, em 390×844, do cadastro ao fim: 1 em 0,4;
 4 em 18,9; 5 em 20,0; 6 e 7 em 21,4; fim em **26,2** (44 na ordem anterior). A maior espera sem nada a
 pedir foi de 14,7 min, pelo segundo Campo solar; a da Horizon, que era de 17, ficou em 1,1.
 
-- **Cada etapa diz por que a obra é feita** e leva a ela. O conselho nunca é uma ordem que o
-  servidor recusa: sem energia, leva ao Campo solar; sem gente, a acolher habitantes; sem equipe livre,
-  diz quanto falta e o que pedir enquanto isso. `tests/fixtures/guide-advice.json` tem estados
-  de jogadores ao acaso com as ordens que o servidor aceita em cada um
-  (`PYTHONPATH=tests:. python tests/test_start_from_nothing.py write` o refaz).
+- **Cada etapa diz por que a obra é feita** e leva a ela. O conselho é uma ordem que o servidor aceita
+  agora, ou uma espera com o motivo. O que falta a uma ordem vira a próxima pergunta (`advisor` em
+  `experience.ts`, com as regras das telas): energia leva ao Campo solar; gente, a acolher habitantes ou
+  antes ao Distrito civil; um recurso, à instalação que o produz, ou ao tempo até ele chegar; uma equipe
+  ocupada, ao fim da obra dela. Se gente, casa e energia esperam uma pela outra, o guia manda demolir um
+  nível. Vale também depois de pular etapas: sem Estaleiro, a etapa 4 manda construí-lo antes da Horizon.
+  Visão geral, a ordem "Sem Centro de Pesquisa" de Colônias e o fim do guia perguntam ao mesmo lugar.
+- **A prova:** `tests/fixtures/guide-advice.json` tem estados de jogadores ao acaso com as ordens que o
+  servidor aceita em cada um (`PYTHONPATH=tests:. python tests/test_start_from_nothing.py write` o refaz).
+  `PYTHONPATH=.:tests python tests/guide_probe.py` procura outros: em cada estado, dá ao motor a ordem de
+  cada conselho, e depois segue o guia até o fim.
 - **O servidor lembra.** O império novo nasce com o registro `state.universe.first_session`, que
   só tem `landed`, a hora do começo. Cada obra da base e cada etapa é escrita uma vez, com a hora, na mesma
   transação da ação. Nada tira uma etapa: nem demolir, nem perder a nave, nem chamar
@@ -91,12 +97,12 @@ pedir foi de 14,7 min, pelo segundo Campo solar; a da Horizon, que era de 17, fi
   fechado no fim e etapas puladas. Sem armazenamento, o guia funciona até a
   página fechar.
 - **As esperas dizem o que fazer,** com o relógio do servidor. Sem Horizon, a etapa 4
-  leva ao Estaleiro. Com a nave a caminho, a etapa 7 diz o que pedir enquanto isso; sem nave
-  enviada, ela leva ao mapa. Enquanto falta uma instalação da base, a espera não aconselha um segundo
+  leva ao Estaleiro. Com combustível para menos que ida e volta, diz quanto falta. Com a nave a caminho, a etapa 7
+  diz o que pedir enquanto isso; sem nave enviada, ela diz o mesmo que a etapa 4. Enquanto falta uma instalação da base, a espera não aconselha um segundo
   nível nem o que tiraria a energia dela (`meanwhile` em `experience.ts`).
 - **O fim avisa.** Aparece a mensagem "Guia concluído. Veja o que vem depois.", e o
   botão diz "Guia concluído" até o jogador abrir o fim uma vez.
-- **O fim diz o que vem depois:** o que falta da base (Poço de voláteis e Refinaria), a segunda equipe (Distrito civil 2), Processador, Extrator, Astrofísica colonial, o
+- **O fim diz o que vem depois:** a próxima ordem para o que falta da base (Poço de voláteis e Refinaria) ou para a segunda equipe (Distrito civil 2), Processador, Extrator, Astrofísica colonial, o
   Laboratório de Engenharia Civil (enquanto o império não tem um), a data da proteção, colônias, alianças, guerras e a Stargrave.
 
 Ao lado de "Faltam N" aparece o tempo até ter o recurso. `timeToPay` refaz a conta de
@@ -108,7 +114,7 @@ Os casos de `tests/fixtures/production-forecast.json` vêm do motor e prendem as
 contas uma à outra.
 
 Teste com um servidor real e descartável, só com toques e cliques, que escreve a hora de cada etapa e as esperas (cerca de 27 min a 1×, 3 min em `STARZ_SPEED=60`):
-`node tests/visual-qa/first-session.cjs ORIGEM 390x844 PASTA`. Cada etapa em nove
+`node tests/visual-qa/first-session.cjs ORIGEM 390x844 PASTA` (com `ship` no fim, pula a etapa 2). Cada etapa em nove
 tamanhos, com dados preparados e depois de `npm run build`:
 `node tests/visual-qa/guide.cjs PASTA`.
 

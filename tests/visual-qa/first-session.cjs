@@ -1,10 +1,10 @@
-// Plays the first session on a real local server, by taps and clicks alone: node tests/visual-qa/first-session.cjs ORIGIN WIDTHxHEIGHT FOLDER
+// Plays the first session on a real local server, by taps and clicks alone: node tests/visual-qa/first-session.cjs ORIGIN WIDTHxHEIGHT FOLDER [ship: skip the step of the Horizon]
 // The server is disposable, at a STARZ_SPEED from 1 to 60: at a higher one a research ends before the walk can count it. The walk does what the guide says and nothing else: each order that it advises must be taken.
 // It writes when each step was reached and how long there was nothing to do. The pictures go to FOLDER.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {launch}=require('../../scripts/visual-qa/browser.cjs');
 const {inspectReach}=require('../../scripts/visual-qa/relations-flow.cjs');
-const [origin,size,folder]=process.argv.slice(2),[width,height]=size.split('x').map(Number),phone=width<700,STEPS=7;
+const [origin,size,folder,skip]=process.argv.slice(2),[width,height]=size.split('x').map(Number),phone=width<700,STEPS=7;
 const RECORD=['solar_field','orbital_shipyard','civil_district','ore_extractor','research_lab','processor','ship','research','mission','return'];
 let page;
 (async()=>{
@@ -61,7 +61,7 @@ let page;
  const follow=async(href,text,cta)=>{
   const go=async to=>{await press(dialog.getByRole('link',{name:cta,exact:true}));await dialog.waitFor({state:'detached'});await page.locator('.px-page-'+to+' .px-view').waitFor();};
   const url=new URL(href.replace(/^#?/,''),'http://x');
-  if(/Pode fechar o jogo|está chegando|volta em/.test(text))return false;
+  if(/Pode fechar o jogo|está chegando|volta em|em viagem por mais/.test(text)||url.pathname==='/economy')return false;
   if(url.searchParams.get('building')){
    await go('development');const before=await levels(),at=button(/^(Construir|Ampliar) /);await order(at,'.ux-inspector [data-qa-next]');await shot('obra-'+url.searchParams.get('building'));
    // A double click is one order.
@@ -89,6 +89,7 @@ let page;
   await press(button(new RegExp(`^Guia \\d/${STEPS}$`)));await dialog.waitFor();await page.waitForTimeout(250);
   const title=await dialog.locator('.ux-guide-body h2').first().innerText(),text=await dialog.locator('.ux-guide-body p').first().innerText(),at=dialog.locator('.ux-guide-actions a').first(),href=await at.getAttribute('href'),cta=await at.innerText(),count=(await page.locator('.px-header-actions').innerText()).match(/Guia (\d)\/\d/i)?.[1];
   if(!reached.length||reached.at(-1)[0]!==title){reached.push([title,clock(),count]);console.log(size,clock(),`[${count}/${STEPS}]`,title);}
+  if(skip&&title==='Construa a Horizon'){await press(dialog.getByRole('button',{name:'Pular esta etapa',exact:true}));console.log(size,clock(),'    pulada');await page.waitForTimeout(700);continue;}
   const key=title+text.replace(/\d+h|\d+min|\d+s|[\d,.]+/g,'#');
   if(!seen.has(key)){seen.add(key);const reach=await page.evaluate(inspectReach,{whole:true,pans:''});assert.deepEqual([...reach.problems,...(phone?reach.small:[])],[],`${title} ${size}`);await shot('guia-'+title.normalize('NFD').replace(/[^\w ]/g,'').toLowerCase().replaceAll(' ','-'));console.log(size,clock(),'   ',text,'→',cta);}
   const acted=await follow(href,text,cta);
@@ -99,7 +100,7 @@ let page;
  const end=await state();assert.deepEqual(end.first_session,RECORD);assert(end.fleets.every(f=>f.status==='ARRIVED'),'the ship is at home');
  console.log(size,clock(),'guia concluído');for(const [minutes,why]of waits)console.log(size,`   ${minutes.toFixed(1)} min sem nada a pedir ·`,why);console.log(size,`   maior espera: ${Math.max(0,...waits.map(w=>w[0])).toFixed(1)} min`);
  // The ship may come home while the window of the last order is open: the message lies under it.
- await close();await page.getByText('Guia concluído. Veja o que vem depois.').waitFor();await shot('aviso-do-fim');await press(button('Ver'));await page.getByRole('heading',{name:'Seu império anda sozinho'}).waitFor();await page.waitForTimeout(250);assert(await page.getByText(/^(Construa o que falta|Amplie o Distrito civil|Agora amplie o Processador)/).isVisible(),'the end is in view');await shot('fim');console.log(size,'fim:',(await page.locator('.ux-guide-body p').allInnerTexts()).join(' / '));
+ await close();await page.getByText('Guia concluído. Veja o que vem depois.').waitFor();await shot('aviso-do-fim');await press(button('Ver'));await page.getByRole('heading',{name:'Seu império anda sozinho'}).waitFor();await page.waitForTimeout(250);assert(await page.getByText(/^(Falta da base|O nível 2 do Distrito civil|Amplie o Processador)/).isVisible(),'the end is in view');await shot('fim');console.log(size,'fim:',(await page.locator('.ux-guide-body p').allInnerTexts()).join(' / '));
  const reach=await page.evaluate(inspectReach,{whole:true,pans:''});assert.deepEqual(reach.problems,[]);assert.deepEqual(errors,[]);
  const other=await(await browser.newContext({viewport:{width,height},hasTouch:phone,storageState:{cookies:await context.cookies(),origins:[]}})).newPage();await other.goto(origin);await other.getByRole('button',{name:'Guia concluído',exact:true}).waitFor();assert.equal(await other.locator('dialog[open]').count(),0);
  await page.reload();await button('Ajuda').waitFor();assert.equal(await page.getByText(/^Guia concluído/).count(),0);

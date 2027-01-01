@@ -35,8 +35,8 @@ local-system ship is represented; its placement remains a presentation default,
 not a claimed orbit. Unknown moon/station contracts create no corresponding objects.
 GROUNDED / HEURISTIC / DEFAULT / UNKNOWN adapter semantics are unchanged.
 
-Until startup succeeds, IMAGE stays visible. Unsupported WebGL2, invalid generation
-data, startup/frame errors or context loss dispose the scene and return to IMAGE
+Until startup succeeds, Imagem stays visible. Unsupported WebGL2, invalid generation
+data, startup/frame errors or context loss dispose the scene and return to Imagem
 with a status message. The requested preference is retained so the user can retry.
 StrictMode cancellation, unmount and mode changes disconnect observers/listeners
 and dispose the renderer/resources. Reduced motion pauses visual rotation. The
@@ -53,7 +53,7 @@ Final suite: 153 Vitest + 11 Node tests passed. The existing real-generator scen
 test intermittently exceeded its 5-second timeout during parallel runs; a repeat
 of the unmodified `npm test` command passed. No timeout/configuration was changed.
 
-Chromium/SwiftShader QA covers IMAGE and PROCEDURAL at **1920×1080, 1440×900,
+Chromium/SwiftShader QA covers Imagem and Gerado at **1920×1080, 1440×900,
 1366×768 and 390×844**, reload persistence, no added requests on switching,
 unsupported WebGL and real context loss. No horizontal page overflow or uncaught
 JavaScript errors. Mobile inspector and operations remain available by scrolling.
