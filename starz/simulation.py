@@ -64,7 +64,11 @@ class GameState:
 # exponential costs the way production does.
 ENERGY_GROWTH = 1.15
 # The base that the guide of the first session builds, in its order. FirstSessionGuide shows it.
-FIRST_BUILDINGS = ('solar_field', 'ore_extractor', 'civil_district', 'research_lab', 'orbital_shipyard', 'processor')
+FIRST_BUILDINGS = ('solar_field', 'orbital_shipyard', 'civil_district', 'ore_extractor', 'research_lab', 'processor')
+# What a new empire has, also after an extinction. An empire used to start with its installations built, worth about 8,900 alloy and
+# 1,780 components more than the first levels that are free now. 4,000 + 8,900 and 1,800 + 1,780, rounded, give that value back: with it
+# a player who comes every 6 hours reaches the tiers II and III as early as before (docs/game-design/accelerated-match.md).
+FIRST_STOCKS = {'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 13000, 'components': 3600, 'ion_fuel': 400, 'fusion_fuel': 100}
 
 
 class Engine:
@@ -78,7 +82,7 @@ class Engine:
         """Opening state of an empire whose homeworld is planet 0 of the system at ``x``, ``y``: people and stocks, and nothing built."""
         return cls(catalog, GameState(
             seed, x, y, home_system_x=x, home_system_y=y, last_updated=now,
-            stocks={'raw_ore': 5000, 'volatiles': 3000, 'refined_alloy': 4000, 'components': 1800, 'ion_fuel': 400, 'fusion_fuel': 100},
+            stocks=dict(FIRST_STOCKS),
             system_knowledge={f'{x}:{y}': now},
             universe={'levels': {'orbital_engineering': 1}, 'reports': [], 'mode': 'persistent', 'first_session': {'landed': now}},
             research={'active': None, 'complete_at': None, 'completed': ['orbital_engineering'], 'completed_at': {'orbital_engineering': now}},

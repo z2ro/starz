@@ -24,8 +24,9 @@ BASE = {'civil_district': 2, 'solar_field': 5, 'ore_extractor': 1, 'research_lab
 
 
 def settle(engine):
-    """Gives the base to a new empire in memory. As in the older empires, its record of the first session does not ask for one."""
+    """Makes of a new empire in memory one that was given the base: its first stocks were smaller, and its record of the first session asks for nothing."""
     engine.state.districts.update(BASE)
+    engine.state.stocks.update(refined_alloy=4000, components=1800)
     engine.state.universe['first_session'] = {}
     return engine
 
