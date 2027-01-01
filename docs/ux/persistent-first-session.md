@@ -87,11 +87,12 @@ tamanhos, com dados preparados e depois de `npm run build`:
   o botão descansa do clique até a primeira resposta que conta a ordem (`useSingleOrder`).
   Em Instalações, o preço, o nível e as obras vêm da mesma resposta, `GET /api/state`.
   As ordens de Defesas e o acolhimento de habitantes descansam do mesmo modo. Também descansam
-  o retorno de uma frota em Frotas, a montagem de uma nave no Estaleiro e, em Engenharia estelar, a reserva da estrela, a fase e o
-  cancelamento de um projeto, o módulo, a custódia, a operação de uma unidade e o cancelamento de
-  um bombardeio. Em Engenharia estelar o botão espera também a resposta sobre projetos e unidades.
-  Só na aba Custódia ele espera também a resposta sobre a custódia.
-  Nessas duas telas uma recusa do servidor libera o botão na hora; nas outras, após 0,7 segundo.
+  o retorno de uma frota em Frotas, a montagem de uma nave no Estaleiro e, em Engenharia estelar,
+  a reserva da estrela, a fase e o cancelamento de um projeto, o módulo, a custódia, a operação de
+  uma unidade e o cancelamento de um bombardeio. Em Engenharia estelar o botão espera também a
+  resposta sobre projetos e unidades, e na aba Custódia também a resposta sobre a custódia.
+  No Estaleiro e em Engenharia estelar uma recusa do servidor libera o botão na hora; nas outras
+  telas, após 0,7 segundo.
   Nesse 0,7 segundo, Engenharia estelar não aceita outra ordem de projeto, módulo ou custódia, nem
   o "Confirmar" que aparece após "Cancelar bombardeio": o segundo clique pode cair em outro botão.
 - **As novidades usam o momento da resposta do servidor,** nunca o relógio do navegador.
