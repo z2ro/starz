@@ -6,7 +6,7 @@ import { Progress } from '../components/ui/Progress';
 import { Icon } from '../components/ui/Icon';
 import { OperationsView } from '../universe/OperationsView';
 import { Link, useSearchParams } from 'react-router-dom';
-import { missionNames } from '../universe/experience';
+import { missionNames, useSingleOrder } from '../universe/experience';
 import { useState, type ReactNode } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { duration, fmt, label } from '../app/format';
@@ -55,8 +55,11 @@ const cardsPerPage = () => window.innerHeight <= 500 ? 3 : window.innerWidth > 7
 
 export function FleetsView() {
   const { catalog, state,activePlanetId,setFeedback } = useOutletContext<ShellContext>();
-  const client=useQueryClient(),[recalling,setRecalling]=useState(false);
-  async function recall(fleet_id:string){setRecalling(true);try{await apiRequest('/api/universe/recall',{method:'POST',body:JSON.stringify({planet_id:activePlanetId,fleet_id})});await Promise.all([client.invalidateQueries({queryKey:['state']}),client.invalidateQueries({queryKey:['universe']})]);setFeedback({kind:'success',message:'Retorno ordenado. Acompanhe a chegada à origem.'});}catch(e){setFeedback({kind:'error',message:(e as Error).message});}finally{setRecalling(false);}}
+  const client=useQueryClient(),{resting,give}=useSingleOrder(state);
+  const recall=(fleet_id:string)=>give(async()=>{
+    try{await apiRequest('/api/universe/recall',{method:'POST',body:JSON.stringify({planet_id:activePlanetId,fleet_id})});}catch(e){setFeedback({kind:'error',message:(e as Error).message});throw e;}
+    for(const key of ['state','universe'])void client.invalidateQueries({queryKey:[key]});setFeedback({kind:'success',message:'Retorno ordenado. Acompanhe a chegada à origem.'});
+  });
   const [selectedId, select] = useState(''),[operation,setOperation]=useState(''),perPage=useCardsPerPage(cardsPerPage);
   // On a phone each step of an advice is a part of its own, so that a low panel turns them in pages.
   const phone = useMedia('(max-width:700px),(max-height:500px)');
@@ -85,7 +88,7 @@ export function FleetsView() {
     const mission = refusal?.together ? 'REINFORCE' : 'MOVE', target = refusal?.together ? refusal.target! : '';
     return <Link className="button primary" to="/fleets?plan=1" onClick={() => saveMissionDraft(activePlanetId!, { ids, mission, target, x: fleet.x, y: fleet.y, index: 0, resource: 'raw_ore', amount: 20 })}>{refusal?.together ? `Nova missão com as ${refusal.together.length} frotas` : `Reposicionar ${ids.length} ${hullOf(ids[0])?.name}`}</Link>;
   };
-  const orders = (fleet: Fleet, refusal?: Stranded, held?: boolean) => <div className="fleet-actions">{fleet.status==='ARRIVED'&&!held&&(advised(fleet, refusal) ?? <Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}${refusal?.target ? `&mission=REINFORCE&target=${encodeURIComponent(refusal.target)}` : ''}`}>Nova missão com esta frota</Link>)}{refusal?.refusal && <p>{refusal.refusal}</p>}<button type="button" disabled={recalling || !!refusal?.refusal} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>;
+  const orders = (fleet: Fleet, refusal?: Stranded, held?: boolean) => <div className="fleet-actions">{fleet.status==='ARRIVED'&&!held&&(advised(fleet, refusal) ?? <Link className="button primary" to={`/fleets?plan=1&fleet=${encodeURIComponent(fleet.id)}&x=${fleet.x}&y=${fleet.y}${refusal?.target ? `&mission=REINFORCE&target=${encodeURIComponent(refusal.target)}` : ''}`}>Nova missão com esta frota</Link>)}{refusal?.refusal && <p>{refusal.refusal}</p>}<button type="button" disabled={resting || !!refusal?.refusal} onClick={() => void recall(fleet.id)}>{inTransit ? 'Recolher frota' : 'Retornar à origem'}</button></div>;
   const cards = [
     ...state.fleets.map(item => ({ key: item.id, hull: hullOf(item.ship_ids[0]), title: missionOf(item), count: item.ship_ids.length, state: item.status === 'TRANSIT' ? 'transit' : 'arrived', text: item.status === 'TRANSIT' ? `Chega em ${duration(item.eta)}` : `Em ${item.x}:${item.y}`, progress: item.status === 'TRANSIT' ? progressOf(item) : undefined })),
     ...(free.length ? [{ key: 'free', hull: hullOf(free[0].id), title: 'Naves disponíveis', count: ready.length, state: ready.length ? 'ready' : 'waiting', text: ready.length < free.length ? `Mais ${free.length - ready.length} em montagem` : 'Prontas para missão', progress: undefined }] : []),
