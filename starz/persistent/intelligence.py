@@ -52,7 +52,9 @@ def gather_intelligence(attacker, defender, ships, mission, *, stellar_units=(),
 
 
 def intel_view(state,now):
-    return [{**r,'status':'OUTDATED' if now>=r['expires_at'] else 'CURRENT'} for r in state.universe.get('intelligence',[])]
+    # A report without ships does not say whether a source that the player did not see interfered.
+    return [{**r,**({'interference':None} if r['ships']['status']=='UNKNOWN' else {}),
+             'status':'OUTDATED' if now>=r['expires_at'] else 'CURRENT'} for r in state.universe.get('intelligence',[])]
 
 
 def known_threat(state,target,now):
