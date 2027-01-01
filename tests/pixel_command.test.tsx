@@ -7,6 +7,7 @@ import { planetSnapshot } from './fixtures/planetIntegration';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
 import type { State } from '../frontend/src/types/game';
 vi.mock('../frontend/src/components/planet/PlanetProceduralView',()=>({PlanetProceduralView:({onFailure}:{onFailure:(s:string)=>void})=><button onClick={()=>onFailure('WebGL unavailable')}>Simular perda de WebGL</button>}));
+vi.mock('../frontend/src/universe/stellar',async original=>({...await original<typeof import('../frontend/src/universe/stellar')>(),useStellar:()=>({})}));
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{empire_id:'pixel-qa',name:'Civilização QA',colony_limit:2}})}));
 afterEach(()=>{cleanup();localStorage.clear();});
 function mount(s:State=planetSnapshot()){
@@ -21,9 +22,9 @@ it('shows local resources once, with nominal rates and real planet identity',()=
 });
 it('falls back explicitly to image when WebGL fails',()=>{
  mount();fireEvent.click(screen.getByRole('button',{name:'Simular perda de WebGL'}));
- expect(screen.getByRole('button',{name:'Procedural'})).toBeDisabled();
+ expect(screen.getByRole('button',{name:'Gerado'})).toBeDisabled();
  expect(screen.getByRole('button',{name:'Imagem'})).toHaveAttribute('aria-pressed','true');
- expect(screen.getByText(/Visualização procedural indisponível/)).toBeTruthy();
+ expect(screen.getByText(/Planeta gerado indisponível/)).toBeTruthy();
 });
 it('uses real construction progress and routes orders to existing gameplay',()=>{
  const s=planetSnapshot();s.observed_at=200;s.construction=[{id:'ore_extractor',started_at:100,complete_at:300}];mount(s);

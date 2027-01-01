@@ -11,6 +11,8 @@ import { HomeworldBadge } from './HomeworldBadge';
 import { fmt, formatTemperatureKelvin, label, nominalRate, strategicResources, term } from '../../app/format';
 import type { Catalog, PlanetTab, State } from '../../types/game';
 
+/** The `atmosphere_profiles` of game_data/planets in Portuguese. */
+const atmospheres: Record<string, string> = { 'thin nitrogen': 'Nitrogênio rarefeito', 'temperate nitrogen': 'Nitrogênio temperado', 'dense methane': 'Metano denso' };
 const ratio = (value: number, maximum: number) => maximum > 0 ? Math.min(100, Math.max(0, 100 * value / maximum)) : 0;
 
 export function PlanetInspector({ catalog, state, tab, onTab, onNavigate }: { catalog: Catalog; state: State; tab: PlanetTab; onTab: (tab: PlanetTab) => void; onNavigate: (path: string) => void }) {
@@ -22,7 +24,7 @@ export function PlanetInspector({ catalog, state, tab, onTab, onNavigate }: { ca
   const resources = strategicResources(catalog, state);
   const tabs: Array<[PlanetTab, string]> = [['overview', 'Visão geral'], ['districts', 'Distritos'], ['orbit', 'Órbita'], ['data', 'Dados']];
   const physical = [
-    ['Gravidade', `${fmt(planet.gravity, 2)} g`], ['Temperatura', formatTemperatureKelvin(planet.temperature)], ['Água', `${fmt(planet.water, 1)}%`], ['Atmosfera', planet.atmosphere],
+    ['Gravidade', `${fmt(planet.gravity, 2)} g`], ['Temperatura', formatTemperatureKelvin(planet.temperature)], ['Água', `${fmt(planet.water, 1)}%`], ['Atmosfera', atmospheres[planet.atmosphere] ?? 'Não informada'],
     ['Radiação', fmt(planet.radiation, 2)], ['Campo magnético', fmt(planet.magnetic_field, 2)], ['Superfície útil', `${fmt(planet.usable_surface, 1)}%`], ['Atividade geológica', fmt(planet.geological_activity, 2)],
   ];
   const development = [
