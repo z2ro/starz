@@ -64,7 +64,7 @@ export function productionStatus(catalog: ShellContext['catalog'], state: ShellC
  * A number without "até" holds for the coming minute. Where a stock may run out or a store may fill before that, the rate changes
  * on the way, and how is a rule that only the server works out: the number is then the most that it can be.
  */
-type Doubt = { /** Inputs that do not last a minute. */ lacks: string[]; /** Products whose store, not full yet, would stop the work within a minute. */ fills: string[] };
+type Doubt = { /** Inputs that may not last a minute. */ lacks: string[]; /** Products whose store, not full yet, would stop the work within a minute. */ fills: string[] };
 type Work = Doubt & { /** How many times the amounts of one level it moves in one real minute. */ times: number };
 const unsure = ({ lacks, fills }: Doubt) => lacks.length + fills.length > 0;
 function workOf(catalog: ShellContext['catalog'], state: ShellContext['state'], district: District, path: string[] = []): Work {
@@ -106,7 +106,7 @@ export function flowOf(catalog: ShellContext['catalog'], state: ShellContext['st
 const namesOf = (catalog: ShellContext['catalog'], ids: string[]) => ids.map(id => label(catalog, id)).join(', ');
 /** Why a number says "até". */
 const doubtNote = (catalog: ShellContext['catalog'], { lacks, fills }: Doubt) => <>
-  {lacks.length > 0 && <p className="fleet-note">O estoque de {namesOf(catalog, lacks)} não dura um minuto. As instalações usam o que o planeta produz na hora, por isso “até”.</p>}
+  {lacks.length > 0 && <p className="fleet-note">O estoque de {namesOf(catalog, lacks)} pode não durar um minuto. Sem estoque, as instalações usam só o que o planeta produz na hora, por isso “até”.</p>}
   {fills.length > 0 && <p className="fleet-note">O armazém de {namesOf(catalog, fills)} pode encher em menos de um minuto, por isso “até”.</p>}
 </>;
 /** Why everything on the planet works slower than it could. */
@@ -149,7 +149,7 @@ export function EconomyView() {
       {!economicDistricts.length && <EmptyState title="Nenhuma cadeia industrial ativa" icon="operations">Construa infraestrutura no planeta para iniciar extração ou processamento.</EmptyState>}
       <div ref={map} className="economy-flow-map" style={{ paddingBottom: edges.length * 6 + 40 }}><ResearchConnections container={map} edges={edges} />{layers.map((layer, depth) => <div className="economy-layer" key={depth}><h2>{layerTitles[depth] ?? (depth % 2 ? 'Produtos avançados' : 'Processamento avançado')}</h2>{layer.map(node => { const key = `${node.kind}:${node.item.id}`, pressed = key === selectedKey;
         if (node.kind === 'resource') { const { made, used, net, madeMost, usedMost, full, lacks, fills } = flowOf(catalog, state, node.item.id), limit = state.storage?.[node.item.id];
-          return <button type="button" key={key} data-tech-id={key} className="economy-node economy-resource" data-full={full || undefined} data-net={!net ? 'flat' : net < 0 ? 'negative' : 'positive'} aria-pressed={pressed} aria-label={`Selecionar recurso ${node.item.name}`} onClick={() => choose(key)}><Icon resourceId={node.item.id} name={resourceIcon(node.item.id) ?? 'economy'} className="ui-icon" /><strong>{node.item.name}</strong><b>{fmt(state.stocks[node.item.id], 1)}</b>{limit !== undefined && <small>de {fmt(limit)}</small>}<em>{flowText(made, madeMost)}</em>{used > 0 && <em>{flowText(-used, usedMost)}</em>}<span className="economy-net" aria-label={`Saldo de ${node.item.name}`}>{full ? 'armazém cheio' : net === undefined ? lacks.length ? `falta ${namesOf(catalog, lacks)}` : `quase cheio: ${namesOf(catalog, fills)}` : made || used ? signed(net) : 'sem fluxo'}</span></button>; }
+          return <button type="button" key={key} data-tech-id={key} className="economy-node economy-resource" data-full={full || undefined} data-net={!net ? 'flat' : net < 0 ? 'negative' : 'positive'} aria-pressed={pressed} aria-label={`Selecionar recurso ${node.item.name}`} onClick={() => choose(key)}><Icon resourceId={node.item.id} name={resourceIcon(node.item.id) ?? 'economy'} className="ui-icon" /><strong>{node.item.name}</strong><b>{fmt(state.stocks[node.item.id], 1)}</b>{limit !== undefined && <small>de {fmt(limit)}</small>}<em>{flowText(made, madeMost)}</em>{used > 0 && <em>{flowText(-used, usedMost)}</em>}<span className="economy-net" aria-label={`Saldo de ${node.item.name}`}>{full ? 'armazém cheio' : net === undefined ? lacks.length ? `pode faltar ${namesOf(catalog, lacks)}` : `quase cheio: ${namesOf(catalog, fills)}` : made || used ? signed(net) : 'sem fluxo'}</span></button>; }
         const level = state.districts[node.item.id] ?? 0, status = productionStatus(catalog, state, node.item);
         return <button type="button" key={key} data-tech-id={key} className="economy-node economy-district" data-category={node.item.category} data-starved={status.stopped} aria-pressed={pressed} aria-label={`Selecionar infraestrutura ${node.item.name}`} onClick={() => choose(key)}>{buildingArt[node.item.id] ? <img src={buildingArt[node.item.id]} alt="" /> : <Icon name="operations" className="ui-icon" />}<strong>{node.item.name}</strong><small>Nível {level}</small><em>{status.short}</em></button>; })}</div>)}</div>
     </section>
