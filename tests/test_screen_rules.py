@@ -110,7 +110,15 @@ PLANETS = {
     'no ore, no extractor': {'solar_field': 30, 'volatile_well': 6, 'processor': 5},
     'no volatiles': {'solar_field': 30, 'ore_extractor': 8, 'volatile_well': 1, 'processor': 2, 'fuel_refinery': 4},
     'full': {'solar_field': 30, 'ore_extractor': 8, 'volatile_well': 6, 'processor': 2},
+    # Two depots give a limit that is not a round number: 358400.00000000006.
+    'full, two depots': {'solar_field': 30, 'ore_extractor': 8, 'volatile_well': 6, 'processor': 2, 'storage_depot': 2},
+    # The second plant uses more alloy than the first one makes: with alloy just for more than a minute, just for less, and with what is left later.
+    'small plant, a minute of alloy': {'solar_field': 40, 'ore_extractor': 8, 'volatile_well': 6, 'processor': 1, 'manufacturing': 10},
+    'small plant, less than a minute': {'solar_field': 40, 'ore_extractor': 8, 'volatile_well': 6, 'processor': 1, 'manufacturing': 10},
+    'small plant, settled': {'solar_field': 40, 'ore_extractor': 8, 'volatile_well': 6, 'processor': 1, 'manufacturing': 10},
 }
+ALLOY = {'small plant, a minute of alloy': .86, 'small plant, less than a minute': .84, 'small plant, settled': .02}  # In minutes of use; in one minute it loses .85.
+HEARTBEAT = 2  # Seconds between two steps of the server, in starz/api.py.
 
 
 def minute():
@@ -124,22 +132,27 @@ def minute():
             s.population_total = 50 if name == 'no workers' else 500
             s.ships = [{**ships('atlas_hull', 'nuclear_drive', 1, 0, 0)[0], 'crew': 0}]
             s.universe['ship_health'] = {s.ships[0]['id']: 1}
-            s.stocks = {key: 1000 for key in s.stocks}
+            s.stocks = {key: 10000 for key in s.stocks}
             if name.startswith('no ore'):
                 s.stocks['raw_ore'] = 0
             if name == 'no volatiles':
                 s.stocks['volatiles'] = 0
-            if name == 'full':
+            if name.startswith('full'):
                 s.stocks.update(e.storage_limits())
+            if name in ALLOY:
+                s.stocks['refined_alloy'] = ALLOY[name] * speed * 10 * e.economic_catalog().get('districts', 'manufacturing').processing['refined_alloy']
             before = state_snapshot(e)
             state = deepcopy({key: before[key] for key in ('speed', 'stocks', 'storage', 'districts')})
             state['capacities'] = {key: before['capacities'][key] for key in ('energy_coverage', 'workforce_coverage')}
             state['economic_districts'] = [{key: d[key] for key in ('id', 'name', 'production', 'processing')} for d in before['economic_districts'] if d['id'] in districts]
             start = dict(s.stocks)
-            e.advance(1001)  # One second: no stock runs out or fills up, and no hull is whole again.
-            health = s.universe['ship_health'][s.ships[0]['id']]
+            docked = deepcopy(e)
+            docked.advance(1001)  # One second: no hull is whole again.
+            health = docked.state.universe['ship_health'][s.ships[0]['id']]
             assert health < hull.hull_points
-            yield {'planet': name, 'state': state, 'gained': {key: round((s.stocks[key] - start[key]) * 60, 6) for key in start}, 'repaired': round(health - 1, 6)}
+            for now in range(1000 + HEARTBEAT, 1061, HEARTBEAT):
+                e.advance(now)
+            yield {'planet': name, 'state': state, 'gained': {key: round(s.stocks[key] - start[key], 6) for key in start}, 'repaired': round(health - 1, 6)}
 
 
 def server():

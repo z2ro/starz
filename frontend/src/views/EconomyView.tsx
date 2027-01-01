@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { Tabs } from '../components/ui/Tabs';
 import { Costs } from '../universe/ExperienceUI';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
-import { coverage, duration, fmt, label } from '../app/format';
+import { coverage, duration, fmt, label, storeFull } from '../app/format';
 import { DataRow } from '../components/ui/DataRow';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Icon } from '../components/ui/Icon';
@@ -22,7 +22,7 @@ const signed = (value: number) => `${value >= 0 ? '+' : '−'}${fmt(Math.abs(val
 /** In a narrow cell the unit goes to the next line, never a part of the number. */
 const cell = (flow: string) => flow.endsWith('/min') ? <>{flow.slice(0, -4)}<wbr/>/min</> : flow;
 const flowEntries = (catalog: ShellContext['catalog'], values: Record<string, number>, level: number) => Object.entries(values).map(([id, amount]) => ({ id, name: label(catalog, id), value: amount * level }));
-/** One flow of an installation. `most`: it lacks raw material, so this is the most that it can be. */
+/** One flow of an installation. `most`: this is the most that it can be. */
 const flowText = (value: number, most?: boolean) => value ? `${most ? 'até ' : ''}${signed(value)}` : '—';
 const layerTitles = ['Extração', 'Recursos', 'Processamento', 'Produtos'];
 
@@ -50,7 +50,7 @@ export function productionStatus(catalog: ShellContext['catalog'], state: ShellC
   const active = catalog.districts.filter(item => (state.districts[item.id] ?? 0) > 0), inputs = Object.keys(district.processing), outputs = Object.keys(district.production);
   const { energy_coverage, workforce_coverage } = state.capacities;
   if (Math.min(energy_coverage, workforce_coverage) <= 0) { const lack = energy_coverage <= 0 ? 'energia' : 'trabalhadores'; return { stopped: true, short: `Sem ${lack}`, text: `Parado: sem ${lack} neste planeta.` }; }
-  const full = (id: string) => state.storage?.[id] !== undefined && (state.stocks[id] ?? 0) >= state.storage[id];
+  const full = (id: string) => storeFull(state.stocks[id] ?? 0, state.storage?.[id]);
   if (inputs.length && outputs.length && outputs.every(id => full(id) && !active.some(item => id in item.processing))) return { stopped: true, short: 'Armazém cheio', text: 'Parado: o armazém do que ele produz está cheio.' };
   // An empty stock stops a processor only when nothing here yields the input: else it runs on that yield.
   const empty = inputs.filter(id => (state.stocks[id] ?? 0) <= 0), lost = empty.filter(id => !active.some(item => id in item.production));
@@ -60,33 +60,55 @@ export function productionStatus(catalog: ShellContext['catalog'], state: ShellC
   return { stopped: false, short: inputs.length ? 'Processando' : 'Extraindo' };
 }
 
-type Work = { /** How many times the amounts of one level it moves in one real minute. */ times: number; /** The empty inputs that slow it down by a share that only the server works out: `times` is then the most. */ missing: string[] };
-function workOf(catalog: ShellContext['catalog'], state: ShellContext['state'], district: District): Work {
-  const pace = (state.speed ?? 1) * coverage(state), levels = (item: District) => state.districts[item.id] ?? 0, status = productionStatus(catalog, state, district);
-  if (status.stopped) return { times: 0, missing: [] };
-  let times = levels(district) * pace; const missing: string[] = [];
-  for (const input of status.empty ?? []) {
-    const near = catalog.districts.filter(item => levels(item) > 0), makers = near.filter(item => input in item.production);
-    // The only one that takes an input gets all that is made of it. Who comes first among several is a rule of the server.
-    if (makers.some(item => Object.keys(item.processing).length) || near.some(item => item.id !== district.id && input in item.processing)) missing.push(input);
-    else times = Math.min(times, makers.reduce((sum, item) => sum + levels(item) * pace * item.production[input], 0) / district.processing[input]);
-  }
-  return { times, missing };
+/**
+ * A number without "até" holds for the coming minute. Where a stock may run out or a store may fill before that, the rate changes
+ * on the way, and how is a rule that only the server works out: the number is then the most that it can be.
+ */
+type Doubt = { /** Inputs that do not last a minute. */ lacks: string[]; /** Products whose full store would stop the work within a minute. */ fills: string[] };
+type Work = Doubt & { /** How many times the amounts of one level it moves in one real minute. */ times: number };
+const unsure = ({ lacks, fills }: Doubt) => lacks.length + fills.length > 0;
+function workOf(catalog: ShellContext['catalog'], state: ShellContext['state'], district: District, path: string[] = []): Work {
+  if (productionStatus(catalog, state, district).stopped) return { times: 0, lacks: [], fills: [] };
+  const pace = (state.speed ?? 1) * coverage(state), near = catalog.districts.filter(item => (state.districts[item.id] ?? 0) > 0), stock = (id: string) => state.stocks[id] ?? 0;
+  const most = (item: District) => productionStatus(catalog, state, item).stopped ? 0 : state.districts[item.id] * pace, inputs = Object.keys(district.processing);
+  const supply = Object.fromEntries(inputs.map(id => {
+    const makers = near.filter(item => id in item.production), plants = makers.some(item => Object.keys(item.processing).length);
+    /** What surely comes in: of a plant that is itself in doubt, nothing. A recipe loop stops at the same plant. */
+    const made = makers.reduce((sum, item) => { const work = path.includes(item.id) ? undefined : workOf(catalog, state, item, [...path, district.id]); return work && !unsure(work) ? sum + work.times * item.production[id] : sum; }, 0);
+    return [id, { plants, made, others: near.reduce((sum, item) => item.id === district.id ? sum : sum + most(item) * (item.processing[id] ?? 0), 0) }];
+  }));
+  // With an empty stock nobody gets more than extractors make of an input. Who comes first among several is a rule of the server.
+  const times = Math.min(most(district), ...inputs.filter(id => stock(id) <= 0 && !supply[id].plants).map(id => supply[id].made / district.processing[id]));
+  // A plant that empties the small stock of another plant waits for its next delivery, again and again: an empty stock says nothing there.
+  const lacks = inputs.filter(id => { const { plants, made, others } = supply[id], use = times * district.processing[id] + others; return stock(id) <= 0 && plants || use - made > stock(id) + use * 1e-9; });
+  const outputs = Object.keys(district.production), room = (id: string) => (state.storage?.[id] ?? Infinity) - stock(id);
+  const stops = outputs.length > 0 && outputs.every(id => !near.some(item => id in item.processing) && room(id) <= near.reduce((sum, item) => sum + most(item) * (item.production[id] ?? 0), 0));
+  return { times, lacks, fills: stops ? outputs : [] };
 }
 
-/** What a stock gains and loses in one real minute. With a name in `madeLacks` or `usedLacks` that number is the most that it can be, and there is no `net`. */
-export function flowOf(catalog: ShellContext['catalog'], state: ShellContext['state'], id: string): { made: number; used: number; net?: number; madeLacks: string[]; usedLacks: string[] } {
+/** What a stock gains and loses in one real minute. With `madeMost` or `usedMost` that number is the most that it can be, and there is no `net`. `full`: the store takes no more, so only what is used is made up for. */
+export function flowOf(catalog: ShellContext['catalog'], state: ShellContext['state'], id: string): Doubt & { made: number; used: number; net?: number; madeMost: boolean; usedMost: boolean; full: boolean } {
   const total = (kind: 'production' | 'processing') => {
-    const parts = catalog.districts.filter(district => (state.districts[district.id] ?? 0) > 0 && id in district[kind]).map(district => ({ ...workOf(catalog, state, district), amount: district[kind][id] }));
-    return { sum: parts.reduce((sum, part) => sum + part.times * part.amount, 0), lacks: [...new Set(parts.flatMap(part => part.missing))] };
+    const parts = catalog.districts.filter(district => (state.districts[district.id] ?? 0) > 0 && id in district[kind]).map(district => ({ ...workOf(catalog, state, district), district }));
+    return { parts, sum: parts.reduce((sum, part) => sum + part.times * part.district[kind][id], 0), most: parts.some(unsure) };
   };
-  const { sum: made, lacks: madeLacks } = total('production'), { sum: used, lacks: usedLacks } = total('processing'), stock = state.stocks[id] ?? 0, limit = state.storage?.[id];
-  // Without stock all that is made is used at once.
-  if (!madeLacks.length && stock <= 0 && used >= made && usedLacks.every(input => input === id)) return { made, used: made, net: 0, madeLacks, usedLacks: [] };
-  if (madeLacks.length || usedLacks.length) return { made, used, madeLacks, usedLacks };
-  return { made, used, net: limit !== undefined && stock >= limit ? Math.min(0, made - used) : made - used, madeLacks, usedLacks };
+  const making = total('production'), using = total('processing'), stock = state.stocks[id] ?? 0, limit = state.storage?.[id], made = making.sum, used = using.sum;
+  // Without stock, what extractors make is used at once.
+  if (stock <= 0 && used >= made && making.parts.every(part => !Object.keys(part.district.processing).length) && using.parts.every(part => !part.fills.length && part.lacks.every(input => input === id))) return { made, used: made, net: 0, madeMost: false, usedMost: false, full: false, lacks: [], fills: [] };
+  const all = (key: 'lacks' | 'fills') => [...making.parts, ...using.parts].flatMap(part => part[key]), lacks = [...new Set(all('lacks'))], stops = all('fills');
+  const gain = Math.abs(made - used) < 1e-6 ? 0 : made - used, room = limit === undefined ? Infinity : limit - stock, full = storeFull(stock, limit);
+  // How much a user in doubt leaves of it is not known either: a store with little room may fill.
+  if (making.most || using.most) return { made: full ? Math.min(made, used) : made, used, madeMost: making.most || made > room, usedMost: using.most, full, lacks, fills: [...new Set(made > room && !full ? [...stops, id] : stops)] };
+  if (full && gain >= 0) return { made: used, used, net: 0, madeMost: false, usedMost: false, full, lacks: [], fills: [] };
+  if (gain > room) return { made, used, madeMost: true, usedMost: false, full: false, lacks: [], fills: [id] };
+  return { made, used, net: gain, madeMost: false, usedMost: false, full: false, lacks: [], fills: [] };
 }
 const namesOf = (catalog: ShellContext['catalog'], ids: string[]) => ids.map(id => label(catalog, id)).join(', ');
+/** Why a number says "até". */
+const doubtNote = (catalog: ShellContext['catalog'], { lacks, fills }: Doubt) => <>
+  {lacks.length > 0 && <p className="fleet-note">O estoque de {namesOf(catalog, lacks)} não dura um minuto. As instalações usam o que o planeta produz na hora, por isso “até”.</p>}
+  {fills.length > 0 && <p className="fleet-note">O armazém de {namesOf(catalog, fills)} pode encher em menos de um minuto, por isso “até”.</p>}
+</>;
 /** Why everything on the planet works slower than it could. */
 function slowNote(state: ShellContext['state']) {
   const share = coverage(state), lack = state.capacities.energy_coverage <= state.capacities.workforce_coverage ? 'Falta energia' : 'Faltam trabalhadores';
@@ -126,8 +148,8 @@ export function EconomyView() {
     <div className="economy-workspace"><section className="economy-flow" aria-label="Rede industrial local">
       {!economicDistricts.length && <EmptyState title="Nenhuma cadeia industrial ativa" icon="operations">Construa infraestrutura no planeta para iniciar extração ou processamento.</EmptyState>}
       <div ref={map} className="economy-flow-map" style={{ paddingBottom: edges.length * 6 + 40 }}><ResearchConnections container={map} edges={edges} />{layers.map((layer, depth) => <div className="economy-layer" key={depth}><h2>{layerTitles[depth] ?? (depth % 2 ? 'Produtos avançados' : 'Processamento avançado')}</h2>{layer.map(node => { const key = `${node.kind}:${node.item.id}`, pressed = key === selectedKey;
-        if (node.kind === 'resource') { const { made, used, net, madeLacks, usedLacks } = flowOf(catalog, state, node.item.id), limit = state.storage?.[node.item.id], full = limit !== undefined && state.stocks[node.item.id] >= limit;
-          return <button type="button" key={key} data-tech-id={key} className="economy-node economy-resource" data-full={full || undefined} data-net={!net ? 'flat' : net < 0 ? 'negative' : 'positive'} aria-pressed={pressed} aria-label={`Selecionar recurso ${node.item.name}`} onClick={() => choose(key)}><Icon resourceId={node.item.id} name={resourceIcon(node.item.id) ?? 'economy'} className="ui-icon" /><strong>{node.item.name}</strong><b>{fmt(state.stocks[node.item.id], 1)}</b>{limit !== undefined && <small>de {fmt(limit)}</small>}<em>{flowText(made, !!madeLacks.length)}</em>{used > 0 && <em>{flowText(-used, !!usedLacks.length)}</em>}<span className="economy-net" aria-label={`Saldo de ${node.item.name}`}>{net === undefined ? `falta ${namesOf(catalog, [...new Set([...madeLacks, ...usedLacks])])}` : full && net === 0 && made ? 'armazém cheio' : made || used ? signed(net) : 'sem fluxo'}</span></button>; }
+        if (node.kind === 'resource') { const { made, used, net, madeMost, usedMost, full, lacks, fills } = flowOf(catalog, state, node.item.id), limit = state.storage?.[node.item.id];
+          return <button type="button" key={key} data-tech-id={key} className="economy-node economy-resource" data-full={full || undefined} data-net={!net ? 'flat' : net < 0 ? 'negative' : 'positive'} aria-pressed={pressed} aria-label={`Selecionar recurso ${node.item.name}`} onClick={() => choose(key)}><Icon resourceId={node.item.id} name={resourceIcon(node.item.id) ?? 'economy'} className="ui-icon" /><strong>{node.item.name}</strong><b>{fmt(state.stocks[node.item.id], 1)}</b>{limit !== undefined && <small>de {fmt(limit)}</small>}<em>{flowText(made, madeMost)}</em>{used > 0 && <em>{flowText(-used, usedMost)}</em>}<span className="economy-net" aria-label={`Saldo de ${node.item.name}`}>{full ? 'armazém cheio' : net === undefined ? lacks.length ? `falta ${namesOf(catalog, lacks)}` : `quase cheio: ${namesOf(catalog, fills)}` : made || used ? signed(net) : 'sem fluxo'}</span></button>; }
         const level = state.districts[node.item.id] ?? 0, status = productionStatus(catalog, state, node.item);
         return <button type="button" key={key} data-tech-id={key} className="economy-node economy-district" data-category={node.item.category} data-starved={status.stopped} aria-pressed={pressed} aria-label={`Selecionar infraestrutura ${node.item.name}`} onClick={() => choose(key)}>{buildingArt[node.item.id] ? <img src={buildingArt[node.item.id]} alt="" /> : <Icon name="operations" className="ui-icon" />}<strong>{node.item.name}</strong><small>Nível {level}</small><em>{status.short}</em></button>; })}</div>)}</div>
     </section>
@@ -149,26 +171,27 @@ function EconomyDetail({ catalog, state, selection }: { catalog: ShellContext['c
     const resource = selection.item, stock = state.stocks[resource.id] ?? 0, limit = state.storage?.[resource.id];
     const producers = catalog.districts.filter(district => (state.districts[district.id] ?? 0) > 0 && resource.id in district.production);
     const consumers = catalog.districts.filter(district => (state.districts[district.id] ?? 0) > 0 && resource.id in district.processing);
-    const { made, used, net, madeLacks, usedLacks } = flowOf(catalog, state, resource.id), missing = [...new Set([...madeLacks, ...usedLacks])], target = producers[0] ?? catalog.districts.find(district => resource.id in district.production), full = limit !== undefined && stock >= limit;
+    const { made, used, net, madeMost, usedMost, full, lacks, fills } = flowOf(catalog, state, resource.id), target = producers[0] ?? catalog.districts.find(district => resource.id in district.production);
     return <Inspector label="Detalhe do recurso" className="economy-detail ux-inspector" header={<div className="px-building-heading"><span className="installation-art"><Icon resourceId={resource.id} name={resourceIcon(resource.id) ?? 'economy'} className="ui-icon" /></span><div><h2>{resource.name}</h2><span className="eyebrow">RECURSO LOCAL</span></div></div>}>
       <ContentPages label="Fluxo do recurso" resetKey={resource.id}>
-        <dl className="installation-stats" aria-label="Estoque e fluxo"><div data-tone={full ? 'bad' : undefined}><dt>Estoque</dt><dd>{fmt(stock, 1)}</dd></div>{limit !== undefined && <div><dt>Limite</dt><dd>{fmt(limit)}</dd></div>}<div data-tone={!net ? undefined : net < 0 ? 'bad' : 'good'}><dt>Saldo</dt><dd>{net !== undefined && (made || used) ? cell(signed(net)) : '—'}</dd></div><div><dt>Produção</dt><dd>{cell(flowText(made, !!madeLacks.length))}</dd></div><div><dt>Consumo</dt><dd>{cell(flowText(-used, !!usedLacks.length))}</dd></div>{net !== undefined && net < 0 && <div data-tone="bad"><dt>Esgota em</dt><dd>~{duration(stock / -net * 60)}</dd></div>}</dl>
+        <dl className="installation-stats" aria-label="Estoque e fluxo"><div data-tone={full ? 'bad' : undefined}><dt>Estoque</dt><dd>{fmt(stock, 1)}</dd></div>{limit !== undefined && <div><dt>Limite</dt><dd>{fmt(limit)}</dd></div>}<div data-tone={!net ? undefined : net < 0 ? 'bad' : 'good'}><dt>Saldo</dt><dd>{net !== undefined && (made || used || full) ? cell(signed(net)) : '—'}</dd></div><div><dt>Produção</dt><dd>{cell(flowText(made, madeMost))}</dd></div><div><dt>Consumo</dt><dd>{cell(flowText(-used, usedMost))}</dd></div>{net !== undefined && net < 0 && <div data-tone="bad"><dt>Esgota em</dt><dd>~{duration(stock / -net * 60)}</dd></div>}</dl>
         {nextLevel(catalog, state, target)}
         {full && <p className="ux-warning">Armazém cheio: o estoque não aumenta mais. <Link to="/development?building=storage_depot">Ampliar armazém →</Link></p>}
-        {missing.length > 0 && <p className="ux-warning">Sem estoque de {namesOf(catalog, missing)}: as instalações dividem o que o planeta produz na hora, por isso “até”.</p>}
+        {doubtNote(catalog, { lacks, fills })}
         {slowNote(state)}
-        <InspectorSection title="Produtores">{producers.length ? producers.map(district => ({ district, work: workOf(catalog, state, district) })).map(({ district, work }) => <DataRow key={district.id} label={district.name} value={flowText((district.production[resource.id] ?? 0) * work.times, !!work.missing.length)} />) : <span className="muted">Nenhum produtor ativo.</span>}</InspectorSection>
-        <InspectorSection title="Processadores">{consumers.length ? consumers.map(district => ({ district, work: workOf(catalog, state, district) })).map(({ district, work }) => <DataRow key={district.id} label={district.name} value={flowText(-(district.processing[resource.id] ?? 0) * work.times, !!work.missing.length)} />) : <span className="muted">Nenhum processamento ativo.</span>}</InspectorSection>
+        <InspectorSection title="Produtores">{producers.length ? producers.map(district => ({ district, work: workOf(catalog, state, district) })).map(({ district, work }) => <DataRow key={district.id} label={district.name} value={full ? 'armazém cheio' : flowText((district.production[resource.id] ?? 0) * work.times, unsure(work) || fills.includes(resource.id))} />) : <span className="muted">Nenhum produtor ativo.</span>}</InspectorSection>
+        <InspectorSection title="Processadores">{consumers.length ? consumers.map(district => ({ district, work: workOf(catalog, state, district) })).map(({ district, work }) => <DataRow key={district.id} label={district.name} value={flowText(-(district.processing[resource.id] ?? 0) * work.times, unsure(work))} />) : <span className="muted">Nenhum processamento ativo.</span>}</InspectorSection>
       </ContentPages>{order(state, target)}</Inspector>;
   }
   const district = selection.item, level = state.districts[district.id] ?? 0;
-  const status = productionStatus(catalog, state, district), { times, missing } = workOf(catalog, state, district), most = !!missing.length;
+  const status = productionStatus(catalog, state, district), work = workOf(catalog, state, district), { times } = work, most = unsure(work);
   return <Inspector label="Detalhe da infraestrutura" className="economy-detail ux-inspector" header={<div className="px-building-heading"><span className="installation-art">{buildingArt[district.id] ? <img src={buildingArt[district.id]} alt="" /> : <Icon name="operations" className="ui-icon" />}</span><div><h2>{district.name}</h2><span className="eyebrow">NÍVEL {level}</span></div></div>}>
     <ContentPages label="Fluxo da instalação" resetKey={district.id}>
       {status.text && <p className="ux-warning">{status.text}</p>}
       <dl className="installation-stats" aria-label="Impacto local"><div><dt>Trabalhadores</dt><dd>{fmt(district.workforce * level)}</dd></div><div data-tone={district.energy_generation ? 'good' : undefined}><dt>Energia</dt><dd>{district.energy_generation ? `+${fmt(district.energy_generation * level)}` : `−${fmt(district.energy_consumption * level)}`}</dd></div>{district.industrial_capacity > 0 && <div><dt>Capacidade industrial</dt><dd>{fmt(district.industrial_capacity * level)}</dd></div>}</dl>
       {nextLevel(catalog, state, district)}
-      <InspectorSection title="Fluxo">{flowEntries(catalog, district.processing, times).map(entry => <DataRow key={`in-${entry.id}`} label={entry.name} value={flowText(-entry.value, most)} />)}{flowEntries(catalog, district.production, times).map(entry => <DataRow key={`out-${entry.id}`} label={entry.name} value={flowText(entry.value, most)} tone="positive" />)}</InspectorSection>
+      <InspectorSection title="Fluxo">{flowEntries(catalog, district.processing, times).map(entry => <DataRow key={`in-${entry.id}`} label={entry.name} value={flowText(-entry.value, most)} />)}{flowEntries(catalog, district.production, times).map(entry => { const { full, fills } = flowOf(catalog, state, entry.id); return <DataRow key={`out-${entry.id}`} label={entry.name} value={full ? 'armazém cheio' : flowText(entry.value, most || fills.includes(entry.id))} tone={full ? undefined : 'positive'} />; })}</InspectorSection>
+      {doubtNote(catalog, work)}
       {slowNote(state)}
       <p>{district.description}</p>
     </ContentPages>{order(state, district)}</Inspector>;

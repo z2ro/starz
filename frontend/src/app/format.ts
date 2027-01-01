@@ -29,6 +29,8 @@ export function strategicResources(catalog: Catalog, state: State): Content[] {
 export const nominalRate = (_catalog: Catalog, state: State, resourceId: string) => (state.speed ?? 1) * state.economic_districts.reduce((total, district) => total + (state.districts[district.id] ?? 0) * (district.production[resourceId] ?? 0), 0);
 /** The share of its nominal rate at which everything on the planet works now: `_produce` in starz/simulation.py. */
 export const coverage = (state: State) => Math.min(state.capacities.energy_coverage, state.capacities.workforce_coverage);
+/** The store takes no more. The server rounds the stock to two decimals and sends the limit whole, so half a hundredth may be missing. */
+export const storeFull = (stock: number, limit?: number) => limit !== undefined && limit - stock < .0051;
 export const isUnlocked = (catalog: Catalog, state: State, item: Content) => {
   const gated = catalog.technologies.some(technology => technology.unlocks.includes(item.id));
   return !gated || state.unlocked_content.includes(item.id);

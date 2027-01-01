@@ -28,6 +28,12 @@ it('writes millions short for a narrow screen and whole for everyone else',()=>{
  expect(amount('raw_ore').querySelector('.amount-full')!.textContent).toBe('10.021.234,6');
  expect(amount('raw_ore').querySelector('.amount-short')).toHaveTextContent('10,02 mi');expect(amount('raw_ore').querySelector('.amount-short')).toHaveAttribute('aria-hidden','true');
 });
+it('marks a store as full although its limit is a little over the rounded stock',()=>{
+ const state=planetSnapshot();state.stocks={raw_ore:358400,volatiles:358399.9};state.storage={raw_ore:358400.00000000006,volatiles:358400.00000000006};
+ render(<MemoryRouter initialEntries={['/universe']}><PixelShell state={state} catalog={catalog}>Overview</PixelShell></MemoryRouter>);
+ expect(document.querySelector('.resource-raw_ore')).toHaveAttribute('data-full','true');expect(document.querySelector('.resource-raw_ore')!.getAttribute('title')).toContain('armazém cheio');
+ expect(document.querySelector('.resource-volatiles')).not.toHaveAttribute('data-full');expect(document.querySelector('.resource-volatiles')!.getAttribute('title')).not.toContain('armazém cheio');
+});
 it('keeps the top planet picker bound to the existing selection callback',()=>{
  const state=planetSnapshot(),onPlanet=vi.fn();state.planets=[...state.planets!,{id:'second',name:'Colony',x:1,y:2,planet_index:0,population_total:12,home:false}];
  render(<MemoryRouter initialEntries={['/universe']}><PixelShell state={state} catalog={catalog} onPlanet={onPlanet}>Overview</PixelShell></MemoryRouter>);
