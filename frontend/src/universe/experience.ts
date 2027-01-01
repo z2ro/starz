@@ -259,7 +259,8 @@ export function advisor(catalog:Catalog,state:State,now:number){
    const assembly=ships.filter(s=>s.ready_at>now).map(s=>s.ready_at);
    if(assembly.length)return waiting(`Sua Horizon fica pronta em ${left(soonest(assembly))}.`,soonest(assembly),MAP);
    if(!trips.length){
-    const stuck=state.fleets.filter(f=>f.ship_ids.some(id=>ids.has(id))).every(f=>(f.fuel_reserve??Infinity)<fuelTo(catalog,state,f,state.system));
+    // A ship on an own planet leaves with the fuel of that planet, also when it has no fleet. A parked fleet needs its own to reach one.
+    const worlds=state.planets??[state.system],stuck=ships.every(s=>{const f=state.fleets.find(f=>f.ship_ids.includes(s.id));return !s.planet_id&&!!f&&!worlds.some(to=>(f.fuel_reserve??Infinity)>=fuelTo(catalog,state,f,to));});
     const another='Nenhuma Horizon está neste planeta, e a que está fora não tem combustível para voltar. Construa outra no Estaleiro.',built=ship(another);
     return stuck&&built.text===another?built:{text:'Nenhuma Horizon está neste planeta. Veja em Frotas como trazer uma de volta.',path:'/fleets',cta:'Ver frotas'};
    }
