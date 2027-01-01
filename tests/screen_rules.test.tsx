@@ -71,10 +71,10 @@ describe('what a planet makes in a minute is what the server adds',()=>{
  });
  it('says "até" and no balance while several share the raw material that is missing',()=>{
   const {state}=planet('no volatiles');open(state);
-  expect(screen.getByLabelText('Saldo de Liga refinada')).toHaveTextContent('falta Voláteis');
+  expect(screen.getByLabelText('Saldo de Liga refinada')).toHaveTextContent('pode faltar Voláteis');
   expect(screen.getByLabelText('Saldo de Voláteis')).toHaveTextContent('+0/min');
   fireEvent.click(screen.getByRole('button',{name:'Selecionar recurso Liga refinada'}));
-  const detail=screen.getByLabelText('Detalhe do recurso');expect(detail).toHaveTextContent(/Saldo—Produçãoaté \+/);expect(detail).toHaveTextContent('O estoque de Voláteis não dura um minuto.');
+  const detail=screen.getByLabelText('Detalhe do recurso');expect(detail).toHaveTextContent(/Saldo—Produçãoaté \+/);expect(detail).toHaveTextContent('O estoque de Voláteis pode não durar um minuto. Sem estoque, as instalações usam só o que o planeta produz na hora, por isso “até”.');
  });
  it('counts nothing for a processor that stands still',()=>{const {state}=planet('no ore, no extractor');expect(flow(state,'refined_alloy')).toMatchObject({made:0,used:0,net:0,madeMost:false,usedMost:false});});
  it.each([[1,'full'],[60,'full'],[1,'full, two depots'],[60,'full, two depots']])('adds nothing to a full store, and says it at each place: speed %s, %s',(speed,name)=>{
@@ -87,7 +87,7 @@ describe('what a planet makes in a minute is what the server adds',()=>{
  });
  it.each([1,60])('says "até" and no balance for a plant that a smaller plant feeds, at the speed %s',speed=>{
   const {state}=planet('small plant, settled',speed);open(state);
-  for(const name of ['Liga refinada','Componentes'])expect(screen.getByLabelText(`Saldo de ${name}`)).toHaveTextContent(/^falta Liga refinada$/);
+  for(const name of ['Liga refinada','Componentes'])expect(screen.getByLabelText(`Saldo de ${name}`)).toHaveTextContent(/^pode faltar Liga refinada$/);
   expect(screen.getByLabelText('Saldo de Ferrita bruta')).toHaveTextContent('/min');
   const alloy=screen.getByRole('button',{name:'Selecionar recurso Liga refinada'}),[made,used]=[...alloy.querySelectorAll('em')].map(e=>e.textContent);expect(made).toMatch(/^\+/);expect(used).toMatch(/^até −/);
   expect(screen.getByRole('button',{name:'Selecionar recurso Componentes'}).querySelector('em')!.textContent).toMatch(/^até \+/);
@@ -95,7 +95,7 @@ describe('what a planet makes in a minute is what the server adds',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Selecionar recurso Componentes'}));const detail=screen.getByLabelText('Detalhe do recurso');
   expect(detail).toHaveTextContent(/Saldo—Produçãoaté \+/);expect(within(detail).getByText('Produtores').closest('section')).toHaveTextContent(/Manufatura.*até \+/);
   fireEvent.click(document.querySelector('[data-tech-id="district:manufacturing"]')!);const plant=screen.getByLabelText('Detalhe da infraestrutura');
-  expect(plant).toHaveTextContent('O estoque de Liga refinada não dura um minuto.');expect(within(plant).getByText('Fluxo').closest('section')).toHaveTextContent(/até −.*até \+/);cleanup();
+  expect(plant).toHaveTextContent('O estoque de Liga refinada pode não durar um minuto.');expect(within(plant).getByText('Fluxo').closest('section')).toHaveTextContent(/até −.*até \+/);cleanup();
   open(planet('small plant, a minute of alloy',speed).state);expect(screen.queryByText(/até/)).toBeNull();
  });
  it('writes no decimals from a thousand a minute on',()=>{
