@@ -593,6 +593,23 @@ class Access(Universe):
         self.assertEqual(visitor.get('/api/universe').status_code, 401)
         self.assertIsNone(self.one(m.PlayerSession))
 
+    def test_an_open_session_goes_on_in_an_empire_whose_extinction_failed(self):
+        visitor, account = self.enter('someone', 'register')
+        empire = UUID(account['empire_id'])
+        self.now[0] += 366 * DAY
+        with patch.object(lifecycle, '_seal_stars', side_effect=RuntimeError('broken')), self.assertLogs('starz.orders', 'ERROR'):
+            self.store.tick()
+            # The empire is there, and a login gives it back: no answer may say that it is extinct.
+            response = visitor.get('/api/auth/me')
+            self.assertEqual((response.status_code, response.json().get('empire_id')), (200, str(empire)), response.text)
+            self.assertIsNone(response.json()['extinction_notice_at'])
+            self.assertEqual(self.enter('someone')[1]['empire_id'], str(empire))
+        self.assertEqual(self.last_access('someone'), self.now[0] + 3600)
+        self.store = api.app.state.store = PersistentStore(self.db, self.catalog, clock=lambda: self.now[0])
+        self.store.tick()
+        self.assertIsNone(self.empire(empire).extinct_at)
+        self.assertEqual(visitor.get('/api/universe').status_code, 200)
+
     def assert_extinct(self, response):
         self.assertEqual((response.status_code, 'extinto por inatividade' in response.text), (401, True), response.text)
 
