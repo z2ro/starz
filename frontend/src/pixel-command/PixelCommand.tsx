@@ -19,10 +19,12 @@ export function PixelCommand() {
  const toggleSuggestions=(enabled:boolean)=>{setSuggestions(enabled);if(q.data)writeLocal(preference,enabled);};
  useEffect(()=>setSituation(false),[activePlanetId]);
  const p=state.system.planet,c=state.capacities;
+ const now=state.observed_at??Date.now()/1000,away=new Set(state.fleets.filter(f=>f.status==='TRANSIT').flatMap(f=>f.ship_ids)),explorers=state.ships.filter(s=>['exploration','science'].includes(catalog.ships.find(h=>h.id===s.hull_id)?.role??''));
  const mission=c.energy_coverage<1||c.workforce_coverage<1
  ? {title:'Restabeleça a produção',text:'Verifique energia e trabalhadores antes de expandir.',path:'/development',cta:'Desenvolver planeta'}
  : !state.research.active?{title:'Laboratório disponível',text:'O próximo nível de pesquisa pode melhorar a produção, as viagens ou a expansão.',path:'/research',cta:'Escolher pesquisa'}
- : !state.ships.length?{title:'Prepare a primeira exploradora',text:'Uma Horizon permite explorar os sistemas vizinhos.',path:'/shipyard',cta:'Abrir estaleiro'}
+ : !explorers.length?{title:'Prepare a primeira exploradora',text:'Uma Horizon permite explorar os sistemas vizinhos.',path:'/shipyard',cta:'Abrir estaleiro'}
+ : !explorers.some(s=>s.ready_at<=now&&!away.has(s.id))?{title:'Nenhuma exploradora livre agora',text:'Ela está em montagem ou em viagem. O botão Operações mostra quanto falta.',path:'/fleets',cta:'Ver frotas'}
  : {title:'Novos destinos à vista',text:'Compare os sistemas conhecidos e planeje sua próxima missão.',path:'/galaxy',cta:'Explorar mapa'};
  return <div className="strategy-command master-overview">
  <WorkspaceHeader title="Visão geral" icon="planet"/>

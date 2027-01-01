@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { PixelShell } from '../frontend/src/pixel-command/PixelShell';
@@ -37,4 +37,14 @@ it('recommends capacity repair from the real shortage and exposes actual notices
  expect(screen.getByText(/Restabeleça a produção/)).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:/Registros/}));
  expect(within(screen.getByRole('region',{name:'Registros recentes'})).getByText('Carga entregue.')).toBeTruthy();
+});
+
+describe('the recommendation about the ships',()=>{
+ const busy=(change:object)=>{const s=planetSnapshot();s.observed_at=200;s.research={...s.research,active:'weapons'};s.fleets=[];s.ships=[{...s.ships[0],id:'a',hull_id:'scout_hull',ready_at:100}];Object.assign(s,change);return s;};
+ const fleet=(status:string)=>[{...planetSnapshot().fleets[0],ship_ids:['a'],status}] as State['fleets'];
+ it.each([
+  ['a Horizon is ready',{},'Novos destinos à vista'],['it stands in a fleet',{fleets:fleet('ARRIVED')},'Novos destinos à vista'],
+  ['it is being built',{ships:[{...planetSnapshot().ships[0],id:'a',hull_id:'scout_hull',ready_at:300}]},'Nenhuma exploradora livre agora'],['it is away',{fleets:fleet('TRANSIT')},'Nenhuma exploradora livre agora'],
+  ['there is only a freighter',{ships:[{...planetSnapshot().ships[0],hull_id:'wayfarer_hull',ready_at:100}]},'Prepare a primeira exploradora'],['there is no ship',{ships:[]},'Prepare a primeira exploradora'],
+ ])('when %s',(_,change,title)=>{mount(busy(change));expect(document.querySelector('.strategy-transmission')).toHaveTextContent(`Transmissão · ${title}`);});
 });
