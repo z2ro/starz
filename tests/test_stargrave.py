@@ -46,7 +46,7 @@ class Stargrave(unittest.TestCase):
         self.enemy = m.Empire(id=UUID(int=3), universe_id=self.universe, name='Synthetic B', protection_ended_at=utc(1))
         self.origin = m.StarSystem(id=UUID(int=4), universe_id=self.universe, x=0, y=0)
         self.destination = m.StarSystem(id=UUID(int=5), universe_id=self.universe, x=1, y=0)
-        self.planet = m.Planet(id=UUID(int=6), system_id=self.destination.id, empire_id=self.owner.id)
+        self.planet = m.Planet(id=UUID(int=6), system_id=self.destination.id, empire_id=self.owner.id, planet_index=0)
         self.row = m.StellarUnit(id=UUID(int=7), universe_id=self.universe, source_id=UUID(int=8),
             project_id=UUID(int=9), empire_id=self.owner.id, system_id=self.origin.id, planet_id=None,
             state='operational', created_at=utc(1000), stocks={},

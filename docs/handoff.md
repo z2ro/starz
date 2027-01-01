@@ -197,7 +197,7 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 - Estaleiro: "Construir nave" fica fora da paginação do painel. Custo e motivos da recusa ficam junto dele; com até 700 px de largura ou 760 px de altura, são as primeiras páginas do painel. O botão espera a resposta da ordem e o estado novo.
 - Com até 700 px de largura ou 760 px de altura, o paginador e o botão do painel dividem a última linha em Estaleiro, Frotas e Produção. Em Frotas com mais de 700 px de largura, os botões da frota ficam na linha abaixo do paginador.
 - Cartões com páginas ([CardPages](../frontend/src/views/CardPages.tsx)): trocar de página seleciona o primeiro cartão dela, em Frotas e no Estaleiro de celulares baixos.
-- Frotas: um cartão por frota e um para as naves disponíveis. Naves em montagem não contam como disponíveis. Missão e rota da frota ficam junto do botão de retorno.
+- Frotas: um cartão por frota e um para as naves disponíveis. Naves em montagem não contam como disponíveis. Missão e rota da frota ficam junto do botão de retorno. Uma frota parada sem combustível para voltar mostra o motivo e, na primeira página do painel, o próximo passo que o servidor aceita: reforçar um planeta ao alcance, juntar as frotas do mesmo sistema, ou mandar uma segunda frota, com o número de naves e o combustível da partida. O conselho é o mesmo em qualquer planeta selecionado: o estado só traz as instalações do planeta atual, então a tela não diz se outro planeta tem estaleiro, e manda reforçá-lo antes se faltarem naves. Quando nenhuma frota pode buscá-la, a tela diz isso e que uma colônia perto dela pode mudar isso. No celular cada passo é uma parte do painel. [serverRules](../frontend/src/views/serverRules.ts) copia a regra do servidor para esse combustível e para o tempo de montagem; `tests/test_screen_rules.py` e `tests/screen_rules.test.tsx` comparam os dois lados com o mesmo arquivo.
 - Colônias: figura real só no planeta atual, porque o servidor envia o clima só dele. Os outros mundos usam o ícone de planeta. Com até 1180 px de largura, o painel do planeta atual é a aba Planeta.
 - Produção no celular: abas Cadeia, Detalhe e Capacidade; escolher um item da cadeia abre Detalhe.
 
@@ -205,6 +205,7 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 
 - As três telas ficam em [relations/](../frontend/src/universe/relations/) e usam cartões e painel de Frotas (`Board`). `OperationsView` ficou só com o planejador de missões. Os estilos estão no fim de `master-workspaces.css`.
 - `diplomacyOrders` lista as quatro ordens. Desligadas: aceitar sem proposta recebida e guerra contra império sob proteção. Toda declaração de guerra passa por um aviso.
+- O relatório de toda batalha traz `attacker_name`, `defender_name`, `planet_name` e `coordinates` para os dois lados, também o bombardeio e o ataque de uma Stargrave. Uma batalha na órbita de um planeta que não é de nenhum dos dois se chama "órbita planetária". Relatórios anteriores a essa mudança podem não ter esses campos: a tela mostra "Planeta não informado".
 - O item escolhido é guardado pela chave. Se ele sai da lista, o painel diz isso e não oferece ordem.
 - Depois de uma ordem, os botões esperam o estado novo e pelo menos 700 ms, para um clique duplo enviar uma ordem só.
 - "Publicar oferta" usa cartões só com mais de 1180 px de largura e 860 px de altura. Abaixo disso, os campos ficam nas páginas do painel, como no celular: o que fica fora de `ContentPages` é cortado pelo shell.
@@ -215,8 +216,8 @@ Recomendações da análise ainda não feitas: estilo único para selects, campo
 
 - Celular deitado é a janela com até 500 px de altura. Ele segue as regras do celular em pé (uma área por vez, em abas) e tem a barra de setores à esquerda. As regras que valem para o jogo inteiro no celular estão em [phone.css](../frontend/src/pixel-command/master/phone.css), importado por último.
 - Um link sozinho em uma linha usa a classe `action-link`, que dá 44 px de altura ao toque.
-- `STARZ_QA_VIEWS=phone node scripts/visual-qa.cjs` percorre as telas por toques em 390×844, 390×650, 360×640 e 844×390 ([phone-flow.cjs](../scripts/visual-qa/phone-flow.cjs)). `phone-<tela>` escolhe uma tela e `STARZ_QA_SHARD=k/n` divide os casos entre processos, cada um com a sua pasta em `STARZ_QA_OUTPUT`.
-- Em 640×360 a verificação ainda acha faltas, por exemplo o link "Ver pesquisas necessárias" da Manufatura avançada com 16 px de altura.
+- `STARZ_QA_VIEWS=phone node scripts/visual-qa.cjs` percorre as telas por toques em 390×844, 390×650, 360×640, 844×390, 667×375 e 640×360 ([phone-flow.cjs](../scripts/visual-qa/phone-flow.cjs)). `phone-<tela>` escolhe uma tela e `STARZ_QA_SHARD=k/n` divide os casos entre processos, cada um com a sua pasta em `STARZ_QA_OUTPUT`. `phone-fleets` inclui uma frota parada para cada tipo de conselho sobre a volta.
+- Na etapa 2 de Planejar missão, a lista fechada de planetas quebra um nome longo em duas linhas em um celular em pé, para mostrar as coordenadas. Isso foi visto no Chromium; o Safari do iPhone não foi testado.
 
 ## 6. Validação recente e evidências locais
 

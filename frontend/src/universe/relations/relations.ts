@@ -53,8 +53,12 @@ export function battleResult(battle: BattleReport, empireId: string): { text: st
   if (battle.outcome === 'draw') return { text: 'Sem vencedor' };
   const side = battle.attacker === empireId ? 'attacker' : battle.defender === empireId ? 'defender' : undefined;
   if (battle.outcome === 'attacker' || battle.outcome === 'defender') return side ? side === battle.outcome ? { text: 'Vitória', tone: 'good' } : { text: 'Derrota', tone: 'bad' } : { text: battle.outcome === 'attacker' ? 'Atacante venceu' : 'Defensor venceu' };
-  return { text: battle.outcome === 'resolved' ? 'Salva resolvida' : battle.outcome };
+  return { text: battle.outcome === 'resolved' ? battle.kind === 'stellar_bombardment' ? 'Bombardeio concluído' : 'Salva resolvida' : battle.outcome };
 }
+const battleKinds: Record<string, { name: string; short: string }> = { fleet: { name: 'Ataque de frota', short: 'frota' }, stellar_bombardment: { name: 'Bombardeio estelar', short: 'bombardeio' } };
+export const battleKind = (battle: BattleReport) => battleKinds[battle.kind] ?? { name: 'Salva estratégica', short: 'mísseis' };
+/** Reports from before the server named the planet have no name. */
+export const battlePlace = (battle: BattleReport) => battle.planet_name ?? 'Planeta não informado';
 /** Battles have no id and new ones enter at the front, so equal ones are counted from the oldest. */
 export function battleKeys(battles: BattleReport[]) {
   const seen = new Map<string, number>();
