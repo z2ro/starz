@@ -174,6 +174,18 @@ describe('one order for a double click',()=>{
   offer();const view=open('units');operation();mock.api.mockRejectedValueOnce(new Error('Sem rede.'));press('Consertar');await wait(700);view.state();view.stellar();press('Consertar');await wait(0);
   const keys=sent('stargrave',{action:'repair'});expect(keys).toHaveLength(2);expect(keys[1]).not.toBe(keys[0]);
  });
+ it('gives a bombardment a new key when the one whose answer was lost began, and was cancelled',async()=>{
+  const unit=mock.stellar.units[0],free=()=>{unit.cancellable=null;unit.payload={...unit.payload!,active_order_id:undefined,active_action:undefined};},choose=()=>{fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'bombard'}});fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'target'}});};
+  const calculate=async()=>{press('Calcular operação estelar');await wait(0);};
+  free();const view=open('units');operation();choose();await calculate();mock.api.mockRejectedValueOnce(new Error('Sem rede.'));press('Confirmar operação estelar');await wait(700);
+  // Until the next answer a repeat is the same order.
+  press('Confirmar operação estelar');await wait(0);let keys=sent('stargrave',{action:'bombard',preview:false});expect(keys).toHaveLength(2);expect(keys[1]).toBe(keys[0]);
+  mock.api.mockClear();await wait(700);view.state();view.stellar();await calculate();mock.api.mockRejectedValueOnce(new Error('Sem rede.'));press('Confirmar operação estelar');await wait(700);
+  unit.cancellable={order_id:'order',target_planet_id:'target',until:4e9};unit.payload={...unit.payload!,active_order_id:'order',active_action:'bombard'};view.state();view.stellar();
+  press('Cancelar bombardeio');await wait(700);press('Confirmar');await wait(700);free();view.state();view.stellar();
+  choose();await calculate();press('Confirmar operação estelar');await wait(0);
+  keys=sent('stargrave',{action:'bombard',preview:false});expect(keys).toHaveLength(2);expect(keys[1]).not.toBe(keys[0]);
+ });
  it.each([50,200,500,650])('does not confirm the end of a bombardment with the second click, %i ms after the one that asks',async gap=>{
   orders[8][2]();open('units');operation();press('Cancelar bombardeio');await wait(gap);press('Confirmar');await wait(0);expect(mock.api).not.toHaveBeenCalled();
   await wait(700-gap);press('Confirmar');await wait(0);expect(mock.api).toHaveBeenCalledTimes(1);

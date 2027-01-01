@@ -94,11 +94,12 @@ function UnitOrders({unit,answeredAt,context,refresh}:{unit:StellarUnit;answered
  const aimOptions=confirmedSubsystems(universe.data?.intelligence??[],targetUnit,target,state.observed_at??Date.now()/1000);
  useEffect(()=>{if(subsystem&&(!(state.empire_levels?.containment_warfare??0)||!aimOptions.includes(subsystem as Subsystem)))setSubsystem('');},[subsystem,aimOptions.join(','),state.empire_levels?.containment_warfare]);
  const intent=JSON.stringify({planet_id:activePlanetId,unit_id:unit.id,action,target_planet_id:target,...(action==='attack'?{...combat,...(targetUnit?{target_stellar_id:targetUnit}:{}),...(subsystem?{target_subsystem:subsystem}:{})}:{})});
- const latest=useRef(intent);latest.current=intent;const retry=useRef<{intent:string;key:string}|undefined>(undefined);
+ const latest=useRef(intent);latest.current=intent;const retry=useRef<{intent:string;answeredAt?:number;key:string}|undefined>(undefined);
  const [quotedIntent,setQuotedIntent]=useState('');
  useEffect(()=>{setQuote(undefined);setQuotedIntent('');},[intent]);
  function send(preview:boolean){
-  setError('');if(retry.current?.intent!==intent)retry.current={intent,key:orderKey()};
+  // Without an answer to the order the repeat is the same order only until the next answer about the unit: one that began may have ended, or have been cancelled, since.
+  setError('');if(retry.current?.intent!==intent||retry.current.answeredAt!==answeredAt)retry.current={intent,answeredAt,key:orderKey()};
   return apiRequest<NonNullable<typeof quote>>('/api/universe/stargrave',{method:'POST',body:JSON.stringify({...JSON.parse(intent),idempotency_key:retry.current.key,preview})});
  }
  async function calculate(){
