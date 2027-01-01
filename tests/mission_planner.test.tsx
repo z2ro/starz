@@ -306,6 +306,17 @@ describe('what the player chose last is where the order goes',()=>{
   mock.waiting=false;shown.rerender(view({...state}));expect(within(screen.getByLabelText('Planeta de destino')).getAllByRole('option',{hidden:true})).toHaveLength(4);
  });
  it('the number of a chosen planet stays in its field when the place is typed or the planet is given up',()=>{for(const field of ['Coordenada X','Planeta de destino']){open(empire(),{mission:'COLONIZE',target:'colonia',index:0});expect(value('Índice')).toBe('3');type(field,field==='Coordenada X'?'1':'');expect(value('Índice')).toBe('3');cleanup();}});
+ it.each<[string,object,object[]]>([['of another empire, by the list of the empires',{x:9,y:9,index:0},[]],['of the player',{x:6,y:0,index:2},[]],['by the map alone',{x:1,y:1,index:0},[{x:1,y:1,knowledge_level:'SURVEYED',planets:[{planet_index:0,name:'Q',viability:'VIABLE',ownership:'OCCUPIED',colonization:{eligible:false,reason:null,population:20,cost:{}}}]}]]])('a colony at typed coordinates on a planet %s is said to be impossible',(_,draft,sky)=>{
+  mock.sky=sky;open(empire(),{mission:'COLONIZE',...draft});expect(screen.getAllByText(/^Este planeta já tem dono/)).toHaveLength(2);
+ });
+ it('a colony is not said to be impossible beside an owned planet, nor where only a report knows a planet',()=>{
+  mock.intelligence=[{id:'r',planet_id:'ermo',planet_name:'Ermo',coordinates:[4,5,2],at:NOW-60,expires_at:NOW+600,status:'CURRENT',quality:3,stellar_units:{status:'CONFIRMED',value:{u1:{state:'damaged',hp:9}}}}];
+  for(const draft of [{x:9,y:9,index:1},{x:9,y:8,index:0},{x:8,y:9,index:0},{x:4,y:5,index:2}]){open(empire(),{mission:'COLONIZE',...draft});expect(screen.queryByText(/^Este planeta já tem dono/)).toBeNull();cleanup();}
+ });
+ it('a name of the map is given to no planet of another system',()=>{
+  mock.sky=[{x:1,y:1,knowledge_level:'SURVEYED',planets:[{planet_index:2,name:'Q673-1 3',viability:'VIABLE',ownership:'UNCLAIMED'}]}];const state=empire();state.planets=state.planets!.filter(p=>p.id==='casa');open(state,{mission:'MOVE',x:1,y:1,index:2});
+  expect(within(screen.getByLabelText('Planeta de destino')).getByRole('option',{name:/6:0 · P3$/,hidden:true})).toHaveTextContent('Seu planeta · 6:0 · P3');
+ });
  it('a colony on a planet with an owner is said to be impossible',()=>{open(empire(),{mission:'COLONIZE',target:'deles'});expect(screen.getAllByText(/^Este planeta já tem dono/)).toHaveLength(2);type('Índice','3');expect(where()).toBe('Destino: sistema 9:9, planeta 3.');expect(screen.queryByText(/^Este planeta já tem dono/)).toBeNull();});
 });
 
@@ -313,7 +324,7 @@ describe('a stellar unit that a report knows',()=>{
  const report=(more={},unit={})=>({id:'r',planet_id:'deles',planet_name:'P296-1 1',coordinates:[9,9,0],at:NOW-60,expires_at:NOW+600,status:'CURRENT',quality:3,stellar_units:{status:'CONFIRMED',value:{u1:{state:'damaged',hp:9,subsystems:{weapons:5},...unit}}},...more});
  const list=()=>within(screen.getByLabelText('Unidade estelar alvo')).getAllByRole('option',{hidden:true}).slice(1).map(o=>o.textContent),armed=()=>{const s=empire();s.empire_levels={containment_warfare:1};return s;};
  it('is offered with its place and state, and is aimed at there',async()=>{
-  mock.intelligence=[report()];open(armed(),{mission:'ATTACK',x:0,y:1});expect(list()).toEqual(['9:9 · P1 · Danificado']);type('Unidade estelar alvo','u1');expect(where()).toContain('Rival · 9:9 · P1, na unidade estelar em órbita');expect(screen.getByText(/^Vista pelo seu relatório de/)).toBeInTheDocument();
+  mock.intelligence=[report()];open(armed(),{mission:'ATTACK',x:0,y:1});expect(list()).toEqual(['9:9 · P1 · Danificado · vista há 1min']);type('Unidade estelar alvo','u1');expect(where()).toContain('Rival · 9:9 · P1, na unidade estelar em órbita');expect(screen.getByText(/^Vista pelo seu relatório de/)).toBeInTheDocument();
   type('Subsistema','weapons');expect(await calculate()).toHaveTextContent('Atacar a unidade estelar (Danificado) em órbita de P296-1 1 (9:9), de Rival, com mira em Armamentos. Vão: 1 Horizon.');
   expect(sent('mission-preview')[0]).toMatchObject({target_planet_id:'deles',x:9,y:9,target_stellar_id:'u1',target_subsystem:'weapons'});
  });
@@ -321,6 +332,9 @@ describe('a stellar unit that a report knows',()=>{
  it('leaves the choice when its report runs out, and the screen says what is the target now',async()=>{
   mock.intelligence=[report()];const state=empire(),shown=open(state,{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});expect(value('Unidade estelar alvo')).toBe('u1');
   mock.intelligence=[report({status:'OUTDATED'})];shown.rerender(view({...state}));await waitFor(()=>expect(screen.getAllByText(/saiu da lista: o relatório venceu ou ela saiu dali\. O alvo agora é o planeta\./)).toHaveLength(2));expect(saved().target_stellar_id).toBe('');await calculate();expect(sent('mission-preview')[0]).not.toHaveProperty('target_stellar_id');
+ });
+ it('stays in the choice when a newer report shows none, with the age of the report that saw it',()=>{
+  mock.intelligence=[report({id:'new',at:NOW-5,stellar_units:{status:'CONFIRMED',value:{}}}),report({at:NOW-7200,expires_at:NOW+600})];open(empire(),{mission:'ATTACK'});expect(list()).toEqual(['9:9 · P1 · Danificado · vista há 2h 0min']);
  });
  it('leaves the choice by itself at the second at which its report runs out',()=>{
   vi.useFakeTimers();try{mock.intelligence=[report({expires_at:NOW+30})];open(empire(),{mission:'ATTACK',target:'deles',target_stellar_id:'u1'});act(()=>{vi.advanceTimersByTime(20_000);});expect(list()).toHaveLength(1);act(()=>{vi.advanceTimersByTime(11_000);});expect(list()).toEqual([]);expect(saved().target_stellar_id).toBe('');}finally{vi.useRealTimers();}
@@ -393,6 +407,10 @@ describe('the sentence before the order',()=>{
   expect(sentence()).toBe('Fundar colônia em Q673-1 1 (1:1), com 20 habitantes e 120 de Ferrita bruta. Vão: 1 Horizon.');for(const line of screen.getAllByText(/^Faltam 8 de 20 habitantes livres\./))expect(within(line).getByRole('link',{name:'Aumentar população →',hidden:true})).toHaveAttribute('href','/development?section=population');
   expect(screen.getAllByText(/^Recursos insuficientes: Ferrita bruta \(100 faltando\)/)).toHaveLength(2);expect(screen.queryByText(/^Ainda não dá para fundar/)).toBeNull();cleanup();
   mock.sky=system([free({reason:'Astrofísica insuficiente: limite de colônias.'})]);const rich=empire();rich.population={...rich.population,available:20};open(rich,{mission:'COLONIZE',x:1,y:1,index:0});expect(screen.getAllByText('Ainda não dá para fundar aqui: Astrofísica insuficiente: limite de colônias.')).toHaveLength(2);expect(screen.queryByText(/^Faltam .+ habitantes/)).toBeNull();
+ });
+ it('says at the limit of colonies first that a hostile planet takes no colony',()=>{
+  mock.sky=system([free({reason:'Astrofísica insuficiente: limite de colônias.',viability:undefined})].map(p=>({...p,viability:'HOSTILE',colonization:{...p.colonization,viability:'HOSTILE'}})));open(empire(),{mission:'COLONIZE',x:1,y:1,index:0});
+  expect(screen.getAllByText('Ainda não dá para fundar aqui: Ambiente não suporta colonização atual. Astrofísica insuficiente: limite de colônias.')).toHaveLength(2);
  });
  it('says nothing about a colony where the planet has an owner, by the list or by the map',()=>{
   const price=/^Recursos insuficientes|^Ainda não dá para fundar/;for(const [draft,sky] of [[{target:'deles'},[{...system([free({reason:'Astrofísica insuficiente.'})])[0],x:9,y:9}]],[{x:1,y:1,index:0},system([{...free({reason:'Astrofísica insuficiente.'}),ownership:'OCCUPIED'}])]] as const){mock.sky=sky as object[];const state=empire([{id:'posto',ship_ids:['b'],x:9,y:9}]);state.stocks.raw_ore=20;open(state,{mission:'COLONIZE',...draft});expect(screen.queryByText(price)).toBeNull();cleanup();}
@@ -487,6 +505,14 @@ describe('the map is asked around a place from which it is known',()=>{
 });
 
 describe('the ships that are ready',()=>{
+ it('are the same number in the planner and in Frotas when one is built between two answers of the server',()=>{
+  vi.useFakeTimers();try{
+   const state=empire([],['a','b']);state.ships.forEach(s=>{s.planet_id='casa';});state.ships[1].ready_at=NOW+5;
+   const both=()=>[screen.getByText(/^01 · Composição da frota/).textContent!.match(/(\d+) prontas? neste planeta/)![1],screen.getByText(/^Prontas em /).textContent!.match(/: (\d+)/)![1]];
+   render(view(state,'/fleets',<><OperationsView/><FleetsView/></>));fireEvent.click(screen.getByRole('button',{name:/^Naves sem frota/}));expect(both()).toEqual(['1','1']);
+   act(()=>{vi.advanceTimersByTime(6_000);});expect(both()).toEqual(['2','2']);
+  }finally{vi.useRealTimers();}
+ });
  it('are counted alike in the planner and in Frotas: alone or in a parked fleet, and none that stands elsewhere',()=>{
   const state=empire([{id:'f',ship_ids:['b'],x:0},{id:'g',ship_ids:['c'],x:3,fuel_reserve:9},{id:'h',ship_ids:['d'],x:0,status:'TRANSIT'}],['a','b','c','d','e']);state.ships.forEach(s=>{s.planet_id=s.id==='e'?'colonia':['a','b'].includes(s.id)?'casa':null;if(s.id==='e')s.system_x=6;});
   open(state);expect(screen.getByText(/^01 · Composição da frota/)).toHaveTextContent('2 prontas neste planeta');expect(screen.getByText('Horizon · 2 prontas')).toBeInTheDocument();cleanup();

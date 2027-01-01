@@ -64,7 +64,7 @@ function MissionPlanner(){
  const projects=stellar.data?.projects.filter(p=>['reserved','building'].includes(p.status)),project=projects?.find(p=>p.id===projectId);
  const units=knownUnits(stellar.data,u?.intelligence??[],now),unit=units.find(item=>item.id===stellarTarget&&item.planet_id===target);
  /** Every planet that may be a target: those of the empires, and those where a report saw a unit. */
- const worlds=[...(u?.players??[]).flatMap(p=>p.planets.map(world=>({...world,owner:p.self?undefined:p.name}))),...(state.planets??[]).map(p=>({id:p.id,x:p.x,y:p.y,index:p.planet_index,owner:undefined})),...units.flatMap(({planet_id,seen})=>seen?[{id:planet_id,x:seen.x,y:seen.y,index:seen.index,owner:undefined}]:[])].filter((world,i,all)=>all.findIndex(other=>other.id===world.id)===i);
+ const worlds=[...(u?.players??[]).flatMap(p=>p.planets.map(world=>({...world,owner:p.self?undefined:p.name,own:p.self}))),...(state.planets??[]).map(p=>({id:p.id,x:p.x,y:p.y,index:p.planet_index,owner:undefined,own:true})),...units.flatMap(({planet_id,seen})=>seen?[{id:planet_id,x:seen.x,y:seen.y,index:seen.index,owner:undefined,own:false}]:[])].filter((world,i,all)=>all.findIndex(other=>other.id===world.id)===i);
  const world=delivery?undefined:worlds.find(w=>w.id===target);
  /** Where the order goes. A project or a planet has its own place, and the fields show that one. */
  const place=delivery&&project?{x:project.x,y:project.y,index}:world??{x,y,index};
@@ -107,16 +107,19 @@ function MissionPlanner(){
  /** The map knows the systems around the home planet and around each fleet that stands. It has the names of the planets and what a colony takes. */
  const near=(a:{x:number;y:number})=>Math.abs(a.x-place.x)<=2&&Math.abs(a.y-place.y)<=2,base=state.planets?.find(p=>p.home),post=state.fleets.find(f=>f.status==='ARRIVED'&&near(f));
  const sky=useGalaxyQuery(base&&near(base)?[base.x,base.y]:post&&[post.x,post.y],!delivery&&(!base||near(base)||!!post)&&(step==='confirm'||mission==='COLONIZE')).data?.systems?.find(s=>s.x===place.x&&s.y===place.y)?.planets?.find(p=>p.planet_index===place.index);
- const nameOf=(w:{id:string;index:number;owner?:string})=>state.planets?.find(p=>p.id===w.id)?.name??(w.index===sky?.planet_index?sky.name:undefined)??units.find(item=>item.planet_id===w.id)?.seen?.name;
+ const atPlace=(w:{x:number;y:number;index:number})=>w.x===place.x&&w.y===place.y&&w.index===place.index;
+ const nameOf=(w:{id:string;x:number;y:number;index:number})=>state.planets?.find(p=>p.id===w.id)?.name??(atPlace(w)?sky?.name:undefined)??units.find(item=>item.planet_id===w.id)?.seen?.name;
  /** The map and the names count the planets of a system from 1. */
- const spot=(w:{x:number;y:number;index:number})=>`${w.x}:${w.y} · P${w.index+1}`,titleOf=(w:typeof worlds[number])=>`${w.owner??nameOf(w)??'Sem dono conhecido'} · ${spot(w)}`;
+ const spot=(w:{x:number;y:number;index:number})=>`${w.x}:${w.y} · P${w.index+1}`,titleOf=(w:typeof worlds[number])=>`${w.owner??nameOf(w)??(w.own?'Seu planeta':'Sem dono conhecido')} · ${spot(w)}`;
  const going=delivery?(project?`projeto estelar em ${project.x}:${project.y}`:'escolha o projeto'):world?titleOf(world)+(unit&&aims?', na unidade estelar em órbita':''):target?undefined:`sistema ${x}:${y}${mission==='COLONIZE'?`, planeta ${index+1}`:''}`;
- /** Place and state of each unit, and a number where these are the same. The name of its owner does not fit beside them on a phone: it stands below the list. */
- const unitNames=units.map(c=>{const at=worlds.find(w=>w.id===c.planet_id);return [at&&spot(at),stellarStateLabels[c.state]??c.state].filter(Boolean).join(' · ');}).map((name,i,all)=>all.filter(other=>other===name).length>1?`${name} · ${all.slice(0,i+1).filter(other=>other===name).length}`:name);
+ /** Place and state of each unit, the age of the report that saw it (a newer one without it proves nothing: it leaves out an incapacitated unit), and a number where these are the same. The name of its owner does not fit beside them on a phone: it stands below the list. */
+ const unitNames=units.map(c=>{const at=worlds.find(w=>w.id===c.planet_id);return [at&&spot(at),stellarStateLabels[c.state]??c.state,c.seen&&`vista há ${duration(Math.max(60,Math.floor((now-c.seen.at)/60)*60))}`].filter(Boolean).join(' · ');}).map((name,i,all)=>all.filter(other=>other===name).length>1?`${name} · ${all.slice(0,i+1).filter(other=>other===name).length}`:name);
  const unitOwner=u?.players.find(p=>p.id===unit?.owner_id)?.name;
- const colony=mission==='COLONIZE'&&!world&&sky?.ownership==='UNCLAIMED'?sky.colonization:undefined,lacking=colony&&colonyLacks(state,colony);
+ /** The map says who has a planet near the player's own places, the list of the empires says it for all others. */
+ const taken=!!world||!!sky&&sky.ownership!=='UNCLAIMED'||worlds.some(w=>(w.own||!!w.owner)&&atPlace(w));
+ const colony=mission==='COLONIZE'&&!taken&&sky?sky.colonization:undefined,lacking=colony&&colonyLacks(state,colony);
  const colonyText=mission!=='COLONIZE'?null:<>
-  {world&&<p className="ux-warning">Este planeta já tem dono. Escolha no mapa um planeta livre, ou escreva as coordenadas dele.</p>}
+  {taken&&<p className="ux-warning">Este planeta já tem dono. Escolha no mapa um planeta livre, ou escreva as coordenadas dele.</p>}
   {lacking?.reason&&<p className="ux-warning">Ainda não dá para fundar aqui: {lacking.reason}</p>}
   {!!lacking?.people&&<p className="ux-warning">Faltam {fmt(Math.ceil(lacking.people))} de {fmt(colony!.population)} habitantes livres. <Link to="/development?section=population">Aumentar população →</Link></p>}
   {colony&&<CostBlock catalog={catalog} state={state} values={colony.cost}/>}
