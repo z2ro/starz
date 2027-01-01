@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fmt,label } from '../app/format';
 import type { Catalog,State } from '../types/game';
-import { changesSince,readLocal,visitSnapshot,writeLocal,type Visit } from './experience';
+import { changesSince,readLocal,serverNow,visitSnapshot,writeLocal,type Visit } from './experience';
 export function ReturnSummary({state,catalog,empireId}:{state:State;catalog:Catalog;empireId:string}){
  const key=`starz.last-visit.v1.${empireId}`;const previous=useRef<Visit|null>(readLocal(key,null));const latest=useRef(state);latest.current=state;
  const [open,setOpen]=useState(false),[dismissed,dismiss]=useState(false);const [events,setEvents]=useState<string[]>([]);const [returning,setReturning]=useState(false);
- useEffect(()=>{const before=previous.current;if(before){const found=changesSince(before,state,catalog);if(found.length){setEvents(old=>[...new Set([...old,...found])].slice(-12));dismiss(false);setReturning(Date.now()/1000-before.at>20);}}previous.current=visitSnapshot(state);if(!document.hidden)writeLocal(key,previous.current);},[state,key]);
+ useEffect(()=>{const before=previous.current;if(before){const found=changesSince(before,state,catalog);if(found.length){setEvents(old=>[...new Set([...old,...found])].slice(-12));dismiss(false);setReturning(serverNow(state)-before.at>20);}}previous.current=visitSnapshot(state);if(!document.hidden)writeLocal(key,previous.current);},[state,key]);
  useEffect(()=>{const save=()=>{writeLocal(key,visitSnapshot(latest.current));};window.addEventListener('pagehide',save);return()=>{window.removeEventListener('pagehide',save);save();};},[key]);
  const before=useRef(readLocal<Visit|null>(key,null)).current;
  if(!events.length||dismissed)return null;

@@ -146,7 +146,7 @@ const unsaved=new Map<string,string>();
 export function readLocal<T>(key:string,fallback:T):T {try{return JSON.parse(unsaved.get(key)??localStorage.getItem(key)??'null')??fallback;}catch{return fallback;}}
 export function writeLocal(key:string,value:unknown){try{localStorage.setItem(key,JSON.stringify(value));unsaved.delete(key);}catch{unsaved.set(key,JSON.stringify(value));}}
 export type Visit = {at:number;planet:string;stocks:Record<string,number>;levels:Record<string,number>;districts:Record<string,number>;fleets:Record<string,string>;unlocks:string[]; ships?:Record<string,number>; notices?:string[]};
-export function visitSnapshot(state:State):Visit{return {at:Date.now()/1000,planet:state.active_planet?.id??'',stocks:{...state.stocks},levels:{...state.empire_levels},districts:{...state.districts},fleets:Object.fromEntries(state.fleets.map(f=>[f.id,f.status])),ships:Object.fromEntries(state.ships.map(s=>[s.id,s.ready_at])),notices:[...state.notices],unlocks:[...state.unlocked_content]};}
+export function visitSnapshot(state:State):Visit{return {at:state.observed_at??Date.now()/1000,planet:state.active_planet?.id??'',stocks:{...state.stocks},levels:{...state.empire_levels},districts:{...state.districts},fleets:Object.fromEntries(state.fleets.map(f=>[f.id,f.status])),ships:Object.fromEntries(state.ships.map(s=>[s.id,s.ready_at])),notices:[...state.notices],unlocks:[...state.unlocked_content]};}
 export function changesSince(before:Visit,state:State,catalog:Catalog):string[]{
  const name=(id:string)=>label(catalog,id);
  const changes:string[]=[];
@@ -154,7 +154,7 @@ export function changesSince(before:Visit,state:State,catalog:Catalog):string[]{
  if(before.planet===state.active_planet?.id)for(const [id,n] of Object.entries(state.districts))if(n>(before.districts?.[id]??0))changes.push(`Instalação concluída: ${name(id)} · nível ${n}.`);
  for(const f of state.fleets)if(before.fleets?.[f.id]==='TRANSIT'&&f.status==='ARRIVED')changes.push(state.planets?.some(p=>p.x===f.x&&p.y===f.y)?`Frota em casa, no sistema ${f.x}:${f.y}.`:`Frota chegou ao sistema ${f.x}:${f.y}.`);
  for(const id of state.unlocked_content)if(!(before.unlocks??[]).includes(id))changes.push(`Novo desbloqueio: ${name(id)}.`);
- for(const ship of state.ships)if((before.ships?.[ship.id]??0)>before.at&&ship.ready_at<=(state.observed_at??Date.now()/1000))changes.push(`Nave pronta: ${name(ship.hull_id)}.`);
+ for(const ship of state.ships)if(ship.ready_at>before.at&&ship.ready_at<=(state.observed_at??Date.now()/1000))changes.push(`Nave pronta: ${name(ship.hull_id)}.`);
  for(const notice of state.notices)if(!(before.notices??[]).includes(notice)&&!notice.startsWith('Pesquisa concluída:')&&!notice.startsWith('Construção concluída:'))changes.push(notice);
  return changes;
 }
