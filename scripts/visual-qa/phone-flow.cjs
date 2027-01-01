@@ -36,6 +36,8 @@ function phoneData(source,view,who='populated'){
  if(who==='poor'){for(const key of Object.keys(state.stocks))state.stocks[key]=40;Object.assign(state.capacities,{construction_slots_available:0,energy_generation:state.capacities.energy_consumption});state.population.available=0;}
  else for(const quote of u.buildings)if(quote.id==='manufacturing'||quote.id==='ore_extractor'&&view!=='shell')for(const key of Object.keys(quote.cost))quote.cost[key]=48217.4;
  if(view==='shell'&&who!=='poor'){state.construction=[];state.capacities.construction_slots_available=1;}
+ // A Stargrave moves only to another planet of its owner.
+ if(view==='stellar'){const {id,x,y,planet_index:index}=state.planets[1];u.players[0].planets.push({id,x,y,index,home:false});}
  // The longest line in the list of planets: a long name with long coordinates.
  if(view==='missions')Object.assign(a.planets[0],{x:-100,y:-100,index:12});
  // A Stargrave of another empire over a known planet, and an answer to "Calcular missão" with all that it may bring.
