@@ -53,7 +53,8 @@ function ArrivedOrders({ fleet, planetId, children }: { fleet: Fleet; planetId?:
 function ReadyHere() {
   const { state, activePlanetId } = useOutletContext<ShellContext>(), { locked, failed = [] } = useHeldFleets(state, activePlanetId);
   const here = readyHere(state, freeToGo(state, [...locked, ...failed], state.observed_at ?? Date.now() / 1000)), parked = here.filter(ship => state.fleets.some(fleet => fleet.ship_ids.includes(ship.id))).length;
-  return <p>{`Prontas em ${state.system.planet.name}: ${here.length}${parked ? `, com ${parked} de frotas paradas aqui` : ''}.`}</p>;
+  // Two lines of it still fit in a page of the smallest phone.
+  return <p style={{ lineHeight: 1.3 }}>{`Prontas em ${state.system.planet.name}: ${here.length}${parked ? `, com ${parked} de frotas paradas aqui` : ''}.`}</p>;
 }
 const shipCount = (n: number) => `${n} nave${n === 1 ? '' : 's'}`;
 /** Fleet cards that leave room for the panel: fewer on a phone, down to one on a short phone. */
@@ -109,6 +110,7 @@ export function FleetsView() {
     <ContentPages label="Dados da frota" resetKey={fleet.id}>
       {(phone ? refusal?.help ?? [] : refusal?.help ? [refusal.help.join(' ')] : []).map(step => <p className="ux-warning" role="status" data-page-title="Volta" key={step}>{step}</p>)}
       {refusal?.numbers && <p>{refusal.numbers}</p>}
+      <ReadyHere/>
       <dl className="installation-stats" aria-label="Viagem"><div><dt>Chegada</dt><dd>{inTransit ? duration(fleet.eta) : 'Chegou'}</dd></div>{fleet.fuel_reserve !== undefined && <div><dt>Combustível</dt><dd>{fmt(fleet.fuel_reserve, 1)}</dd></div>}<div><dt>Modo</dt><dd>{modeNames[fleet.mode] ?? label(catalog, fleet.mode)}</dd></div></dl>
       <p>{label(catalog, fleet.propulsion)}</p>
       <div className="fleet-composition" aria-label="Composição da frota">{catalog.ships.map(hull => { const count = members.filter(id => hullOf(id)?.id === hull.id).length; return count ? <span key={hull.id}>{count} × {hull.name}</span> : null; })}</div>
@@ -135,6 +137,7 @@ export function FleetsView() {
         <div className="fleet-actions"><Link className="button primary" to="/fleets?plan=1">Planejar missão</Link></div>
       </> : <>
         <div className="px-building-heading"><span className="installation-art"><ShipThumb hull={example}/></span><div><h2>Nenhuma frota</h2><span className="eyebrow">SEM NAVES</span></div></div>
+        <ReadyHere/>
         <p>Construa uma Horizon no Estaleiro. Quando ela ficar pronta, planeje sua primeira missão de exploração.</p>
         <div className="fleet-actions"><Link className="button primary" to="/shipyard">Construir minha primeira nave</Link></div>
       </>}</section>
