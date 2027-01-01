@@ -98,7 +98,7 @@ export const GUIDE_STEPS = [
  {id:'processor',title:'Amplie o Processador',text:'O nível 2 faz mais que o dobro de ligas e componentes. Você paga agora e ganha quando a obra terminar.',path:'/development?building=processor',cta:'Ver o Processador'},
  {id:'research',title:'Inicie uma pesquisa',text:'Ela continua com o jogo fechado. Engenharia energética dá energia para as próximas obras.',path:'/research?tech=energy_engineering',cta:'Ver a pesquisa'},
  {id:'mission',title:'Explore um sistema vizinho',text:'Toque em um sistema apagado perto do seu, planeje a missão com 1 Horizon, calcule e confirme. O combustível da ida e da volta é pago no envio.',path:'/galaxy',cta:'Abrir o mapa'},
- {id:'return',title:'Receba a nave de volta',text:'A Horizon volta sozinha. O sistema visitado já mostra seus planetas no mapa.',path:'/fleets',cta:'Ver a viagem'},
+ {id:'return',title:'Receba a nave de volta',text:'Depois de explorar, a Horizon volta sozinha, e o sistema visitado mostra seus planetas no mapa.',path:'/fleets',cta:'Ver a viagem'},
 ] as const;
 export type GuideStep = typeof GUIDE_STEPS[number];
 /** What the player chose in this browser. What is done comes from the server, but for the first step, which only looks at a screen. */

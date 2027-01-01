@@ -157,6 +157,10 @@ describe('what the guide says while it waits',()=>{
   view.rerender(shell(upTo('mission',{fleets:[way('RETURN')]})));expect(text()).toBe('A Horizon chega em casa em 2min. No mapa, toque na estrela que acendeu para ver os planetas.');expect(button().getAttribute('href')).toBe('/galaxy');
   act(()=>void vi.advanceTimersByTime(121000));expect(text()).toBe('A Horizon está chegando em casa.');
  });
+ it('promises no planets of a system when the mission was skipped and no ship was sent',()=>{
+  localStorage.setItem('starz.guide.v2.new-empire','{"skipped":["mission"]}');render(shell(upTo('research')));
+  expect(title()).toBe('Receba a nave de volta');expect(text()).toBe('Depois de explorar, a Horizon volta sozinha, e o sistema visitado mostra seus planetas no mapa.');
+ });
  it('does not take a Horizon that was called back for the one that explored',()=>{
   render(shell(upTo('mission',{ships:[horizon(),horizon(NOW-1,'b')],fleets:[flight('RETURN',{destination_x:0,destination_y:0,arrival_at:NOW+5}),flight('SURVEY',{id:'other',ship_ids:['b']})]})));expect(text()).toContain('em casa em 5min');
  });
