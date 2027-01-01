@@ -42,7 +42,7 @@ Descrever estoques, produção e logística atuais e separar a proposta Economy 
 
 ## 6. Regras e contratos atuais
 
-`IMPLEMENTED`: a produção considera `elapsed / 60`, percorre instalações em ordem determinística e limita processamento pelo esgotamento dos insumos. Para nível `n ≥ 1`, outputs e inputs escalam com `n × 1.08^(n−1)`; outputs recebem bônus `mining` ou `processing` e, quando aplicáveis, `alloy` ou `components`. Cobertura operacional limita os resultados. Não interpretar a ordem de processamento como um mercado instantâneo de receitas.
+`IMPLEMENTED`: a produção considera `elapsed / 60`, calcula o ritmo de todas as instalações juntas e limita o processamento pelo esgotamento dos insumos. O ritmo só muda quando um estoque acaba ou enche, e o resultado é o mesmo em um passo ou em muitos. Quando duas instalações disputam um insumo zerado, a primeira pelo ID recebe antes. Para nível `n ≥ 1`, outputs e inputs escalam com `n × 1.08^(n−1)`; outputs recebem bônus `mining` ou `processing` e, quando aplicáveis, `alloy` ou `components`. Cobertura operacional limita os resultados. Não interpretar a ordem de processamento como um mercado instantâneo de receitas.
 
 Energia gerada recebe `1 + energy`; demanda divide por `1 + energy_efficiency`. Demanda de trabalhadores divide por `1 + workforce`; tripulações comprometidas reduzem população disponível. Cobertura combina oferta/demanda de energia e trabalhadores. Indústria é capacidade/requisito: não é um multiplicador universal de velocidade.
 
@@ -65,7 +65,11 @@ População tem recrutamento pago e limite influenciado por `civil_district` e `
 - `storage_depot` (Armazém planetário) multiplica todos os tetos por 1,6 a cada nível.
 - A tecnologia `storage` multiplica por 1,7 a cada nível, sobre o resultado.
 - A produção local para no teto. Carga entregue por frota, saque ou comércio pode ficar acima; o excedente é mantido e só impede a produção até ser gasto.
-- Um processador com todas as saídas cheias para e não consome insumos, exceto quando outra instalação ativa consome uma de suas saídas.
+- Um processador com todas as saídas cheias faz só o que as outras instalações usam naquele momento. Se ninguém usa, ele para e não consome insumos. Uma instalação parada não conta como uso. (01/01/2027; antes, bastava existir outra instalação que usasse a saída.)
+  - Com uma saída cheia e outra com espaço, ele trabalha normalmente, e o que não cabe se perde.
+  - Se várias instalações fazem a mesma saída cheia, a primeira pelo ID faz o que é usado, e as seguintes só o que falta.
+  - Uma cadeia para do fim para o começo. Um ciclo de receitas que ninguém usa fica parado.
+- Um processador sem estoque de um insumo trabalha com o que o planeta produz dele na hora, também quando quem produz é outro processador.
 - Antes, o teto era 100.000 por recurso e cortava também as entregas.
 - Energia continua sendo capacidade instantânea, sem estoque. Baterias foram avaliadas e descartadas em 16/11/2026: geração e demanda são constantes, então um estoque encheria ou esvaziaria uma vez e não teria função. Reabrir só se surgir consumo ou geração variável no tempo.
 
