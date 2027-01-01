@@ -108,6 +108,14 @@ describe('Diplomacia',()=>{
   change({players:[player('b'),player('a',{proposal:'a',proposal_status:'allied'})]});
   expect(screen.getByRole('heading',{name:'Império b'})).toBeTruthy();
  });
+ it('has the peace off while the relation is neutral, with the reason',()=>{
+  mount({players:[player('other')]});expect(button('Propor paz')).toBeDisabled();expect(screen.getByText('A relação já é neutra.')).toBeTruthy();
+ });
+ it('counts the planets from 1, and names those that a report names',()=>{
+  const world=(id:string,x:number,index:number)=>({id,x,y:0,index,home:false});
+  mount({players:[player('other',{planets:[world('a',1,0),world('planet-a',2,2),world('c',3,1)]})],intelligence:[observation('a')],battles:[battle(),battle({planet_id:'c',planet_name:'órbita planetária'})]});
+  expect(screen.getByText(/^Mundos conhecidos/)).toHaveTextContent('Mundos conhecidos: Mundo a · 1:0 · P1, Mundo A · 2:0 · P3, 3:0 · P2');
+ });
  it('shows the refusal of the server and asks for the new state',async()=>{
   mock.api.mockRejectedValue(new Error('Império sob proteção.'));const {setFeedback}=mount({players:[player('other')]});
   fireEvent.click(button('Propor aliança'));await waitFor(()=>expect(setFeedback).toHaveBeenCalledWith({kind:'error',message:'Império sob proteção.'}));
@@ -189,6 +197,36 @@ describe('Relatórios',()=>{
   mount({reports:[{at:until,message:'Entrega concluída.'}]},{tab:'reports'});expect(screen.getByText('Nenhuma observação coletada.')).toBeTruthy();
   fireEvent.click(screen.getByRole('tab',{name:'Batalhas (0)'}));expect(screen.getByText('Nenhuma batalha registrada.')).toBeTruthy();
   fireEvent.click(screen.getByRole('tab',{name:'Diário'}));expect(screen.getByText(/Entrega concluída/)).toBeTruthy();
+ });
+ it('opens the diary from the market, where a delivery is written, and keeps the kind that was open last',()=>{
+  mount({market:[offer('one')],reports:[{at:until,message:'Contrato comercial entregue: Componentes 9.'}]},{tab:'market'});
+  fireEvent.click(screen.getByRole('link',{name:/Acompanhar entregas/}));
+  expect(screen.getByRole('tab',{name:'Diário'})).toHaveAttribute('aria-selected','true');expect(screen.getByText(/Contrato comercial entregue/)).toBeVisible();
+  const areas=within(screen.getByRole('navigation',{name:'Relações imperiais'}));
+  fireEvent.click(screen.getByRole('tab',{name:'Batalhas (0)'}));expect(screen.getByRole('tab',{name:'Diário'})).toHaveAttribute('aria-selected','false');
+  fireEvent.click(areas.getByRole('link',{name:'Mercado'}));fireEvent.click(areas.getByRole('link',{name:'Relatórios'}));
+  expect(screen.getByRole('tab',{name:'Batalhas (0)'})).toHaveAttribute('aria-selected','true');
+ });
+ it('names what a battle and a bombardment took, and shows only what the report holds',()=>{
+  const defense={id:'d',type:'point_defense',hp:5};
+  mount({battles:[battle({attacker_losses:['x','y'],defender_losses:['z'],rounds:[]}),battle({kind:'stellar_bombardment',outcome:'resolved',at:until-9,defenses_before:[defense],infrastructure_losses:{civil_lab:7,refinery:1}})]},{tab:'reports',route:'/relations?tab=reports&report=battles'});
+  const stats=()=>screen.getByLabelText('Resultado').textContent;
+  expect(stats()).toContain('Naves perdidas3');expect(screen.getByText('Naves perdidas: atacante 2, defensor 1.')).toBeTruthy();expect(screen.queryByText(/^Níveis destruídos:/)).toBeNull();
+  fireEvent.click(card(/bombardeio/));expect(stats()).toContain('Níveis destruídos8');expect(stats()).toContain('Defesas perdidas1');expect(stats()).not.toMatch(/Naves|Rodadas/);
+  expect(screen.getByText(/^Níveis destruídos:.* × 7, .* × 1\.$/)).toBeTruthy();expect(screen.queryByText(/^Naves perdidas/)).toBeNull();
+  fireEvent.click(button('Abrir relatório'));const report=within(screen.getByRole('dialog',{name:'Relatório de batalha'}));
+  expect(report.getByText(/^Níveis destruídos:.* × 7, .* × 1\.$/)).toBeTruthy();expect(report.queryByText(/naves perdidas/)).toBeNull();
+ });
+ it('counts the planet of a report from 1',()=>{
+  mount({intelligence:[observation('a')],battles:[battle({coordinates:[1,2,3]})]},{tab:'reports'});
+  expect(screen.getByText('INTELIGÊNCIA · 1:2 · P4')).toBeTruthy();expect(screen.getByText(/^1:2 · P4 · coleta/)).toBeTruthy();fireEvent.click(button('Abrir relatório'));
+  expect(within(screen.getByRole('dialog')).getByText(/1:2 · P4 · qualidade/)).toBeTruthy();expect(document.body.textContent).not.toContain('1:2:3');cleanup();
+  mount({battles:[battle({coordinates:[1,2,3]})]},{tab:'reports',route:'/relations?tab=reports&report=battles'});
+  expect(screen.getByText('ATAQUE DE FROTA · 1:2 · P4')).toBeTruthy();fireEvent.click(button('Abrir relatório'));expect(within(screen.getByRole('dialog')).getByText(/^Planeta: Mundo A · 1:2 · P4\.$/)).toBeTruthy();
+ });
+ it('shows no word of the program for a result or a relation that it does not know',()=>{
+  expect(battleResult(battle({outcome:'operational'}),'me').text).toBe('Resultado não informado');
+  mount({players:[player('other',{status:'operational'})]});expect(document.body.textContent).not.toContain('operational');
  });
  it('gives the result from the side of the player',()=>{
   expect(battleResult(battle(),'me').text).toBe('Vitória');expect(battleResult(battle(),'other').text).toBe('Derrota');

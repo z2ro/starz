@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { fmt, label } from '../../app/format';
 import { Tabs } from '../../components/ui/Tabs';
 import { ContentPages } from '../../pixel-command/ContentPages';
@@ -15,8 +15,12 @@ import { battleKeys, battleKind, battleLosses, battlePlace, battleResult, spot, 
 const gone = <Gone title="Relatório arquivado">Relatórios novos tomaram o lugar deste. Escolha outro na lista.</Gone>;
 const sum = (units: { type: string }[] | undefined, catalog: Catalog) => { const types = [...new Set((units ?? []).map(unit => unit.type))]; return types.map(id => `${units!.filter(unit => unit.type === id).length} × ${label(catalog, id)}`).join(', ') || 'nenhuma'; };
 
+const kinds = ['intelligence', 'battles', 'diary'] as const;
 export function ReportsBoard({ universe, catalog, now }: { universe: Universe; catalog: Catalog; now: number }) {
-  const [kind, setKind] = useState<'intelligence' | 'battles' | 'diary'>('intelligence');
+  // A link opens one of the three with `report`; without it the last one stays.
+  const [params, setParams] = useSearchParams(), wanted = kinds.find(id => id === params.get('report')), [kept, keep] = useState<typeof kinds[number]>('intelligence'), kind = wanted ?? kept;
+  if (kind !== kept) keep(kind);
+  const setKind = (report: string) => setParams({ tab: 'reports', report }, { replace: true });
   const intelligence = universe.intelligence ?? [], battles = universe.battles ?? [], diary = universe.reports ?? [];
   return <>
     <Tabs label="Tipo de relatório" value={kind} onChange={setKind} items={[{ id: 'intelligence', label: `Inteligência (${intelligence.length})` }, { id: 'battles', label: `Batalhas (${battles.length})` }, { id: 'diary', label: 'Diário' }]}/>
