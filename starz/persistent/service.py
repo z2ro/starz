@@ -9,7 +9,7 @@ from math import ceil
 from time import time
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -321,6 +321,34 @@ class PersistentStore:
             self.report(e, message)
         self.save(session, other.id, e)
         session.flush()
+        if again:
+            lines = select(m.Notice).where(m.Notice.empire_id == other.id)
+            notice = session.scalar(lines.where(m.Notice.message == message).order_by(m.Notice.sequence.desc()).limit(1))
+            if notice:
+                notice.sequence = session.scalar(select(func.max(m.Notice.sequence)).where(m.Notice.empire_id == other.id)) + 1
+                notice.created_at = utc(e.state.last_updated)
+                session.flush()
+
+    def allies(self, session, empire):
+        """The empires that are allied to this one at this moment."""
+        rows = session.scalars(select(m.UniverseOrder.payload).where(
+            m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy',
+            m.UniverseOrder.payload['parties'].contains([str(empire.id)]), m.UniverseOrder.payload['status'].astext == 'allied'))
+        return {UUID(party) for row in rows for party in row['parties']} - {empire.id}
+
+    def tell_allies(self, session, universe_id, now, lines):
+        """Write a line in the diary of each of these empires. One that cannot be brought forward stops nobody else."""
+        for id, message in sorted(lines.items()):
+            try:
+                with session.begin_nested():
+                    e = self.engines(session, universe_id, now, only={id})[str(id)]
+                    self.report(e, message)
+                    self.save(session, id, e)
+                    session.flush()
+            except Exception as error:
+                if set_aside.database_failed(error): raise
+                session.expire_all()
+                set_aside.logger.error(f'Empire {id} cannot read of its ally.', exc_info=error)
 
     def diplomacy(self, session, empire, e, target, intent):
         other = session.get(m.Empire, UUID(target))
@@ -346,13 +374,22 @@ class PersistentStore:
         else: raise DataValidationError('Ação diplomática desconhecida.')
         if relation: relation.payload = payload
         else: session.add(m.UniverseOrder(universe_id=empire.universe_id, empire_id=empire.id,kind='diplomacy',payload=payload,resolved=True))
-        self.report(e, f'Diplomacia com {other.name}: {wording.RELATIONS[payload["status"]]}.')
         if payload != before:
+            own = before['proposal'] == str(empire.id)
+            # "tell" finds the answer of an empire by the first words of this line.
+            self.report(e, f'Diplomacia com {other.name}: {wording.diplomatic_act(None, intent, before, own)}')
             self.tell(session, other, empire, e.state.last_updated,
-                      wording.diplomatic_act(empire.name, intent, before, before['proposal'] == str(empire.id)))
+                      wording.diplomatic_act(empire.name, intent, before, own))
         if before['status'] == 'war' and payload['status'] != 'war':
             from .stargrave import end_war
             end_war(self, session, empire, e, other)
+        if (before['status'] == 'war') != (payload['status'] == 'war'):
+            act, sides = 'war' if payload['status'] == 'war' else 'peace', ((empire, other), (other, empire))
+            friends = {side.id: self.allies(session, side) - {enemy.id} for side, enemy in sides}
+            self.tell_allies(session, empire.universe_id, e.state.last_updated, {
+                ally: wording.allied_act(act, [side.name for side, _ in sides if ally in friends[side.id]],
+                                         next(enemy.name for side, enemy in sides if ally in friends[side.id]))
+                for ally in friends[empire.id] | friends[other.id]})
         return payload
 
     def relation(self, session, a, b):

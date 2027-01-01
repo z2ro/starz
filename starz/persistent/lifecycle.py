@@ -102,6 +102,8 @@ def extinguish(store, session, account, now):
             if order.kind == 'market':
                 order.payload = {**order.payload, 'status': 'cancelled'}
     session.flush()
+    store.tell_allies(session, empire.universe_id, now, dict.fromkeys(
+        store.allies(session, empire), f'O império de {empire.name}, seu aliado, foi extinto.'))
     session.execute(delete(m.UniverseOrder).where(
         m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy',
         m.UniverseOrder.payload['parties'].contains([str(empire.id)])))

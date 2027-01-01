@@ -2,7 +2,6 @@
 from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal
 from math import ceil
 
-RELATIONS = {'war': 'em guerra', 'allied': 'aliança', 'neutral': 'neutro'}
 MODULES = {'containment': 'Contenção', 'shielding': 'Escudos', 'control': 'Controle', 'propulsion': 'Propulsão', 'weapons': 'Armamentos'}
 MISSIONS = {'MOVE': 'reposicionamento', 'REINFORCE': 'reforço', 'SURVEY': 'exploração', 'COLONIZE': 'colonização',
             'TRANSPORT': 'transporte', 'ATTACK': 'ataque', 'ESPIONAGE': 'espionagem', 'RECON': 'reconhecimento',
@@ -74,20 +73,36 @@ def _offer(relation, proposed):
 
 
 def diplomatic_act(name, intent, before, own):
-    """What the other side reads of an act that changed the relation ``before``.
+    """What the other side reads of an act that changed the relation ``before``. Without a name: what the one who acts reads.
 
     ``own``: the proposal that was open, if any, came from the empire that acts now.
     """
+    name, your, to = (name, 'sua ', ' a você') if name else ('você', '', '')
     status, proposed = before['status'], before.get('proposal_status', 'allied')
     pending = _offer(status, proposed)
     if intent == 'accept':
         end = {'war': ' A guerra acabou.', 'allied': ' A aliança acabou.' if proposed == 'neutral' else ''}
-        return f'{name} aceitou a sua proposta de {pending}.{end.get(status, "")}'
+        return f'{name} aceitou a {your}proposta de {pending}.{end.get(status, "")}'
     if intent == 'war':
         if status != 'war':
-            return f'{name} {"rompeu a aliança e " if status == "allied" else ""}declarou guerra a você.'
-        return f'{name} {"retirou a" if own else "recusou a sua"} proposta de {pending}. A guerra continua.'
+            return f'{name} {"rompeu a aliança e " if status == "allied" else ""}declarou guerra{to}.'
+        return f'{name} {"retirou a " if own else f"recusou a {your}"}proposta de {pending}. A guerra continua.'
     offer = _offer(status, 'allied' if intent == 'propose' else 'neutral')
     article = {'aliança': 'uma', 'paz': 'a', 'fim da aliança': 'o'}[offer]
-    replaced = f', no lugar da sua proposta de {pending}' if before['proposal'] and not own else ''
+    replaced = f', no lugar da {your}proposta de {pending}' if before['proposal'] and not own else ''
     return f'{name} propôs {article} {offer}{replaced}.'
+
+
+def allied_act(act, friends, enemy):
+    """What an ally reads of a war or a peace. ``friends``: one of the two sides, or both, when the reader is allied to both."""
+    one, many = {'war': ('entrou em guerra', 'entraram em guerra'), 'peace': ('fez as pazes', 'fizeram as pazes')}[act]
+    if len(friends) == 2:
+        return f'Seus aliados {" e ".join(friends)} {many}.'
+    return f'Seu aliado {friends[0]} {one} com {enemy}.'
+
+
+def stargrave_lost(own, other, where, wait):
+    """What the owner of a destroyed Stargrave reads, and who destroyed it."""
+    event = f'Sua Stargrave foi destruída por {other} em {where}.' if own else f'Você destruiu a Stargrave de {other} em {where}.'
+    return (f'{event} O núcleo selado ficou em órbita: depois de {duration(wait)}, '
+            'o dono do planeta pode reivindicar ou conquistar a custódia dele.')
