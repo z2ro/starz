@@ -38,18 +38,20 @@ const unlocked=()=>act(()=>new Promise(done=>setTimeout(done,750)));
 describe('the orders that the server takes',()=>{
  const on=(change:Change)=>{const {main,others}=diplomacyOrders(player('other',change));return {main:main?.name,off:[main,...others].flatMap(order=>order?.refused?[order.intent]:[])};};
  it.each([
-  ['neutral',{},'Propor aliança',['accept']],
+  ['neutral',{},'Propor aliança',['accept','neutral']],
+  ['neutral with a peace proposed',{proposal:'me',proposal_status:'neutral'},undefined,['accept','neutral']],
   ['alliance sent',{proposal:'me',proposal_status:'allied'},undefined,['accept']],
   ['alliance received',{proposal:'other',proposal_status:'allied'},'Aceitar aliança',[]],
   ['allied',{status:'allied'},undefined,['accept']],
   ['war',{status:'war'},'Propor paz',['accept']],
   ['peace received in a war',{status:'war',proposal:'other',proposal_status:'neutral'},'Aceitar paz',[]],
-  ['protected',{protected_until:until},'Propor aliança',['accept','war']],
+  ['protected',{protected_until:until},'Propor aliança',['accept','neutral','war']],
  ] as [string,Change,string|undefined,string[]][])('%s',(_,change,main,off)=>expect(on(change)).toEqual({main,off}));
  it('says what a new order does to the pending proposal and to the relation',()=>{
   const note=(change:Change,intent:string)=>{const {main,others}=diplomacyOrders(player('other',change));return [main,...others].find(order=>order?.intent===intent)?.note;};
   expect(note({proposal:'other',proposal_status:'allied'},'neutral')).toBe('Substitui a proposta recebida.');
   expect(note({proposal:'me',proposal_status:'allied'},'neutral')).toBe('Substitui sua proposta de aliança.');
+  expect(note({},'neutral')).toBe('A relação já é neutra.');expect(note({status:'allied'},'neutral')).toBe('Se aceita, encerra a aliança.');
   expect(note({status:'allied'},'war')).toBe('Rompe a aliança agora.');
  });
 });
@@ -92,8 +94,8 @@ describe('Diplomacia',()=>{
   let arrive=()=>{};mock.refreshed.mockReturnValue(new Promise<void>(done=>{arrive=done;}));
   mount({players:[player('other')]});act(()=>{button('Propor aliança').click();button('Propor aliança').click();});
   expect(sent()).toEqual([['/api/universe/diplomacy',{planet_id:'owned',target:'other',intent:'propose'}]]);
-  await unlocked();expect(button('Propor paz')).toBeDisabled();
-  await act(async()=>arrive());await waitFor(()=>expect(button('Propor paz')).toBeEnabled());
+  await unlocked();expect(button('Declarar guerra')).toBeDisabled();
+  await act(async()=>arrive());await waitFor(()=>expect(button('Declarar guerra')).toBeEnabled());
  });
  it('gives the order to the empire on the screen after a change of page',async()=>{
   mount({players:Array.from({length:30},(_,i)=>player(String(i+10)))});
@@ -108,7 +110,7 @@ describe('Diplomacia',()=>{
  });
  it('shows the refusal of the server and asks for the new state',async()=>{
   mock.api.mockRejectedValue(new Error('Império sob proteção.'));const {setFeedback}=mount({players:[player('other')]});
-  fireEvent.click(button('Propor paz'));await waitFor(()=>expect(setFeedback).toHaveBeenCalledWith({kind:'error',message:'Império sob proteção.'}));
+  fireEvent.click(button('Propor aliança'));await waitFor(()=>expect(setFeedback).toHaveBeenCalledWith({kind:'error',message:'Império sob proteção.'}));
   await waitFor(()=>expect(mock.refreshed).toHaveBeenCalledWith({queryKey:['universe']}));expect(setFeedback).toHaveBeenCalledTimes(1);
  });
  it('tells loading, failure and nobody known apart',()=>{
