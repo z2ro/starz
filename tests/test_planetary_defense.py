@@ -48,8 +48,8 @@ class DefenseRules(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import patch
         from starz.persistent.service import PersistentStore
-        e=self.engine();home=e.state.planet_id;e.state.planets=[{'id':home,'x':0,'y':0},{'id':'colony','x':0,'y':0}]
-        e.state.stocks_by_planet={home:e.state.stocks,'colony':{'raw_ore':0}};before=e.state.stocks['raw_ore'];e.state.fleets=[{'id':'returning','ship_ids':[],'status':'ARRIVED'}]
+        e=self.engine();home=e.state.planet_id;e.state.planets=[{'id':home,'x':0,'y':0,'planet_index':0},{'id':'colony','x':0,'y':0,'planet_index':1}]
+        e.state.stocks_by_planet={home:e.state.stocks,'colony':{'raw_ore':0}};before=e.state.stocks['raw_ore'];e.state.fleets=[{'id':'returning','name':'TRANSPORT · 1 naves','x':0,'y':0,'ship_ids':[],'status':'ARRIVED'}]
         order=SimpleNamespace(empire_id='owner',kind='mission',payload={'fleet_id':'returning','mission':'RETURN','origin':[0,0],'origin_planet':'colony','cargo':{'raw_ore':25}})
         store=PersistentStore(None,self.catalog)
         with patch.object(store,'save'):store.resolve(None,order,{'owner':e})

@@ -28,7 +28,7 @@ const relations: Record<string, { text: string; icon: PixelIconName }> = {
 };
 export function relationOf(player: Player) {
   const { status, proposal, proposal_status } = player.relation as Relation;
-  return { status, ...(relations[status] ?? { text: status, icon: 'planet' as const }), offer: proposal_status === 'neutral' ? 'paz' : 'aliança', received: proposal === player.id, sent: !!proposal && proposal !== player.id };
+  return { status, ...(relations[status] ?? { text: 'Não informada', icon: 'planet' as const }), offer: proposal_status === 'neutral' ? 'paz' : 'aliança', received: proposal === player.id, sent: !!proposal && proposal !== player.id };
 }
 
 export type Order = { intent: 'propose' | 'accept' | 'war' | 'neutral'; name: string; note: string; refused?: boolean };
@@ -36,11 +36,13 @@ export type Order = { intent: 'propose' | 'accept' | 'war' | 'neutral'; name: st
 export function diplomacyOrders(player: Player): { main?: Order; others: Order[] } {
   const { status, offer, received, sent } = relationOf(player), war = status === 'war', allied = status === 'allied';
   const pending = (kind: string) => received ? 'Substitui a proposta recebida.' : sent ? offer === kind ? 'Já proposta: aguarda resposta.' : `Substitui sua proposta de ${offer}.` : undefined;
+  // The server takes it also when nothing would change. With an alliance proposed it still does something: it takes that proposal away.
+  const noWar = status === 'neutral' && !(offer === 'aliança' && (received || sent));
   const orders: Order[] = [
     received ? { intent: 'accept', name: `Aceitar ${offer}`, note: offer === 'paz' ? 'A relação passa a neutra.' : 'Vocês passam a ser aliados.' }
       : { intent: 'accept', name: 'Aceitar proposta', note: 'Nenhuma proposta recebida.', refused: true },
     { intent: 'propose', name: 'Propor aliança', note: pending('aliança') ?? (allied ? 'Vocês já são aliados.' : 'Vale quando a outra parte aceitar.') },
-    { intent: 'neutral', name: 'Propor paz', note: pending('paz') ?? (war ? 'A guerra acaba quando a outra parte aceitar.' : allied ? 'Se aceita, encerra a aliança.' : 'A relação já é neutra.') },
+    { intent: 'neutral', name: 'Propor paz', note: pending('paz') ?? (war ? 'A guerra acaba quando a outra parte aceitar.' : 'Se aceita, encerra a aliança.'), ...(noWar && { note: 'A relação já é neutra.', refused: true }) },
     player.protected_until ? { intent: 'war', name: 'Declarar guerra', note: `Sob proteção até ${stamp(player.protected_until)}.`, refused: true }
       : { intent: 'war', name: war ? 'Manter guerra' : 'Declarar guerra', note: war ? received ? 'Recusa a proposta recebida.' : sent ? 'Retira a sua proposta.' : 'A guerra já está em curso.' : allied ? 'Rompe a aliança agora.' : 'Libera ataques dos dois lados agora.' },
   ];
@@ -53,12 +55,28 @@ export function battleResult(battle: BattleReport, empireId: string): { text: st
   if (battle.outcome === 'draw') return { text: 'Sem vencedor' };
   const side = battle.attacker === empireId ? 'attacker' : battle.defender === empireId ? 'defender' : undefined;
   if (battle.outcome === 'attacker' || battle.outcome === 'defender') return side ? side === battle.outcome ? { text: 'Vitória', tone: 'good' } : { text: 'Derrota', tone: 'bad' } : { text: battle.outcome === 'attacker' ? 'Atacante venceu' : 'Defensor venceu' };
-  return { text: battle.outcome === 'resolved' ? battle.kind === 'stellar_bombardment' ? 'Bombardeio concluído' : 'Salva resolvida' : battle.outcome };
+  return { text: battle.outcome === 'resolved' ? battle.kind === 'stellar_bombardment' ? 'Bombardeio concluído' : 'Salva resolvida' : 'Resultado não informado' };
 }
 const battleKinds: Record<string, { name: string; short: string }> = { fleet: { name: 'Ataque de frota', short: 'frota' }, stellar_bombardment: { name: 'Bombardeio estelar', short: 'bombardeio' } };
 export const battleKind = (battle: BattleReport) => battleKinds[battle.kind] ?? { name: 'Salva estratégica', short: 'mísseis' };
 /** Reports from before the server named the planet have no name. */
 export const battlePlace = (battle: BattleReport) => battle.planet_name ?? 'Planeta não informado';
+/** Ships that both sides lost, levels of installations and defenses that fell: only what the report holds. */
+export function battleLosses(battle: BattleReport) {
+  const { attacker_losses: attacker, defender_losses: defender, infrastructure_losses: levels } = battle;
+  return {
+    ships: attacker || defender ? { attacker: attacker?.length ?? 0, defender: defender?.length ?? 0 } : undefined,
+    levels: levels && Object.values(levels).reduce((n, count) => n + count, 0),
+    defenses: battle.defenses_before.filter(unit => !battle.defenses_after.some(after => after.id === unit.id)),
+  };
+}
+/** Where a planet is. The map, the names and this count the planets of a system from 1; the server counts them from 0. */
+export const spot = ([x, y, index]: number[]) => `${x}:${y}${index === undefined ? '' : ` · P${index + 1}`}`;
+/** The name of a planet of somebody else, when a report of the player has it. */
+export const reportedName = ({ intelligence, battles }: Pick<Universe, 'intelligence' | 'battles'>, planetId: string) =>
+  intelligence?.find(report => report.planet_id === planetId)?.planet_name
+  // The orbit of a planet of a third empire has no name in a battle.
+  ?? battles?.find(battle => battle.planet_id === planetId && battle.planet_name !== 'órbita planetária')?.planet_name;
 /** Battles have no id and new ones enter at the front, so equal ones are counted from the oldest. */
 export function battleKeys(battles: BattleReport[]) {
   const seen = new Map<string, number>();

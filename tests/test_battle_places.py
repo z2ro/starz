@@ -35,7 +35,7 @@ class BattlePlaces(many_fixtures.Universe):
         for empire in (a, b):
             universe = self.state(empire)['universe']
             self.assertEqual({key: universe['battles'][0].get(key) for key in expected}, expected)
-            self.assertTrue(any(f'Batalha em {name}:' in line['message'] for line in universe['reports']))
+            self.assertTrue(any(f'Batalha em {name} ({place[0]}:{place[1]}):' in line['message'] for line in universe['reports']))
 
     def test_an_attack_and_a_bombardment_of_a_planet(self):
         a, b, unit, planet = self.besieged()

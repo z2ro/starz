@@ -20,7 +20,7 @@ from tests.universe_state import SettledStore, new_engine
 
 def raw_lines(db,catalog):
     """Lines of the diary with an id of the catalog, a word of the program, a brace or a timestamp."""
-    program={*wording.RELATIONS,*wording.MODULES,*wording.MISSIONS,*wording.OPERATIONS}.union(*catalog.items.values())
+    program={'war','allied','neutral',*wording.STARGRAVE_ORDERS,*wording.MODULES,*wording.MISSIONS,*wording.OPERATIONS}.union(*catalog.items.values())
     raw=re.compile(r'[{}\[\]]|\d{5,}|(?<!\w)(?:'+'|'.join(map(re.escape,program))+r')(?!\w)')
     with Session(db) as session:
         lines=set(session.scalars(select(m.Notice.message)));names=set(session.scalars(select(m.Empire.name)))

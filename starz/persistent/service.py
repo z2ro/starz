@@ -9,7 +9,7 @@ from math import ceil
 from time import time
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
-from sqlalchemy import and_, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -321,6 +321,34 @@ class PersistentStore:
             self.report(e, message)
         self.save(session, other.id, e)
         session.flush()
+        if again:
+            lines = select(m.Notice).where(m.Notice.empire_id == other.id)
+            notice = session.scalar(lines.where(m.Notice.message == message).order_by(m.Notice.sequence.desc()).limit(1))
+            if notice:
+                notice.sequence = session.scalar(select(func.max(m.Notice.sequence)).where(m.Notice.empire_id == other.id)) + 1
+                notice.created_at = utc(e.state.last_updated)
+                session.flush()
+
+    def allies(self, session, empire):
+        """The empires that are allied to this one at this moment."""
+        rows = session.scalars(select(m.UniverseOrder.payload).where(
+            m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy',
+            m.UniverseOrder.payload['parties'].contains([str(empire.id)]), m.UniverseOrder.payload['status'].astext == 'allied'))
+        return {UUID(party) for row in rows for party in row['parties']} - {empire.id}
+
+    def tell_each(self, session, universe_id, now, lines):
+        """Write a line in the diary of each of these empires. One that cannot be written stops nothing else."""
+        for id, message in sorted(lines.items()):
+            try:
+                with session.begin_nested():
+                    e = self.engines(session, universe_id, now, only={id})[str(id)]
+                    self.report(e, message)
+                    self.save(session, id, e)
+                    session.flush()
+            except Exception as error:
+                if set_aside.database_failed(error): raise
+                session.expire_all()
+                set_aside.logger.error(f'Empire {id} cannot read a line of its diary: {message}', exc_info=error)
 
     def diplomacy(self, session, empire, e, target, intent):
         other = session.get(m.Empire, UUID(target))
@@ -346,13 +374,22 @@ class PersistentStore:
         else: raise DataValidationError('Ação diplomática desconhecida.')
         if relation: relation.payload = payload
         else: session.add(m.UniverseOrder(universe_id=empire.universe_id, empire_id=empire.id,kind='diplomacy',payload=payload,resolved=True))
-        self.report(e, f'Diplomacia com {other.name}: {wording.RELATIONS[payload["status"]]}.')
         if payload != before:
+            own = before['proposal'] == str(empire.id)
+            # "tell" finds the answer of an empire by the first words of this line.
+            self.report(e, f'Diplomacia com {other.name}: {wording.diplomatic_act(None, intent, before, own)}')
             self.tell(session, other, empire, e.state.last_updated,
-                      wording.diplomatic_act(empire.name, intent, before, before['proposal'] == str(empire.id)))
+                      wording.diplomatic_act(empire.name, intent, before, own))
         if before['status'] == 'war' and payload['status'] != 'war':
             from .stargrave import end_war
             end_war(self, session, empire, e, other)
+        if (before['status'] == 'war') != (payload['status'] == 'war'):
+            act, sides = 'war' if payload['status'] == 'war' else 'peace', ((empire, other), (other, empire))
+            friends = {side.id: self.allies(session, side) - {enemy.id} for side, enemy in sides}
+            self.tell_each(session, empire.universe_id, e.state.last_updated, {
+                ally: wording.allied_act(act, [side.name for side, _ in sides if ally in friends[side.id]],
+                                         next(enemy.name for side, enemy in sides if ally in friends[side.id]))
+                for ally in friends[empire.id] | friends[other.id]})
         return payload
 
     def relation(self, session, a, b):
@@ -483,7 +520,7 @@ class PersistentStore:
         f={'id':fid,'name':f'{mission} · {len(ids)} naves','ship_ids':ids,'x':origin[0],'y':origin[1],'destination_x':tx,'destination_y':ty,'status':'TRANSIT','mission':'SURVEY' if mission=='SURVEY' else 'COLONIZE' if mission=='COLONIZE' else 'MOVE','target_planet_index':data.get('planet_index') if mission=='COLONIZE' else None,'colonization_population':e.colonization_rules.population if mission=='COLONIZE' else None,'colonization_origin_planet_id':s.planet_id if mission=='COLONIZE' else None,'origin_planet_id':source['id'] if source else next((f.get('origin_planet_id') for f in old if f.get('origin_planet_id')),None),'fuel_reserve':reserve,'departure_at':now,'arrival_at':now+duration,'propulsion':ships[0]['propulsion_id'],'mode':'NORMAL','fuel_cost':fuel}
         s.fleets.append(f)
         s.universe.setdefault('fleet_planets',{})[fid]=None
-        order=m.UniverseOrder(id=uuid4(),universe_id=empire.universe_id,empire_id=empire.id,kind='mission',payload={'fleet_id':fid,'mission':mission,'target':str(target.id) if target else None,'cargo':cargo,'origin':list(origin),'origin_planet':f['origin_planet_id'],'departure_planet':leaves,'duration':duration,'fuel':fuel,'combat':combat,'chain_id':fid,'interdiction_applied':False,**({'project_id':str(stellar_shipment[0].id),'module_ids':[str(u.id) for u in stellar_shipment[2]]} if stellar_shipment else {})},due_at=utc(now+duration),resolved=False)
+        order=m.UniverseOrder(id=uuid4(),universe_id=empire.universe_id,empire_id=empire.id,kind='mission',payload={'fleet_id':fid,'ships':len(ids),'mission':mission,'target':str(target.id) if target else None,'cargo':cargo,'origin':list(origin),'origin_planet':f['origin_planet_id'],'departure_planet':leaves,'duration':duration,'fuel':fuel,'combat':combat,'chain_id':fid,'interdiction_applied':False,**({'project_id':str(stellar_shipment[0].id),'module_ids':[str(u.id) for u in stellar_shipment[2]]} if stellar_shipment else {})},due_at=utc(now+duration),resolved=False)
         if core_plan:order.payload={**order.payload,'operation_id':core_plan['operation_id']}
         if colony_modules:order.payload={**order.payload,'module_ids':[str(module.id) for module in colony_modules]}
         session.add(order)
@@ -585,8 +622,8 @@ class PersistentStore:
                 observed=[stellar_target]
                 observation={'planet_id':str(target.id),'planet_name':physical.name,'coordinates':[star.x,star.y,target.planet_index]}
             intelligence=gather_intelligence(e,target_engine,ships,mission,stellar_units=observed,observation=observation)
-            self.report(e,f"Inteligência de {intelligence['planet_name']}: qualidade {intelligence['quality']}/3. Consulte Registros.")
-            if intelligence['detected']:self.report(target_engine,f"Reconhecimento de {session.get(m.Empire,order.empire_id).name} detectado em {intelligence['planet_name']}. Reveja suas defesas.")
+            self.report(e,f"Inteligência de {wording.place(intelligence['planet_name'],intelligence['coordinates'])}: qualidade {intelligence['quality']}/3. Consulte Registros.")
+            if intelligence['detected']:self.report(target_engine,f"Reconhecimento de {session.get(m.Empire,order.empire_id).name} detectado em {wording.place(intelligence['planet_name'],intelligence['coordinates'])}. Reveja suas defesas.")
         elif mission=='ATTACK' and target:
             # War follows the actual orbital opponent, never an unrelated planet owner.
             if target_engine and lifecycle.may_harm(self,session,order.empire_id,opponent_id,e.state.last_updated):
@@ -626,7 +663,10 @@ class PersistentStore:
                 stocks=e.state.stocks_by_planet[destination['id']]
                 for r,n in p.get('cargo',{}).items():stocks[r]=stocks.get(r,0)+n
                 if destination['id']==e.state.planet_id:e.state.stocks=stocks
-            self.report(e,'Frota retornou ao sistema de origem.')
+            here=next((world for world in worlds if world['id']==home),None)
+            where='a '+wording.place(generate_system(e.state.seed,here['x'],here['y'],self.catalog).planets[here['planet_index']].name,(here['x'],here['y'])) if here else f"ao sistema {fleet['x']}:{fleet['y']}"
+            count=len(fleet['ship_ids'])
+            self.report(e,wording.fleet_home(fleet['name'],where,count,p.get('ships',count)))
             if p.get('explored'):e.first('return')
         if target_engine and target_engine is not e:
             self.save(session,opponent_id,target_engine);session.flush()
@@ -731,7 +771,7 @@ class PersistentStore:
             planets=[{'id':str(id),'x':x,'y':y,'index':index,'home':id==other.home_planet_id} for id,x,y,index in worlds.get(other.id,[])]
             players.append({'id':str(other.id),'name':other.name,'self':other.id==empire.id,'planets':planets,'protected_until':epoch(lifecycle.protected_until(self.catalog,other)) if lifecycle.protected(self.catalog,other,e.state.last_updated) else None,'relation':relations.get(tuple(sorted([str(empire.id),str(other.id)])),{'status':'neutral','proposal':None})})
         orders=session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id==empire.universe_id,m.UniverseOrder.resolved==False,or_(m.UniverseOrder.kind=='market',and_(m.UniverseOrder.kind=='mission',m.UniverseOrder.empire_id==empire.id)))).all()
-        return {'empire_id':str(empire.id),'name':empire.name,'players':players,'defenses':self.defense_details(session,empire,e),'battles':e.state.universe.get('battles',[]),'intelligence':intel_view(e.state,e.state.last_updated),'research':[research_quote(self.catalog,e.state,t) for t in self.catalog.items['technologies']], 'buildings':[building_quote(self.catalog,e.state,t) for t in self.catalog.items['districts'] if e.state.districts.get(t,0)<50], 'reports':e.state.universe.get('reports',[]),'fleet_limit':2+int(effect(self.catalog,e.state,'fleet_slots')),'colony_limit':1+int(effect(self.catalog,e.state,'colonies')),'market':[{'id':str(o.id),'owner':str(o.empire_id),**o.payload} for o in orders if o.kind=='market' and o.payload['status']=='open'], 'missions':[{'id':str(o.id),'due_at':epoch(o.due_at),**set_aside.visible(o.payload)} for o in orders if o.kind=='mission' and o.empire_id==empire.id and not o.resolved]}
+        return {'empire_id':str(empire.id),'name':empire.name,'players':players,'defenses':self.defense_details(session,empire,e),'battles':e.state.universe.get('battles',[]),'intelligence':intel_view(e.state,e.state.last_updated),'research':[research_quote(self.catalog,e.state,t) for t in self.catalog.items['technologies']], 'buildings':[building_quote(self.catalog,e.state,t) for t in self.catalog.items['districts'] if e.state.districts.get(t,0)<50], 'reports':self.diary(session,empire,e),'fleet_limit':2+int(effect(self.catalog,e.state,'fleet_slots')),'colony_limit':1+int(effect(self.catalog,e.state,'colonies')),'market':[{'id':str(o.id),'owner':str(o.empire_id),**o.payload} for o in orders if o.kind=='market' and o.payload['status']=='open'], 'missions':[{'id':str(o.id),'due_at':epoch(o.due_at),**set_aside.visible(o.payload)} for o in orders if o.kind=='mission' and o.empire_id==empire.id and not o.resolved]}
 
 
     def battle_report(self,engine,battle,viewer_id=None,planet_name='planeta alvo'):
@@ -745,7 +785,22 @@ class PersistentStore:
                 if key in battle:battle[key]=[{k:u[k] for k in ('id','type','hp','kind','class') if k in u} for u in battle[key]]
         engine.state.universe['battles']=[battle,*engine.state.universe.get('battles',[])][:30]
         outcome={'attacker':'vitória do atacante','defender':'vitória do defensor','draw':'sem vencedor','resolved':'salva resolvida'}.get(battle['outcome'],battle['outcome'])
-        self.report(engine,f"Batalha em {battle.get('planet_name',planet_name)}: {outcome}. Consulte o relatório detalhado.")
+        place=wording.place(battle.get('planet_name',planet_name),battle.get('coordinates'))
+        self.report(engine,f'Batalha em {place}: {outcome}. Consulte o relatório detalhado.')
+        if viewer_id:
+            from .stellar_custody import STABILIZATION_SECONDS
+            for side in ('attacker','defender'):
+                other=battle['defender_name' if own=='attacker' else 'attacker_name']
+                for unit in battle.get(f'{side}_stellar_after',[]):
+                    if unit['hp']<=0:self.report(engine,wording.stargrave_lost(side==own,other,place,STABILIZATION_SECONDS))
+
+    def diary(self,session,empire,e):
+        """The one diary of the empire. Registros shows the newest of these lines. Reports that are older than them come after."""
+        rows=session.execute(select(m.Notice.created_at,m.Notice.message).where(m.Notice.empire_id==empire.id).order_by(m.Notice.sequence.desc()).limit(100)).all()
+        lines=[{'at':epoch(at),'message':message} for at,message in rows]
+        older=[r for r in e.state.universe.get('reports',[]) if not lines or r['at']<lines[-1]['at']]
+        # The welcome of the server is no record.
+        return [line for line in lines if not line['message'].startswith('Universo persistente:')]+older
 
     def defense_details(self,session,empire,e):
         return {'ships':[{'id':s['id'],'hull_id':s['hull_id'],'hp':e.state.universe.get('ship_health',{}).get(s['id'],self.catalog.get('ships',s['hull_id']).hull_points)} for s in local_defenders(e,e.state.planet_id)],'inventory':e.state.defenses,'options':[defense_quote(e,d.id) for d in self.catalog.items['defenses'].values()], 'repairs':[{**defense_quote(e,u['type'],repair=u['id']),'unit_id':u['id']} for u in e.state.defenses['units'] if u['hp']<self.catalog.get('defenses',u['type']).hull_points], 'operational':min(e.capacities()['energy_coverage'],e.capacities()['workforce_coverage']), 'battles':[b for b in e.state.universe.get('battles',[]) if b['planet_id']==e.state.planet_id], 'strikes':[{'id':str(o.id),'due_at':epoch(o.due_at),**o.payload} for o in session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.universe_id==empire.universe_id,m.UniverseOrder.kind=='strategic_missile',m.UniverseOrder.resolved==False,set_aside.waiting())) if o.payload['target']==e.state.planet_id or o.payload['origin_planet']==e.state.planet_id]}

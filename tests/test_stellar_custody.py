@@ -27,9 +27,9 @@ class CustodyRules(unittest.TestCase):
 
     def setUp(self):
         self.actor = m.Empire(id=uuid4(), universe_id=uuid4(), protection_ended_at=utc(1))
-        self.other = m.Empire(id=uuid4(), universe_id=self.actor.universe_id, protection_ended_at=utc(1))
+        self.other = m.Empire(id=uuid4(), universe_id=self.actor.universe_id, name='bia', protection_ended_at=utc(1))
         self.system = m.StarSystem(id=uuid4(), universe_id=self.actor.universe_id, x=0, y=0)
-        self.planet = m.Planet(id=uuid4(), system_id=self.system.id, empire_id=self.actor.id)
+        self.planet = m.Planet(id=uuid4(), system_id=self.system.id, empire_id=self.actor.id, planet_index=0)
         self.source = m.StellarSource(id=uuid4(), universe_id=self.actor.universe_id,
                                      origin_system_id=self.system.id, removed_at=utc(1))
         self.row = m.StellarUnit(id=uuid4(), universe_id=self.actor.universe_id, source_id=self.source.id,
@@ -91,6 +91,51 @@ class CustodyRules(unittest.TestCase):
             self.rows[m.StellarModule, row.id] = row
             ids.append(str(row.id))
         return ids
+
+    def told(self):
+        """Each line that the code told since the last call, with the empire that reads it."""
+        lines = [(self.actor.id, call.args[1]) for call in self.store.report.call_args_list]
+        lines += [line for call in self.store.tell_each.call_args_list for line in call.args[3].items()]
+        self.store.reset_mock()
+        place = stellar.planet_place(self.session, self.e.state.seed, self.catalog, self.planet.id)
+        self.assertTrue(all(f' do núcleo em {place} ' in text for _, text in lines))
+        return [(reader, text.replace(f' do núcleo em {place}', '')) for reader, text in lines]
+
+    def test_the_owner_of_an_order_reads_once_how_it_ended_and_nobody_else_does(self):
+        def start(custodian=None):
+            self.setUp()
+            self.row.custodian_empire_id = custodian and getattr(self, custodian).id
+        def end(result, line):
+            self.assertEqual(self.told(), [])
+            self.finish(result)
+            self.assertEqual(self.told(), [(self.actor.id, line)])
+        start(); end(self.command('claim'), 'Reivindicação concluída: a custódia é sua.')
+        start('other'); self.store.relation.return_value = {'status': 'war'}
+        end(self.command('conquer'), 'Conquista concluída: a custódia é sua.')
+        start('actor'); end(self.command('rebuild', module_ids=self.modules()), 'Reconstrução concluída: a Stargrave é sua e está operacional.')
+        start('actor'); relic = self.command('decommission')
+        with patch('starz.persistent.stellar_custody.load', return_value=deepcopy(self.e.state)):
+            end(relic, 'Selagem concluída: ele agora é uma relíquia.')
+        start(); result = self.command('claim'); self.due_attack(result['complete_at'], uuid4())
+        end(result, 'Reivindicação não concluída, porque a órbita está em disputa.')
+        start(); result = self.command('claim'); self.e.state.ships.clear()
+        end(result, 'Reivindicação não concluída, porque o planeta não é mais seu ou não tem naves militares suas em operação.')
+        start('other'); self.store.relation.return_value = {'status': 'war'}; result = self.command('conquer')
+        self.store.relation.return_value = {'status': 'neutral'}
+        end(result, 'Conquista não concluída, porque a custódia, o local do núcleo ou a guerra mudou.')
+        start('actor'); mine, theirs = self.actor.id, self.other.id
+        result = self.command('offer', recipient_id=str(theirs))
+        self.command('accept', actor=self.other, operation_id=result['operation_id'])
+        self.assertEqual(self.told(), [(mine, 'Transferência concluída: bia aceitou.')])
+        start('actor'); result = self.command('rebuild', module_ids=self.modules())
+        for _ in range(2): self.command('cancel', operation_id=result['operation_id'], key='cancel')
+        self.finish(result)
+        self.assertEqual(self.told(), [(self.actor.id, 'Reconstrução cancelada por você.')])
+        start('other'); third = m.Empire(id=uuid4(), universe_id=self.actor.universe_id, protection_ended_at=utc(1))
+        self.rows[m.Empire, third.id] = third
+        self.command('offer', actor=self.other, recipient_id=str(third.id))
+        self.store.relation.return_value = {'status': 'war'}; self.command('conquer')
+        self.assertEqual(self.told(), [(self.other.id, 'Transferência encerrada: ele não pode mais ser transferido.')])
 
     def test_claim_is_timed_replayed_once_and_conflicting_key_is_rejected(self):
         result = self.command('claim', key='claim')
@@ -595,6 +640,13 @@ class CustodyPersistence(unittest.TestCase):
                 m.StellarLedger.unit_id == final.id, m.StellarLedger.event_key == 'salvage')))
             self.assertEqual(len(recovery), 1)
             self.assertEqual(recovery[0].payload['resources'], {key: value * 5 * .25 for key, value in stellar.MODULE_COST.items()})
+        # The line of the relic does not take back what was recovered.
+        read = lambda empire: store.run(empire, lambda e: ([r['message'] for r in e.state.universe['reports'] if 'do núcleo em' in r['message']], e.state.stocks['components']))
+        place = store.run(a, lambda e: f'{e.system().planet.name} ({e.state.system_x}:{e.state.system_y})')
+        lines, components = read(a)
+        self.assertEqual(lines, [f'Selagem do núcleo em {place} concluída: ele agora é uma relíquia.', f'Reivindicação do núcleo em {place} concluída: a custódia é sua.'])
+        self.assertGreaterEqual(components, stellar.MODULE_COST['components'] * 5 * .25)
+        self.assertEqual(read(b)[0], [])
         with self.assertRaises(DataValidationError):
             self.act(store, a, unit_id, 'decommission')
 
