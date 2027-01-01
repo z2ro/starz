@@ -49,6 +49,43 @@ export type Second = { count: number; hull: string; from: string; launch: number
 const originOf = (state: State, fleet: Fleet) => state.planets!.find(world => world.id === (fleet as Fleet & { origin_planet_id?: string | null }).origin_planet_id);
 const worldsHere = (state: State, fleet: Fleet) => state.planets!.filter(world => world.x === fleet.x && world.y === fleet.y);
 
+const fleetOf = (state: State, id: string) => state.fleets.find(fleet => fleet.ship_ids.includes(id));
+/** The system where a ship stands: `locate` in starz/persistent/service.py. */
+export const placeOf = (state: State, ship: Ship): Place => { const fleet = fleetOf(state, ship.id); return { x: fleet?.x ?? ship.system_x ?? state.system.x, y: fleet?.y ?? ship.system_y ?? state.system.y }; };
+const same = (a: Place, b: Place) => a.x === b.x && a.y === b.y;
+export const inSelectedSystem = (state: State, ship: Ship) => same(placeOf(state, ship), state.system);
+/** The least fuel that a mission takes is 1. */
+const fuelled = (fleet?: Fleet) => !!fleet && (fleet.fuel_reserve ?? Infinity) >= 1;
+
+/**
+ * Why a ship that is free to go does not leave by an order from the selected planet, for the place where it stands: `dispatch` in starz/persistent/service.py.
+ * In the system of that planet the order takes only the ships that stand on it. From any other system ships leave with the reserves of
+ * their fleets, so there a ship without fuel goes only beside a fleet that has some: undefined once one is among the `chosen`.
+ */
+export function staysBehind(state: State, ship: Ship, chosen: string[], free: (ship: Ship) => boolean): string | undefined {
+  const here = inSelectedSystem(state, ship), at = placeOf(state, ship);
+  if (here ? ship.planet_id === undefined || ship.planet_id === state.active_planet?.id : fuelled(fleetOf(state, ship.id))) return;
+  const carriers = here ? [] : state.ships.filter(other => fuelled(fleetOf(state, other.id)) && same(placeOf(state, other), at) && free(other));
+  if (carriers.some(other => chosen.includes(other.id))) return;
+  const world = state.planets?.find(item => item.id === ship.planet_id);
+  const other = carriers.length ? `antes uma frota com combustível em ${at.x}:${at.y}` : '';
+  if (world) return `Está em ${world.name}. Escolha esse planeta${other ? `, ou ${other}` : ' para usá-la'}.`;
+  return other ? `Está sem combustível. Escolha ${other}.` : 'Está fora dos seus planetas. Veja em Frotas como trazê-la.';
+}
+
+/**
+ * The ships of a choice that the server lets leave in one mission. All leave from one system, that of the last one chosen.
+ * Away from the selected planet a fleet is not divided, so one of its ships brings all.
+ */
+export function leaveTogether(state: State, ids: string[], free: (ship: Ship) => boolean): string[] {
+  const find = (id: string) => state.ships.find(ship => ship.id === id), ready = (id: string) => { const ship = find(id); return ship && free(ship) ? [ship] : []; };
+  const able = ids.flatMap(ready), chosen = able.filter(ship => !staysBehind(state, ship, able.map(item => item.id), free)), last = chosen[chosen.length - 1];
+  if (!last) return [];
+  const together = chosen.filter(ship => same(placeOf(state, ship), placeOf(state, last))).map(ship => ship.id);
+  const whole = inSelectedSystem(state, last) ? together : [...new Set(together.flatMap(id => fleetOf(state, id)?.ship_ids ?? [id]))];
+  return whole.flatMap(ready).filter(ship => !staysBehind(state, ship, whole, free)).map(ship => ship.id);
+}
+
 /** The own planets where an arrived fleet may stand, when its reserve does not reach its origin. */
 export function berthsToAsk(catalog: Catalog, state: State, fleet: Fleet) {
   return lacksFuel(catalog, state, fleet) ? worldsHere(state, fleet) : [];

@@ -2,8 +2,8 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {OperationsView} from '../frontend/src/universe/OperationsView';
-import {CostBlock,Costs} from '../frontend/src/universe/ExperienceUI';
-import {fuelAfter,fuelTo} from '../frontend/src/views/serverRules';
+import {Activities,CostBlock,Costs} from '../frontend/src/universe/ExperienceUI';
+import {fuelAfter,fuelTo,leaveTogether,staysBehind} from '../frontend/src/views/serverRules';
 import type {Catalog,Fleet,State} from '../frontend/src/types/game';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import apiCatalog from './fixtures/fleet-api-catalog.json';
@@ -88,11 +88,67 @@ describe('a fleet that stands still and takes no order',()=>{
  });
  it('says the same of a fleet that a core holds',()=>{mock.operations=[{status:'returning',held_reason:'x',fleet_id:'f'}];open(empire([{id:'f',ship_ids:['a']}],['a']));expect(screen.getAllByText('Retida no transporte do núcleo.')).toHaveLength(2);expect(screen.getByRole('checkbox')).toBeDisabled();});
  it('leaves the other ships free, and a fleet whose order is not due',()=>{
-  mock.missions=[order('f'),order('g',NOW+60)];open(empire([{id:'f',ship_ids:['a']},{id:'g',ship_ids:['b']}]),{ids:['a','b']});
+  mock.missions=[order('f'),order('g',NOW+60)];open(empire([{id:'f',ship_ids:['a']},{id:'g',ship_ids:['b'],x:0}]),{ids:['a','b']});
   expect(screen.getByText('Horizon · 1 prontas')).toBeInTheDocument();expect(amount()).toHaveValue(1);expect(screen.getAllByText(FAILED)).toHaveLength(1);
  });
  it('comes after a ship that will be ready',()=>{mock.missions=[order('f')];const s=empire([{id:'f',ship_ids:['a']}]);s.ships[1].ready_at=NOW+50;open(s);expect(amount().closest('label')).toHaveTextContent('Em montagem: pronta em 50s');});
  it('is asked for only while a fleet stands',()=>{open(empire());expect(mock.asked.filter(q=>q.queryKey[1]==='orders'||q.queryKey[0]==='stellar-custody').every(q=>q.enabled===false)).toBe(true);cleanup();open(empire([{id:'f',ship_ids:['a']}]));expect(mock.asked.at(-1)).toBeDefined();expect(mock.asked.some(q=>q.queryKey[1]==='orders'&&q.enabled)).toBe(true);});
+});
+
+describe('where a ship stands',()=>{
+ /** Ships by name: `a` and `b` on the selected planet, the others as they are given. */
+ const at=(fleets:Parked[],places:Record<string,string|null>,twin=false)=>{const s=empire(fleets,['a','b',...Object.keys(places)]);s.ships.forEach(ship=>Object.assign(ship,{planet_id:ship.id in places?places[ship.id]:'casa',system_x:places[ship.id]==='colonia'&&!twin?6:0,system_y:0}));if(twin)s.planets![1].x=0;return s;};
+ const box=(id:string)=>screen.getByText((_,el)=>el?.tagName==='LABEL'&&!!el.textContent?.includes(`Horizon · ${id}`)),check=(id:string)=>within(box(id)).getByRole('checkbox');
+ const count=(n:number)=>expect(screen.getByRole('tab',{name:`1 · Naves (${n})`})).toBeInTheDocument(),amount=()=>screen.getByLabelText('Quantidade Horizon'),whole=()=>screen.getByLabelText('Quantidade da frota em 3:0');
+ const colony='Está em Colônia. Escolha esse planeta para usá-la.',outside='Está fora dos seus planetas. Veja em Frotas como trazê-la.';
+ it.each([['of another system',false],['of the same system',true]])('offers no ship that never left another planet %s, and names the planet',async(_,twin)=>{
+  open(at([],{c:'colonia'},twin),{ids:['a','c']});expect(check('c')).toBeDisabled();expect(box('c')).toHaveTextContent(colony);expect(check('a')).toBeEnabled();expect(screen.getByText('Horizon · 2 prontas')).toBeInTheDocument();expect(amount()).toHaveAttribute('max','2');
+  await waitFor(()=>count(1));
+ });
+ it('says it also beside a class that has no other ship, before a wait',()=>{const s=at([],{c:'colonia'});s.ships=s.ships.filter(ship=>ship.id!=='b');s.ships[0].ready_at=NOW+50;open(s);expect(amount().closest('label')).toHaveTextContent(`0 prontas${colony}`);});
+ it('offers no fleet on another planet of the system, nor one on no planet of it',()=>{
+  open(at([{id:'f',ship_ids:['c'],x:0,fuel_reserve:900},{id:'g',ship_ids:['d'],x:0,fuel_reserve:900}],{c:'colonia',d:null},true));expect(box('c')).toHaveTextContent(colony);expect(box('d')).toHaveTextContent(outside);expect(check('c')).toBeDisabled();expect(check('d')).toBeDisabled();expect(screen.queryByLabelText(/^Quantidade da frota/)).toBeNull();
+ });
+ it('divides a fleet on the selected planet',()=>{open(at([{id:'f',ship_ids:['a','b'],x:0}],{}),{ids:[]});fireEvent.click(check('a'));count(1);expect(check('b')).not.toBeChecked();});
+ const pair=(reserve=40,more:Parked[]=[],places:Record<string,string|null>={})=>at([{id:'f',ship_ids:['c','d'],fuel_reserve:reserve},...more],{c:null,d:null,...places});
+ it('does not divide a fleet in another system: one ship brings all, and takes all away',()=>{
+  open(pair(),{ids:[]});expect(box('c')).toHaveTextContent('3:0 · vai com a frota inteira: 2 naves');fireEvent.click(check('c'));count(2);expect(check('d')).toBeChecked();expect(whole()).toHaveValue(2);fireEvent.click(check('d'));count(0);
+ });
+ it('offers that fleet as one line of its own in the list of classes',()=>{
+  open(pair(),{ids:[]});expect(whole().closest('label')).toHaveTextContent('Frota em 3:0 · 2 naves2 Horizon: só vão juntas. Reserva: 40');fireEvent.change(whole(),{target:{value:'1'}});count(2);fireEvent.change(whole(),{target:{value:'0'}});count(0);
+ });
+ it('completes a fleet that was chosen in part before',async()=>{open(pair(),{ids:['c']});await waitFor(()=>count(2));});
+ it('takes one place for a mission, that of the last choice, and says it when it is not the selected planet',()=>{
+  open(pair(),{ids:['a']});expect(screen.queryByText(/^Partem de/)).toBeNull();fireEvent.click(check('c'));count(2);expect(check('a')).not.toBeChecked();expect(screen.getByText('Partem de 3:0.')).toBeInTheDocument();
+  fireEvent.change(amount(),{target:{value:'1'}});count(1);expect(check('a')).toBeChecked();expect(check('c')).not.toBeChecked();
+ });
+ it('offers a fleet without fuel only beside one that has some',()=>{
+  open(pair(0),{ids:[]});expect(check('c')).toBeDisabled();expect(box('c')).toHaveTextContent(outside);cleanup();
+  open(pair(0,[{id:'g',ship_ids:['e'],fuel_reserve:30}],{e:null}),{ids:[]});expect(check('c')).toBeDisabled();expect(box('c')).toHaveTextContent('Está sem combustível. Escolha antes uma frota com combustível em 3:0.');
+  fireEvent.click(check('e'));fireEvent.click(check('c'));count(3);fireEvent.click(check('e'));count(0);cleanup();
+  const s=at([{id:'g',ship_ids:['e'],x:6,fuel_reserve:30}],{c:'colonia',e:'colonia'});open(s,{ids:[]});expect(box('c')).toHaveTextContent('Está em Colônia. Escolha esse planeta, ou antes uma frota com combustível em 6:0.');
+ });
+ it('asks for ships of the selected planet where the mission takes something from it',()=>{
+  open(pair(),{ids:['c'],mission:'TRANSPORT'});step(/Lançamento/);const why=()=>screen.queryByText('Transportar recursos: só com naves do planeta selecionado. As escolhidas estão em 3:0.');
+  expect(why()).toBeInTheDocument();expect(screen.getByRole('button',{name:'Calcular missão'})).toBeDisabled();expect(send()).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/^Missão/),{target:{value:'SURVEY'}});expect(why()).toBeNull();expect(screen.getByRole('button',{name:'Calcular missão'})).toBeEnabled();cleanup();
+  open(pair(),{ids:['a'],mission:'TRANSPORT'});expect(why()).toBeNull();
+ });
+ it('leaves the choice alone while the state is still that of another planet',async()=>{
+  const s=at([],{c:'colonia'});s.active_planet!.id='colonia';open(s,{ids:['a']});await waitFor(()=>count(1));
+ });
+ it('lets no ship go beside a fleet that is not free',()=>{
+  const s=pair(0,[{id:'g',ship_ids:['e'],fuel_reserve:30}],{e:null}),c=s.ships.find(ship=>ship.id==='c')!,free=(ship:{id:string})=>ship.id!=='e';
+  expect(leaveTogether(s,['e','c'],free)).toEqual([]);expect(staysBehind(s,c,['e'],free)).toBe(outside);expect(leaveTogether(s,['e','c'],()=>true)).toEqual(['e','c','d']);
+ });
+});
+
+describe('what is under way',()=>{
+ it('has the date of an end that is not today, by the clock of the server',()=>{
+  const noon=new Date(2027,0,10,12).getTime()/1000,s=empire([{id:'f',ship_ids:['a'],status:'TRANSIT',arrival_at:noon+60},{id:'g',ship_ids:['b'],status:'TRANSIT',arrival_at:noon+86400*2}]);s.observed_at=noon;s.construction=[];s.research_domains={} as State['research_domains'];
+  render(<MemoryRouter><Activities catalog={catalog} state={s}/></MemoryRouter>);const times=[...document.querySelectorAll('time')].map(el=>el.textContent);
+  expect(times).toEqual([new Date((noon+60)*1000).toLocaleTimeString('pt-BR'),new Date((noon+86400*2)*1000).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})]);expect(times[1]).toContain('12/01/2027');
+ });
 });
 
 describe('the way back is known before the order',()=>{
