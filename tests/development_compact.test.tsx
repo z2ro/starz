@@ -274,6 +274,36 @@ it('takes an order of a defense during a refresh in the background',()=>{
  vi.spyOn(window,'matchMedia').mockImplementation(query=>({matches:false,media:query,addEventListener(){},removeEventListener(){}} as unknown as MediaQueryList));
  render(<MemoryRouter><DefenseView/></MemoryRouter>);expect(screen.getByRole('button',{name:'Construir defesa'})).toBeEnabled();vi.restoreAllMocks();
 });
+describe('a double click on an order outside the buildings sends one',()=>{
+ const NOW=1_800_000_000,unit={id:'p1',type:'orbital_platform',hp:1,charge:0,mode:'defense'},item={id:'point_defense',kind:'structure',name:'Defesa de ponto',description:'',hull_points:1,damage:1,shield:0,energy_consumption:0,workforce:0,industrial_requirement:0,duration:10,requires:[],level_requires:{},modifiers:{}};
+ let second=0;
+ /** The next answer of the server, which is another object each time. */
+ const answer=()=>{const state=planetSnapshot();state.observed_at=NOW+second++;state.stocks={volatiles:10000,components:10000};state.population={total:100,available:100,capacity:400};mocks.context={...mocks.context,state};};
+ afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
+ function mount(View:()=>React.ReactNode,ok=true){
+  vi.useFakeTimers();vi.spyOn(window,'matchMedia').mockImplementation(query=>({matches:false,media:query,addEventListener(){},removeEventListener(){}} as unknown as MediaQueryList));
+  const send=vi.fn().mockImplementation(async()=>new Response(JSON.stringify(ok?{}:{detail:'recusada'}),{status:ok?200:400})),feedback=vi.fn();vi.stubGlobal('fetch',send);
+  mocks.context={catalog:{...live,defenses:[item,{...item,id:'orbital_missile_battery',missile_range:3}]},activePlanetId:'planet-test',execute:vi.fn(),busy:false,setFeedback:feedback};answer();
+  mocks.universe={isFetching:false,data:{buildings:[],players:[{id:'enemy',name:'Inimigo',self:false,relation:{status:'war'},planets:[{id:'target',x:1,y:1,index:0}]}],defenses:{operational:1,inventory:{units:[unit,{...unit,id:'b1',type:'orbital_missile_battery'}],ammunition:{strategic_missile:9},queue:[]},options:[{id:'point_defense',cost:{},requirements:[]}],repairs:[{unit_id:'b1',id:'orbital_missile_battery',cost:{},duration:5,requirements:[]}],strikes:[],battles:[]}}};
+  const view=()=><MemoryRouter><View/></MemoryRouter>,shown=render(view());return {send,feedback,draw:()=>shown.rerender(view())};
+ }
+ const wait=(ms:number)=>act(async()=>void await vi.advanceTimersByTimeAsync(ms));
+ const press=(name:string)=>()=>fireEvent.click(screen.getByRole('button',{name,hidden:true}));
+ it.each<[string,()=>React.ReactNode,()=>void]>([
+  ['a defense',DefenseView,press('Construir defesa')],['a repair',DefenseView,press('Confirmar reparo')],
+  ['the missiles',DefenseView,()=>{fireEvent.change(screen.getByLabelText('Planeta alvo'),{target:{value:'target'}});press('Confirmar lançamento de 1 mísseis')();}],
+  ['the people',DevelopmentView,press('Acolher 10 habitantes')],
+ ])('%s, also when the answer comes between both clicks; the next order goes after the rest',async(_,View,click)=>{
+  for(const gap of [50,200,500,650]){
+   const {send,draw}=mount(View);click();await wait(20);answer();draw();await wait(gap-20);click();await wait(0);expect(send,`${gap} ms`).toHaveBeenCalledTimes(1);
+   await wait(700-gap);click();await wait(0);expect(send,`the next after ${gap} ms`).toHaveBeenCalledTimes(2);cleanup();vi.useRealTimers();
+  }
+ });
+ it.each<[string,()=>React.ReactNode,string]>([['a defense',DefenseView,'Construir defesa'],['the people',DevelopmentView,'Acolher 10 habitantes']])('%s waits for the answer that counts the order, and is free again after a refusal',async(_,View,name)=>{
+  const {send,draw}=mount(View);press(name)();await wait(3000);expect(screen.getByRole('button',{name,hidden:true})).toBeDisabled();answer();draw();expect(screen.getByRole('button',{name,hidden:true})).toBeEnabled();expect(send).toHaveBeenCalledTimes(1);cleanup();vi.useRealTimers();
+  const refused=mount(View,false);press(name)();await wait(650);expect(screen.getByRole('button',{name,hidden:true})).toBeDisabled();await wait(60);expect(screen.getByRole('button',{name,hidden:true})).toBeEnabled();expect(refused.feedback).toHaveBeenLastCalledWith({kind:'error',message:'recusada'});
+ });
+});
 describe('what the next level adds, against the server',()=>{
  it.each(Object.entries(nextLevel))('%s',(_,{id,district,state,gives,uses})=>{
   const whole={...planetSnapshot(),...state} as unknown as State;mocks.context={state:whole,catalog:{...live,districts:[district],technologies:[]},activePlanetId:'planet-test',execute:vi.fn(),busy:false,setFeedback:vi.fn()};mocks.universe={};
