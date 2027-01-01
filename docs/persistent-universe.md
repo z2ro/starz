@@ -85,7 +85,7 @@ no sistema, a carga trazida é creditada ao planeta onde as naves foram feitas.
   de outro jogador. Capacidade vem dos hulls e de Logística. Retorno automático.
 - **ESPIONAGE:** requer Inteligência 1, exploradora/científica e planeta de outro
   jogador. Inteligência + sensores confrontam contrainteligência; o relatório de
-  estoques/distritos fica privado. O alvo recebe aviso. Retorno automático.
+  estoques/distritos fica privado. O alvo só recebe aviso quando detecta a missão. Retorno automático.
 - **EXPEDITION:** requer Ciência de expedições 1 e exploradora/científica com carga
   (Odyssey). Coleta mineral/voláteis limitada à capacidade da frota, com bônus científico,
   e só credita recursos ao retornar. Não usa loot aleatório nem artefatos.
@@ -289,28 +289,38 @@ antigo, sem mensagem de extinção, e os 365 dias recomeçam. Uma falha do banco
 
 #### Voltar à versão anterior
 
-A versão anterior, da revisão `d11000000001`, não põe ordens de lado. Um erro numa ordem ou numa
-extinção para o heartbeat dela. Por isso, antes do downgrade e com esta versão ainda no ar, esvazie
-duas listas:
+A versão anterior, da revisão `d11000000001`, não põe ordens de lado. Nela, um erro numa ordem vencida ou
+numa extinção para o heartbeat e recusa as requisições de todos os jogadores; um império que não pode ser
+avançado para o heartbeat. Por isso, com esta versão ainda no ar:
 
-- **Ordens postas de lado** (`python -m starz.orders`): repita cada uma. Corrija a que falhar de novo.
-- **Ordens com a nota `extinct`:** o heartbeat da versão anterior falha com um transporte destes
-  (`AttributeError`). Para achá-las:
+1. Procure no log, desde o começo, e corrija a causa de cada entrada:
+   - `cannot become extinct`: uma extinção que falhou;
+   - `cannot be brought forward`: um império com um dado que o catálogo não conhece;
+   - `has a target that cannot be read`: uma ordem com alvo ilegível, mesmo que ainda não tenha vencido.
+2. Procure os alvos ilegíveis que nenhuma extinção encontrou:
 
-  ```sql
-  SELECT id, due_at FROM universe_order WHERE NOT resolved AND payload ? 'extinct';
-  ```
+   ```sql
+   SELECT id, kind, due_at, target FROM universe_order, LATERAL (VALUES
+     (payload->>'target'), (payload->>'target_planet_id'), (payload#>>'{combat,target_stellar_id}'),
+     (payload#>>'{deliveries,0,0}'), (payload#>>'{deliveries,1,0}')) AS t(target)
+   WHERE NOT resolved AND NOT pg_input_is_valid(target, 'uuid');
+   ```
 
-  Corrija o dado que impede o império delas de avançar, reinicie, repita as que foram postas de lado e
-  espere o vencimento das outras. Marcar um transporte como resolvido perde a carga.
+   Troque cada um pelo id certo; um planeta de destino precisa ter dono. Um transporte sem alvo, ou marcado
+   como resolvido, perde a carga. Outro defeito de uma ordem que ainda não venceu pode não aparecer em lugar nenhum.
+3. Reinicie o servidor e espere pelo menos 2 segundos por império. Se o log recebe uma das entradas do passo 1,
+   volte a ele.
+4. Repita cada ordem posta de lado (`python -m starz.orders`). Corrija a que falhar de novo.
+5. Espere o vencimento das ordens com a nota `extinct`, até a lista ficar vazia. Com um transporte destes, o
+   heartbeat da versão anterior falha (`AttributeError`).
 
-Procure no log `cannot become extinct`: o heartbeat da versão anterior pararia nesse erro. Corrija a
-causa. Depois:
+   ```sql
+   SELECT id, due_at FROM universe_order WHERE NOT resolved AND payload ? 'extinct';
+   ```
 
-1. Reverta o merge.
-2. Pare o servidor.
-3. Rode `alembic downgrade d11000000001` com os arquivos desta versão.
-4. Suba a versão anterior.
+6. Veja de novo se a lista do passo 4 está vazia. Depois reverta o merge e pare o servidor.
+7. Rode `alembic downgrade d11000000001` com os arquivos desta versão.
+8. Suba a versão anterior.
 
 Se uma estrela foi usada duas vezes, o downgrade deixa de fora a regra antiga de unicidade.
 
@@ -358,7 +368,7 @@ Research 2.0 mantém os 32 IDs e acrescenta projetos de tier, capacidade por dom
 
 | Linha | Efeito por nível |
 |---|---|
-| Engenharia energética (`energy_engineering`) | energy: +0.08 |
+| Engenharia energética (`energy_engineering`) | energy: +0.08; energy_efficiency: +0.02 |
 | Extração mineral (`extraction`) | mining: +0.08 |
 | Automação industrial (`industrial_automation`) | processing: +0.06 |
 | Manufatura avançada (`advanced_manufacturing`) | components: +0.06 |
