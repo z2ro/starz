@@ -134,7 +134,7 @@ describe('the guide of the first session',()=>{
  });
  it('names at its end what the base still lacks',()=>{
   const said=(districts:Record<string,number>)=>{render(shell(upTo('return',{districts:{...BUILT,...districts}})));open();const words=document.querySelector('.ux-guide-body p')!.textContent!;cleanup();localStorage.clear();return words;};
-  expect(said({})).toMatch(/^Construa o que falta da base: Poço de voláteis e Refinaria de combustível\. Agora amplie/);expect(said({volatile_well:1})).toMatch(/^Construa o que falta da base: Refinaria de combustível\./);expect(said({volatile_well:1,fuel_refinery:1})).toMatch(/^Agora amplie/);
+  expect(said({})).toMatch(/^Construa o que falta da base: Poço de voláteis e Refinaria de combustível\. Amplie o Distrito civil: o nível 2 dá mais uma equipe de construção\. Agora amplie/);expect(said({volatile_well:1})).toMatch(/^Construa o que falta da base: Refinaria de combustível\./);expect(said({volatile_well:1,fuel_refinery:1})).toMatch(/^Amplie o Distrito civil/);expect(said({volatile_well:1,fuel_refinery:1,civil_district:2})).toMatch(/^Agora amplie/);
  });
  it('names at the end the building to begin with, by its name in the catalog, until the empire has one',()=>{
   const named={...catalog,districts:[...catalog.districts,{...catalog.districts[0],id:'civil_lab',name:'Laboratório de Engenharia Civil'}]} as Catalog,none={capacity:1,specialized:0,rate:1},science={civil:none,military:none,fundamental:none};
