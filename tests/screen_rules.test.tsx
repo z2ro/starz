@@ -116,7 +116,7 @@ describe('the advice about a fleet without fuel',()=>{
  function ask({at=[6,0],worlds=[casa,perto],active='casa',hull=['scout_hull'],done=[],districts={},others=[],fleet:more={},stocks={ion_fuel:1e6}}:{at?:[number,number];worlds?:{id:string;x:number;y:number}[];active?:string;hull?:string[];done?:string[];districts?:Record<string,number>;others?:Other[];fleet?:object;stocks?:Record<string,number>}={}){
   const engine='chemical_drive',built=(id:string,hull_id='scout_hull',propulsion_id=engine)=>({id,hull_id,propulsion_id,fuel_id:propulsion_id===engine?'ion_fuel':'fusion_fuel',mass:hulls[hull_id]});
   const fleet={id:'f',status:'ARRIVED',operation:'MOVE',mission:'MOVE',propulsion:engine,origin_planet_id:'casa',ship_ids:hull.map((_,i)=>`f${i}`),x:at[0],y:at[1],destination_x:at[0],destination_y:at[1],eta:0,fuel_reserve:0,...more} as unknown as Fleet;
-  const rest=others.map((o,n)=>({...fleet,id:`o${n}`,status:o.operation?'TRANSIT':'ARRIVED',operation:o.operation??'MOVE',propulsion:o.engine??engine,ship_ids:Array.from({length:o.ships??1},(_,i)=>`o${n}-${i}`),x:o.operation?0:o.x??at[0],y:o.operation?0:o.y??at[1],destination_x:o.to?.[0]??at[0],destination_y:o.to?.[1]??at[1],eta:o.operation?o.eta??90:0,fuel_reserve:o.reserve??60}));
+  const rest=others.map((o,n)=>({...fleet,id:`o${n}`,status:o.operation?'TRANSIT':'ARRIVED',operation:o.operation??'MOVE',propulsion:o.engine??engine,ship_ids:Array.from({length:o.ships??1},(_,i)=>`o${n}-${i}`),x:o.x??(o.operation?0:at[0]),y:o.y??(o.operation?0:at[1]),destination_x:o.to?.[0]??at[0],destination_y:o.to?.[1]??at[1],eta:o.operation?o.eta??90:0,fuel_reserve:o.reserve??60}));
   const state={ships:[...hull.map((h,i)=>built(`f${i}`,h)),...rest.flatMap((o,n)=>o.ship_ids.map(id=>built(id,'scout_hull',others[n].engine)))],fleets:[fleet,...rest],planets:worlds.map(w=>({...w,name:w.id,stocks})),active_planet:{id:active},empire_levels:{},research:{completed:done},districts,unlocked_content:[]} as unknown as State;
   return {state,fleet,advice:stranded(catalog,state,fleet,null,n=>fmt(n,1))};
  }
@@ -139,6 +139,13 @@ describe('the advice about a fleet without fuel',()=>{
   expect(first({others:[{operation:'MOVE',eta:0}]})).toMatch(/^Espere/);
   for(const other of [...['SURVEY','ATTACK','TRANSPORT','RETURN','CORE_RETURN','COLONIZE'].map(operation=>({operation})),{operation:'MOVE',to:[7,0] as [number,number]},{operation:'MOVE',to:[6,1] as [number,number]}])expect(first({others:[other]}),JSON.stringify(other)).toMatch(/^Reposicione 1 /);
   expect(first({others:[{operation:'MOVE',reserve:600},{}]})).toMatch(/^Reforce/);
+ });
+ it('counts the fuel of a fleet on its way from the place where it arrives',()=>{
+  // From 6:0 to perto each fleet burns 10. From 0:0, where the other one left, it would burn 50, and from 5:0 only 3.
+  expect(first({others:[{operation:'MOVE',reserve:20}]})).toMatch(/^Espere/);expect(first({others:[{operation:'MOVE',reserve:19}]})).toMatch(/^Reposicione/);
+  expect(first({others:[{operation:'MOVE',x:5,reserve:13}]})).toMatch(/^Reposicione/);
+  // The same for the other coordinate.
+  const up={at:[0,6] as [number,number],worlds:[casa,{id:'perto',x:0,y:5}]};expect(first({...up,others:[{operation:'MOVE',reserve:20}]})).toMatch(/^Espere/);expect(first({...up,others:[{operation:'MOVE',y:5,reserve:13}]})).toMatch(/^Reposicione/);
  });
  it('prepares no order that the selected planet cannot give',()=>{
   const here={at:[5,0] as [number,number],others:[{}]},home=ask(here).advice!,same=ask({...here,active:'perto'}).advice!;
