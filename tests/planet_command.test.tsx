@@ -51,6 +51,15 @@ describe('Imperial Command Planet view', () => {
     expect(screen.queryByText('Informações minerais')).not.toBeInTheDocument();
   });
 
+  it('names the district that a button opens in the full screen', async () => {
+    // No line fits in its page.
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(40), box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 100, width: 300, top: 0, left: 0, right: 300, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+    try {
+      render(<PlanetInspector catalog={catalog} state={state} tab="districts" onTab={vi.fn()} onNavigate={vi.fn()} />);
+      expect(await screen.findByRole('button', { name: 'Abrir Extrator em tela cheia →', hidden: true })).toBeInTheDocument();
+    } finally { height.mockRestore(); box.mockRestore(); }
+  });
+
   it('uses live queue, research and local fleet operations in the continuous deck', () => {
     render(<PlanetHero catalog={catalog} state={state} onNavigate={vi.fn()} />);
     expect(screen.getByAltText('')).toHaveAttribute('src', '/static/planet-command-hero.png');

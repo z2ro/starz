@@ -26,3 +26,9 @@ it.each([[390,650,6],[390,844,2]])('names the mission and the route of the fleet
   // The button rests until the next state.
   await waitFor(()=>{answer();expect(button).toBeEnabled();});}});
 it.each([['CORE_PICKUP','Coleta do núcleo'],['CORE_TRANSPORT','Transporte do núcleo'],['CORE_RETURN','Retorno do núcleo']])('gives %s its own name',(operation,name)=>{mount(false,1,[operation]);expect(screen.getByRole('heading',{name})).toBeTruthy();expect(screen.getByRole('button',{name:new RegExp(name)})).toBeTruthy();expect(screen.queryByText('Missão')).toBeNull();});
+it('names the ship that a button of the panel opens in the full screen',async()=>{
+ // No line fits in its page.
+ const height=vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(40),box=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue({height:100,width:300,top:0,left:0,right:300,bottom:100,x:0,y:0,toJSON:()=>({})});
+ try{mount();fireEvent.click(within(screen.getByRole('group',{name:'Operações'})).getAllByRole('button')[1]);expect(await within(screen.getByLabelText('Dados da frota')).findByRole('button',{name:/^Abrir .+ · ship1 em tela cheia →$/,hidden:true})).toBeInTheDocument();}
+ finally{height.mockRestore();box.mockRestore();}
+});
