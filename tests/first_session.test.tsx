@@ -1,10 +1,11 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {MemoryRouter,Outlet,Route,Routes} from 'react-router-dom';
 import {PixelShell} from '../frontend/src/pixel-command/PixelShell';
 import {Costs} from '../frontend/src/universe/ExperienceUI';
 import {OperationsView} from '../frontend/src/universe/OperationsView';
 import {ReturnSummary} from '../frontend/src/universe/ReturnSummary';
+import {FleetsView} from '../frontend/src/views/FleetsView';
 import {SpatialGalaxyMap} from '../frontend/src/galaxy/SpatialGalaxyMap';
 import {changesSince,guideProgress,missingText,timeToPay,visitSnapshot} from '../frontend/src/universe/experience';
 import {stamp} from '../frontend/src/universe/relations/relations';
@@ -15,8 +16,9 @@ import forecast from './fixtures/production-forecast.json';
 const catalog=rawCatalog as unknown as Catalog,NOW=1_800_000_000;
 const server=vi.hoisted(()=>({universe:{} as Record<string,unknown>,answer:vi.fn()}));
 vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:server.universe})}));
-vi.mock('@tanstack/react-query',()=>({useQuery:()=>({data:server.universe}),useQueryClient:()=>({invalidateQueries:vi.fn()})}));
+vi.mock('@tanstack/react-query',()=>({useQuery:()=>({data:server.universe}),useQueries:()=>[],useQueryClient:()=>({invalidateQueries:vi.fn()})}));
 vi.mock('../frontend/src/api/client',()=>({apiRequest:(...all:unknown[])=>server.answer(...all)}));
+vi.mock('../frontend/src/components/ships/ShipPreview',()=>({ShipPreview:()=>null}));
 vi.mock('../frontend/src/universe/stellar',async original=>({...await original<object>(),useStellar:()=>({data:undefined})}));
 beforeEach(()=>{vi.useFakeTimers();server.universe={empire_id:'new-empire',name:'Nova',players:[{id:'new-empire',self:true,name:'Nova',planets:[],protected_until:NOW+604800}],missions:[],fleet_limit:2};server.answer.mockReset();});
 afterEach(()=>{cleanup();localStorage.clear();sessionStorage.clear();vi.restoreAllMocks();vi.useRealTimers();});
@@ -205,7 +207,12 @@ describe('the time beside what is missing',()=>{
  it('stands in the cost of an order',()=>{const {state,resource,price}=forecast['the first 392 of alloy at the designed pace'];render(<Costs catalog={catalog} state={state as unknown as State} values={{[resource]:price}}/>);expect(screen.getByRole('listitem')).toHaveTextContent('Faltam 392, em cerca de 1h 6min');});
 });
 
-const planner=(s:State,at='/missions')=>render(<MemoryRouter initialEntries={[at]}><Routes><Route element={<Outlet context={{state:s,catalog,activePlanetId:s.active_planet?.id,execute:vi.fn(),setFeedback:vi.fn()}}/>}><Route path="/missions" element={<OperationsView/>}/></Route></Routes></MemoryRouter>);
+const planner=(s:State,at='/missions')=>render(<MemoryRouter initialEntries={[at]}><Routes><Route element={<Outlet context={{state:s,catalog,activePlanetId:s.active_planet?.id,execute:vi.fn(),setFeedback:vi.fn()}}/>}><Route path="/missions" element={<OperationsView/>}/><Route path="/fleets" element={<FleetsView/>}/></Route></Routes></MemoryRouter>);
+/** The last step of the planner, with one Horizon chosen and the answer of the server to the calculation. */
+const launch=()=>{
+ vi.useRealTimers();server.answer.mockResolvedValue({eta_seconds:360,launch_fuel:40,fuel_id:'ion_fuel',cargo_capacity:5,origin:[9,9],destination:[1,0],departure_at:NOW,arrival_at:NOW+360,return_at:NOW+720,threat:{message:'Sem ameaças.'}});
+ sessionStorage.setItem(`starz.mission.${planetSnapshot().active_planet!.id}`,'{"ids":["horizon"]}');planner(newEmpire({ships:[horizon()]}));fireEvent.click(screen.getByRole('tab',{name:'3 · Lançamento'}));
+};
 describe('around the guide',()=>{
  it('says why no Horizon can go, with the clock, and lets it go when the clock ends',()=>{
   planner(newEmpire({ships:[horizon(NOW+75)]}));expect(screen.getByText('Em montagem: pronta em 2min')).toBeTruthy();act(()=>void vi.advanceTimersByTime(30000));expect(screen.getByText('Em montagem: pronta em 45s')).toBeTruthy();
@@ -215,11 +222,22 @@ describe('around the guide',()=>{
  it('asks for the ships before the calculation',()=>{planner(newEmpire({ships:[horizon()]}));fireEvent.click(screen.getByRole('tab',{name:'3 · Lançamento'}));expect(screen.getByText('Escolha as naves na etapa 1 para calcular a missão.')).toBeVisible();});
  it('takes no state of a fleet for a mission',()=>{for(const word of ['STATIONED','RETURN']){planner(newEmpire({ships:[horizon()]}),`/missions?mission=${word}`);expect(screen.getByLabelText(/^Missão/)).toHaveValue('SURVEY');cleanup();sessionStorage.clear();}});
  it('shows the result first, with both orders outside its pages',async()=>{
-  vi.useRealTimers();server.answer.mockResolvedValue({eta_seconds:360,launch_fuel:40,fuel_id:'ion_fuel',cargo_capacity:5,origin:[9,9],destination:[1,0],departure_at:NOW,arrival_at:NOW+360,return_at:NOW+720,threat:{message:'Sem ameaças.'}});
-  sessionStorage.setItem(`starz.mission.${planetSnapshot().active_planet!.id}`,'{"ids":["horizon"]}');planner(newEmpire({ships:[horizon()]}));fireEvent.click(screen.getByRole('tab',{name:'3 · Lançamento'}));
+  launch();
   for(const name of ['Calcular missão',/^Confirmar envio/])expect(screen.getByRole('button',{name}).closest('.content-pages')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Calcular missão'}));const result=await screen.findByText(/^Tempo de viagem: 6min/);
   expect(result.closest('.page-items')!.querySelector('p')).toBe(result);expect(screen.getByRole('button',{name:'Confirmar envio de 1 nave(s)'})).toBeEnabled();
+ });
+ it('goes back to the first page when the calculation comes',async()=>{
+  // Each text fills a page.
+  vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(80);vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue({height:60,width:300,top:0,left:0,right:300,bottom:60,x:0,y:0,toJSON:()=>({})});
+  launch();const pager=within(screen.getByLabelText('Paginação · Revisão da missão'));await waitFor(()=>expect(pager.getByText('1 / 2')).toBeVisible());
+  fireEvent.click(pager.getByRole('button',{name:/^Próxima página/}));expect(pager.getByText('2 / 2')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Calcular missão'}));await waitFor(()=>expect(pager.queryByText(/ \/ 2$/)).toBeNull());
+  expect(pager.getByText(/^1 \/ /)).toBeVisible();expect(screen.getByText(/^Tempo de viagem: 6min/)).toBeVisible();
+ });
+ it('says that a fleet that stands is parked, not that it moves',()=>{
+  planner(newEmpire({ships:[horizon()],fleets:[flight('STATIONED',{status:'ARRIVED',x:1})]}),'/fleets');
+  expect(screen.getByRole('heading',{name:'Estacionada'})).toBeVisible();expect(screen.getByRole('button',{name:/^Estacionada, 1 nave, Em 1:0/})).toBeVisible();expect(screen.queryByText('Reposicionar')).toBeNull();
  });
  it('closes the news when their link leads to the screen that is open',()=>{
   const before=newEmpire();localStorage.setItem('starz.last-visit.v1.e',JSON.stringify(visitSnapshot(before)));
