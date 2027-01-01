@@ -186,7 +186,7 @@ describe('the advice of the guide',()=>{
   expect(mission({fleets:others})).toMatchObject({until:60,text:expect.stringMatching(/^Já há 2 frotas em viagem, e este é o limite\. A próxima chega em 1min\./)});expect(mission({fleets:others.slice(1)}).path).toBe('/galaxy');expect(mission({fleets:others,empire_levels:{computing:1}}).path).toBe('/galaxy');
   expect(mission({fleets:[AWAY]})).toEqual({path:'/fleets',cta:'Ver a viagem',until:120,text:'Sua Horizon está em viagem por mais 2min.'});
   const parked=(change:object={},rest:object={})=>mission({fleets:[{...AWAY,status:'ARRIVED',x:1,...change}],...rest});
-  // 10 back: with less the one outside never returns, and the yard takes the order for another one.
+  // 10 back: with less the one outside cannot return alone, and the yard takes the order for another one.
   expect(parked({fuel_reserve:9})).toEqual({path:'/shipyard',cta:'Ir ao Estaleiro',text:'Nenhuma Horizon está neste planeta, e a que está fora não tem combustível para voltar. Construa outra no Estaleiro.'});
   for(const answer of [parked({fuel_reserve:10}),parked({fuel_reserve:9},{stocks:{...stands().stocks,refined_alloy:0}}),parked({fuel_reserve:9},{districts:without('orbital_shipyard')})])expect(answer.path).toBe('/fleets');
   expect(parked()).toEqual({path:'/fleets',cta:'Ver frotas',text:'Nenhuma Horizon está neste planeta. Veja em Frotas como trazer uma de volta.'});
