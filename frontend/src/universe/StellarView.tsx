@@ -83,8 +83,8 @@ function useServerNow(running:boolean,then?:number,answeredAt?:number){
 }
 function UnitOrders({unit,answeredAt,context,refresh}:{unit:StellarUnit;answeredAt?:number;context:ShellContext;refresh:()=>Promise<void>}){
  const {activePlanetId,state,setFeedback}=context,universe=useUniverse(activePlanetId),stellar=useStellar(activePlanetId),place=usePlaces(context);
- const repair=unit.repair,running=repair?.order_id!==undefined?repair:undefined,offer=repair?.order_id===undefined?repair:undefined;
- const [action,setAction]=useState(running||offer&&(!offer.reason||unit.state==='incapacitated')?'repair':'move'),[target,setTarget]=useState(''),[targetUnit,setTargetUnit]=useState(''),[subsystem,setSubsystem]=useState(''),[combat,setCombat]=useState({doctrine:'balanced',weapon_profile:'standard'}),[pending,setPending]=useState(false),[error,setError]=useState('');
+ const repair=unit.repair,running=repair?.order_id!==undefined?repair:undefined,offer=repair?.order_id===undefined?repair:undefined,atHome=!!state.planets?.some(p=>p.id===unit.planet_id);
+ const [action,setAction]=useState(running||offer&&(atHome&&Object.values(offer.cost).some(n=>n>0)||unit.state==='incapacitated')?'repair':'move'),[target,setTarget]=useState(''),[targetUnit,setTargetUnit]=useState(''),[subsystem,setSubsystem]=useState(''),[combat,setCombat]=useState({doctrine:'balanced',weapon_profile:'standard'}),[pending,setPending]=useState(false),[error,setError]=useState('');
  // What a unit may do comes from the answer about the unit and from the state.
  const {resting,give}=useSingleOrder(state,{also:[answeredAt],freeOnRefusal:true});
  const [quote,setQuote]=useState<{arrival_at:number;energy_cost:number;departure_at:number}>();
@@ -144,7 +144,7 @@ function UnitOrders({unit,answeredAt,context,refresh}:{unit:StellarUnit;answered
   const returned=running&&Object.fromEntries(Object.entries(running.cost).map(([id,n])=>[id,Math.round(n*Math.min(1,Math.max(0,left/(running.until-running.started_at))))]));
   return <><ContentPages key={running?'repairing':'repair'} label='Operação da unidade' resetKey={error}>{!!error&&<p role='alert'>{error}</p>}{operations}
   {running?<><p key='ends'>{left>0?<>Conserto em {place(running.planet_id)} termina em {moment(running.until)} · faltam {duration(left)}.</>:'O conserto terminou. Aguarde o resultado.'}</p>{restores}<p key='rule'>Uma batalha ou uma viagem encerra o conserto: nada é restaurado, e volta a parte do preço do tempo que faltava.</p></>
-  :<>{offer?.reason&&<p key='reason' className='stellar-blocked'>{offer.reason}</p>}{restores&&<><p key='price'>Preço: {cost(context.catalog,repair.cost)}{unit.planet_id&&`, do estoque de ${place(unit.planet_id)}`}. Tempo: {duration(offer!.seconds)}.</p>{restores}<p key='rule'>Durante o conserto a unidade se defende, mas não ataca nem bombardeia. Uma batalha ou uma viagem o encerra: nada é restaurado, e volta a parte do preço do tempo que faltava.</p></>}</>}
+  :<>{offer?.reason&&<p key='reason' className='stellar-blocked'>{offer.reason}</p>}{restores&&<><p key='price'>Preço: {cost(context.catalog,repair.cost)}{atHome&&`, do estoque de ${place(unit.planet_id!)}`}. Tempo: {duration(offer!.seconds)}.</p>{restores}<p key='rule'>Durante o conserto a unidade se defende, mas não ataca nem bombardeia. Uma batalha ou uma viagem o encerra: nada é restaurado, e volta a parte do preço do tempo que faltava.</p></>}</>}
   </ContentPages><div className='stellar-confirm stellar-repair'>{running?left>0&&ask(running.order_id,'Cancelar conserto','Confirmar cancelamento do conserto',`Cancelar agora? Nada é restaurado. Volta: ${Object.values(returned!).some(n=>n>0)?cost(context.catalog,returned!):'nada'}.`,'Conserto cancelado. A parte do tempo que faltava voltou ao estoque.'):<button disabled={resting||!!offer?.reason} onClick={startRepair}>Consertar</button>}</div></>;
  }
  const result=quote&&quotedIntent===intent;

@@ -18,7 +18,7 @@ vi.mock('../frontend/src/api/client',async importOriginal=>({...await importOrig
 vi.mock('../frontend/src/components/ships/ShipPreviewScene',()=>({default:()=> <p>Modelo aprovado</p>}));
 beforeEach(()=>{mock.answeredAt=mock.custodyAt=undefined;mock.industry={};mock.api.mockReset().mockResolvedValue({});const unit:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:'home',state:'operational',roles:{operational_owner:true,historical_owner:true,custodian:false,controller:true},payload:{hp:100,shield:50,energy:1000,subsystems:{containment:100,shielding:100,control:100,propulsion:100,weapons:100}}};mock.stellar={projects:[],modules:[],units:[unit],contacts:[],profile:'experimental-stellar-v1',experimental:true,module_cargo:50,module_cost:{components:100},module_work:600,phase_seconds:600,phases:[]};mock.custody={units:[unit],operations:[]};});
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks();});
-function mount(tab='projects',shipCount=0,speed?:number,setFeedback=vi.fn()){const state=planetSnapshot();state.speed=speed;Object.assign(state.capacities,mock.industry);if(shipCount)state.ships=Array.from({length:shipCount},(_,i)=>({id:`ship-${i}`,hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:1,mass:1,ready_at:0}));state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return render(<MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>);}
+function mount(tab='projects',shipCount=0,speed?:number,setFeedback=vi.fn()){const state=planetSnapshot();state.speed=speed;state.planets=[...state.planets!,{...state.planets![0],id:'home',name:'Planeta natal'}];Object.assign(state.capacities,mock.industry);if(shipCount)state.ships=Array.from({length:shipCount},(_,i)=>({id:`ship-${i}`,hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:1,mass:1,ready_at:0}));state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return render(<MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>);}
 it('keeps the UUID idempotency key on retry and surfaces the exact server blocker',async()=>{mock.api.mockRejectedValueOnce(new ApiError('Estrela já reservada.',400));mount();fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));expect(await screen.findByRole('alert')).toHaveTextContent('Estrela já reservada.');fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));await waitFor(()=>expect(mock.api).toHaveBeenCalledTimes(2));const first=JSON.parse(mock.api.mock.calls[0][1].body),second=JSON.parse(mock.api.mock.calls[1][1].body);expect(first.planet_id).toBe('home');expect(first.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);expect(second.idempotency_key).toBe(first.idempotency_key);expect(mock.api.mock.calls[0][0]).toBe('/api/universe/stellar/reserve');});
 it('manufactures a real selected module at the selected planet',async()=>{mount('modules');fireEvent.change(screen.getByLabelText('Tipo de módulo'),{target:{value:'propulsion'}});fireEvent.click(screen.getByRole('button',{name:'Fabricar módulo'}));await waitFor(()=>expect(mock.api).toHaveBeenCalled());expect(JSON.parse(mock.api.mock.calls[0][1].body)).toMatchObject({planet_id:'home',kind:'propulsion'});});
 it('requires a fresh server preview when unit order input changes',async()=>{mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeEnabled());expect(JSON.parse(mock.api.mock.calls[0][1].body)).toMatchObject({unit_id:'unit',target_planet_id:'home',action:'move',preview:true});fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'attack'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();});
@@ -110,7 +110,7 @@ describe('one order for a double click',()=>{
  /** The workspace with a clock of the test. `state` and `stellar` bring the next answer of each request. */
  function open(tab:string){
   vi.useFakeTimers();mock.answeredAt=++answers;
-  const next=()=>{const state=planetSnapshot();state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return state;};
+  const next=()=>{const state=planetSnapshot();state.planets=[{...state.planets![0],id:'home'}];state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return state;};
   let state=next();const setFeedback=vi.fn(),tree=()=><MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>,shown=render(tree());
   return {state:()=>{state=next();shown.rerender(tree());},stellar:()=>{mock.answeredAt=++answers;shown.rerender(tree());},custody:()=>{mock.custodyAt=++answers;shown.rerender(tree());}};
  }
@@ -225,12 +225,11 @@ describe('a bombardment under preparation',()=>{
 });
 describe('the repair of a Stargrave',()=>{
  const NOW=1800000000,open=(notice=vi.fn())=>{const view=mount('units',0,undefined,notice);fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));return view;},sent=()=>mock.api.mock.calls.map(([path,init])=>({path,...JSON.parse(init.body)}));
- const home=()=>planetSnapshot().planets?.find(p=>p.id==='home')?.name??'Meu império · 0:0:0';
  let clock=1e6;const later=()=>{vi.spyOn(performance,'now').mockReturnValue(clock+=1000);};
  afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
  it('opens on the repair, with the price, who pays, the time and what comes back, and orders it',async()=>{
   offer();open();
-  expect(screen.getByText(/^Preço:/)).toHaveTextContent(`Preço: Liga refinada 29.167 · Componentes 18.334, do estoque de ${home()}. Tempo: 4h 48min.`);
+  expect(screen.getByText(/^Preço:/)).toHaveTextContent(`Preço: Liga refinada 29.167 · Componentes 18.334, do estoque de Planeta natal. Tempo: 4h 48min.`);
   expect(screen.getByText(/^Restaura no fim:/)).toHaveTextContent('Restaura no fim: Armamentos 0 → 12.000.');
   expect(screen.getByText(/não ataca nem bombardeia/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Consertar'}));await waitFor(()=>expect(mock.invalidate).toHaveBeenCalled());
@@ -243,17 +242,18 @@ describe('the repair of a Stargrave',()=>{
  });
  it('says why there is no repair, and gives no button for it',()=>{
   offer({reason:'Estoque insuficiente no planeta em órbita: faltam Liga refinada 9.167.'});open();
-  fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'repair'}});
   expect(screen.getByText(/^Estoque insuficiente no planeta em órbita/)).toBeTruthy();expect(screen.getByText(/^Preço:/)).toBeTruthy();expect(screen.getByRole('button',{name:'Consertar'})).toBeDisabled();
  });
  it('opens an incapacitated unit on the repair also when it is not possible, and a whole one on the journey',()=>{
   offer({reason:'O conserto exige que a Stargrave esteja na órbita de um planeta seu.'},{state:'incapacitated'});open();expect(screen.getByLabelText('Operação')).toHaveValue('repair');cleanup();
-  offer({reason:'A Stargrave está inteira: não há o que consertar.'},{state:'operational'});mock.stellar.units[0].payload!.subsystems.weapons=12000;open();expect(screen.getByLabelText('Operação')).toHaveValue('move');
+  offer({reason:'O conserto exige que a Stargrave esteja na órbita de um planeta seu.'},{planet_id:'target'});open();expect(screen.getByLabelText('Operação')).toHaveValue('move');
+  fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'repair'}});expect(screen.getByText(/^Preço:/)).not.toHaveTextContent('estoque');cleanup();
+  offer({cost:{refined_alloy:0,components:0},reason:'A Stargrave está inteira: não há o que consertar.'},{state:'operational'});mock.stellar.units[0].payload!.subsystems.weapons=12000;open();expect(screen.getByLabelText('Operação')).toHaveValue('move');
   fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'repair'}});expect(screen.getByText(/está inteira/)).toBeTruthy();expect(screen.queryByText(/^Preço:/)).toBeNull();
  });
  it('shows the end of a running repair and what its cancellation gives back',async()=>{
   vi.spyOn(Date,'now').mockReturnValue(NOW*1000);repairing(NOW-300,NOW+100,NOW);open();
-  expect(screen.getByText(/^Conserto em .+ termina/)).toHaveTextContent(`Conserto em ${home()} termina em ${new Date((NOW+100)*1000).toLocaleString('pt-BR')} · faltam 2min.`);
+  expect(screen.getByText(/^Conserto em .+ termina/)).toHaveTextContent(`Conserto em Planeta natal termina em ${new Date((NOW+100)*1000).toLocaleString('pt-BR')} · faltam 2min.`);
   expect(screen.getByText(/^Volta no fim:/)).toHaveTextContent('Armamentos 0 → 12.000');expect(screen.queryByRole('button',{name:'Consertar'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Cancelar conserto'}));
   expect(screen.getByRole('group',{name:'Confirmar cancelamento do conserto'})).toHaveTextContent('Cancelar agora? Nada é restaurado. Volta: Liga refinada 7.292 · Componentes 4.584.');
