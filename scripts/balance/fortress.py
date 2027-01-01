@@ -266,10 +266,10 @@ def siege(option, name, battles=HOURS):
 
 
 def check():
-    """The numbers of match-with-a-war.md, with the rule of that day: each shot ends at its first target."""
+    """The numbers of match-with-a-war.md: its fleet against its Stargrave and against a whole one, with the rules of the game."""
     aimed = {'containment_warfare': 1}
-    print('A frota da partida com a regra daquele dia, um alvo por tiro: batalhas, batalha em que incapacita, valor perdido')
-    for label, levels, aim, wounds in (('Stargrave da partida: casco 152.233, sem escudo', LEVEL5, 'armas', {'hp': 152_233, 'shield': 0}), ('inteira, com as tecnologias, com mira', LEVEL5, 'armas', {}),
+    print('A frota da partida com as regras do jogo: batalhas, batalha em que incapacita, valor perdido')
+    for label, levels, aim, wounds in (('Stargrave da partida: casco 152.159, sem escudo', LEVEL5, 'armas', {'hp': 152_159, 'shield': 0}), ('inteira, com as tecnologias, com mira', LEVEL5, 'armas', {}),
                                        ('inteira, com as tecnologias, sem mira', LEVEL5, '', {}), ('inteira, sem tecnologia, com mira', aimed, 'armas', {}), ('inteira, sem tecnologia, sem mira', {}, '', {})):
         r = campaign(MATCH, levels, aim, wounds=wounds)
         print(f'{label:50}{"destruída em" if r["dead"] else "não destrói em"} {r["battles"]}, incapaz na {r["stopped"] or "—"}, perde {r["lost"] * DOMINION:,.0f}')
@@ -305,7 +305,7 @@ def parse(text):
 
 if __name__ == '__main__':
     began, words = time(), [a for a in sys.argv[1:] if a != '--check']
-    with rules({'spill': 0}): check()
+    with rules({}): check()
     if '--check' not in sys.argv:
         with Pool(8) as workers: compare(workers, dict(map(parse, words)) or OPTIONS)
     print(f'{time() - began:.0f} s')

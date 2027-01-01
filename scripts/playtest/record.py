@@ -34,6 +34,8 @@ def war(accounts):
         for name in {names[b['attacker']], names[b['defender']]} - {*readers}:
             next(a for a in accounts if a.name == name).odd(f'relatório que não chegou: {key}')
         what = {'fleet': 'batalha', 'missile': f'{b.get("incoming")} mísseis, {b.get("intercepted")} interceptados', 'stellar_bombardment': 'bombardeio'}[b['kind']]
+        aim = (b.get('combat_config') or {}).get('target_subsystem')
+        what += f', mira: {aim}' if aim else ''
         ship = lambda side: (f'Stargrave {b[side + "_star"][0]["hp"]:.0f}/{b[side + "_star"][0]["shield"]:.0f} → {b[side + "_star"][1]["hp"]:.0f}/{b[side + "_star"][1]["shield"]:.0f}; '
                              if b[side + '_star'][0] else '')
         lost = lambda side: f'{value(b[side + "_lost"]):.0f}'
