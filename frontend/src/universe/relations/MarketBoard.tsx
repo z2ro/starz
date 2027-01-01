@@ -41,11 +41,11 @@ export function MarketBoard({ universe, catalog, state, planetId, paged, compact
         {own ? <p>Sua oferta · recursos reservados. Se alguém aceitar, você recebe {fmt(got * DELIVERED, 2)} de {name(get)}. Ao cancelar, {fmt(paid, 2)} de {name(pay)} voltam ao planeta.</p>
           : <p>De <b>{offer.name}</b>{seller && ` · ${relationOf(seller).text}`}. A oferta é de {fmt(got, 2)} de {name(get)}; 10% ficam com o serviço de entrega.</p>}
         {compact && rules}
-        <Link className="relation-link" to="/relations?tab=reports">Acompanhar entregas e resultados nos Relatórios →</Link>
+        <Link className="relation-link" to="/relations?tab=reports&report=diary">Acompanhar entregas e resultados nos Relatórios →</Link>
       </ContentPages>
       <div className="fleet-actions">{refusal && <p>{refusal}</p>}{own
         ? <button type="button" className="button" disabled={orders.pending || !!refusal} onClick={() => orders.send('market', { action: 'cancel', order_id: offer.id }, 'Oferta cancelada. Recursos devolvidos ao planeta de origem.')}>Cancelar oferta</button>
-        : <button type="button" className="button primary" disabled={orders.pending || !!refusal} onClick={() => orders.send('market', { action: 'accept', order_id: offer.id }, 'Troca aceita. A entrega será registrada nos Relatórios.')}>Aceitar troca</button>}</div>
+        : <button type="button" className="button primary" disabled={orders.pending || !!refusal} onClick={() => orders.send('market', { action: 'accept', order_id: offer.id }, 'Troca aceita. A entrega será registrada em Relatórios, no Diário.')}>Aceitar troca</button>}</div>
     </>;
   };
   return <div className="market-area">
@@ -55,7 +55,7 @@ export function MarketBoard({ universe, catalog, state, planetId, paged, compact
         const { own, pay, paid, get, got } = deal(item);
         return { key: item.id, state: own ? 'own' : 'open', badge: own ? 'SUA' : undefined, picture: <span className="offer-pair">{pair(pay, get)}</span>, title: `${fmt(got * DELIVERED, 1)} ${name(get)}`, lines: [{ text: `por ${fmt(paid, 1)} ${name(pay)}` }, { text: `Câmbio ${perUnit(paid / (got * DELIVERED))}${own ? '' : ` · ${item.name}`}` }] };
       })}/>
-      : <Vacant icon="alloy" title="Mercado vazio"><p>Nenhuma oferta aberta. Publique uma troca para outros impérios.</p><button type="button" className="button primary" onClick={() => setArea('offer')}>Publicar a primeira oferta</button><Link className="relation-link" to="/relations?tab=reports">Acompanhar entregas e resultados nos Relatórios →</Link></Vacant>}</div>
+      : <Vacant icon="alloy" title="Mercado vazio"><p>Nenhuma oferta aberta. Publique uma troca para outros impérios.</p><button type="button" className="button primary" onClick={() => setArea('offer')}>Publicar a primeira oferta</button><Link className="relation-link" to="/relations?tab=reports&report=diary">Acompanhar entregas e resultados nos Relatórios →</Link></Vacant>}</div>
     <div className="market-orders" hidden={area !== 'offer'}><PublishOffer catalog={catalog} state={state} paged={paged} orders={orders} rules={rules} onPublished={id => { choose(id); setArea('orders'); }}/></div>
   </div>;
 }

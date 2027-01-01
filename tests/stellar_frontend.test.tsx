@@ -174,6 +174,18 @@ describe('one order for a double click',()=>{
   offer();const view=open('units');operation();mock.api.mockRejectedValueOnce(new Error('Sem rede.'));press('Consertar');await wait(700);view.state();view.stellar();press('Consertar');await wait(0);
   const keys=sent('stargrave',{action:'repair'});expect(keys).toHaveLength(2);expect(keys[1]).not.toBe(keys[0]);
  });
+ it('gives a bombardment a new key when the one whose answer was lost began, and was cancelled',async()=>{
+  const unit=mock.stellar.units[0],free=()=>{unit.cancellable=null;unit.payload={...unit.payload!,active_order_id:undefined,active_action:undefined};},choose=()=>{fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'bombard'}});fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'target'}});};
+  const calculate=async()=>{press('Calcular operação estelar');await wait(0);};
+  free();const view=open('units');operation();choose();await calculate();mock.api.mockRejectedValueOnce(new Error('Sem rede.'));press('Confirmar operação estelar');await wait(700);
+  // Until the next answer a repeat is the same order.
+  press('Confirmar operação estelar');await wait(0);let keys=sent('stargrave',{action:'bombard',preview:false});expect(keys).toHaveLength(2);expect(keys[1]).toBe(keys[0]);
+  mock.api.mockClear();await wait(700);view.state();view.stellar();await calculate();mock.api.mockRejectedValueOnce(new Error('Sem rede.'));press('Confirmar operação estelar');await wait(700);
+  unit.cancellable={order_id:'order',target_planet_id:'target',until:4e9};unit.payload={...unit.payload!,active_order_id:'order',active_action:'bombard'};view.state();view.stellar();
+  press('Cancelar bombardeio');await wait(700);press('Confirmar');await wait(700);free();view.state();view.stellar();
+  choose();await calculate();press('Confirmar operação estelar');await wait(0);
+  keys=sent('stargrave',{action:'bombard',preview:false});expect(keys).toHaveLength(2);expect(keys[1]).not.toBe(keys[0]);
+ });
  it.each([50,200,500,650])('does not confirm the end of a bombardment with the second click, %i ms after the one that asks',async gap=>{
   orders[8][2]();open('units');operation();press('Cancelar bombardeio');await wait(gap);press('Confirmar');await wait(0);expect(mock.api).not.toHaveBeenCalled();
   await wait(700-gap);press('Confirmar');await wait(0);expect(mock.api).toHaveBeenCalledTimes(1);
@@ -194,7 +206,7 @@ describe('a bombardment under preparation',()=>{
  afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
  it('names the planet and the limit, and tells of the energy before the order goes',async()=>{
   preparing();open();
-  expect(screen.getByRole('heading',{name:'Bombardeio em preparação: Outro império · 1:0:0'})).toBeTruthy();
+  expect(screen.getByRole('heading',{name:'Bombardeio em preparação: Outro império · 1:0 · P1'})).toBeTruthy();
   expect(screen.getByText(/Pode ser cancelado até/)).toHaveTextContent(`${new Date(UNTIL*1000).toLocaleString('pt-BR')} · faltam 2h 0min`);
   expect(screen.queryByText(/energia não voltam/)).toBeNull();fireEvent.click(cancel());
   expect(screen.getByText(/Os 2\.000 de energia não voltam/)).toBeTruthy();expect(mock.api).not.toHaveBeenCalled();
@@ -307,7 +319,7 @@ describe('where things are',()=>{
   const part=(id:string,current_planet_id:string|null,project_id:string|null,fleet_id:string|null)=>({id,kind:'control' as const,status:'ready',origin_planet_id:'home',current_planet_id,project_id,fleet_id,consumed_phase:null});
   mock.stellar.modules=[part('one','home',null,null),part('two','target',null,null),part('three',null,'project',null),part('four',null,'project','fleet')];
   mount('modules');const text=(id:string)=>screen.getByText(new RegExp(`· ${id} ·`)).textContent!;
-  expect(text('two')).toContain('Outro império · 1:0:0');expect(text('three')).toContain('No projeto 2:1');expect(text('four')).toContain('Em transporte');expect(screen.queryByText(/^Planeta/)).toBeNull();
+  expect(text('two')).toContain('Outro império · 1:0 · P1');expect(text('three')).toContain('No projeto 2:1');expect(text('four')).toContain('Em transporte');expect(screen.queryByText(/^Planeta/)).toBeNull();
  });
  it('uses the name of an own planet, and says where a unit without an orbit is',()=>{
   const own=planetSnapshot().planets![0],unit=mock.stellar.units[0];unit.planet_id=own.id;mount('units');expect(screen.getAllByText(new RegExp(`órbita de ${own.name}`)).length).toBe(2);cleanup();
@@ -325,7 +337,7 @@ it('says that the place of a core is not known, and no more, when the server doe
 it('says until when a core is unstable, and lets nobody claim it before',()=>{
  const unit=mock.stellar.units[0],now=planetSnapshot().observed_at??Math.floor(Date.now()/1000);Object.assign(unit,{state:'sealed_wreck',planet_id:'target',roles:{operational_owner:false,historical_owner:false,custodian:false,controller:true},stable_at:now+3600});
  mount('custody');const text=`Núcleo em estabilização até ${new Date((now+3600)*1000).toLocaleString('pt-BR')}.`;
- expect(screen.getByRole('status')).toHaveTextContent(text);expect(screen.getByText(/^Órbita de Outro império · 1:0:0/)).toBeTruthy();
+ expect(screen.getByRole('status')).toHaveTextContent(text);expect(screen.getByText(/^Órbita de Outro império · 1:0 · P1/)).toBeTruthy();
  fireEvent.click(screen.getByRole('button',{name:'Revisar custódia'}));expect(screen.getByRole('status')).toHaveTextContent(text);expect(screen.getByRole('button',{name:'Confirmar reivindicar custódia'})).toBeDisabled();cleanup();
  unit.stable_at=now-1;mount('custody');expect(screen.queryByText(/em estabilização/)).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Revisar custódia'}));expect(screen.getByRole('button',{name:'Confirmar reivindicar custódia'})).toBeEnabled();
 });
@@ -333,6 +345,10 @@ it('names the state of an observed unit, and says what confirms one that was not
  const report=intelligence();render(<IntelligenceReport report={report} catalog={catalog}/>);fireEvent.click(screen.getByRole('button'));expect(screen.getByText(/Unidade enemy/)).toHaveTextContent('· Danificado ·');expect(screen.queryByText(/damaged/)).toBeNull();cleanup();
  render(<IntelligenceReport report={{...report,quality:2,stellar_units:{status:'UNKNOWN',value:null}}} catalog={catalog}/>);fireEvent.click(screen.getByRole('button'));
  expect(screen.getByText(/qualidade 3\/3 confirma/)).toHaveTextContent('Só uma observação de qualidade 3/3 confirma: repita com Espionagem, que vê mais que Reconhecimento, leve uma nave científica e pesquise sensores e inteligência.');
+});
+it('shows a word for a state of a unit that it does not know, and never the one of the program',()=>{
+ const report=intelligence(),unit=Object.values(report.stellar_units!.value!)[0];unit.state='unheard_of';render(<IntelligenceReport report={report} catalog={catalog}/>);fireEvent.click(screen.getByRole('button'));
+ expect(screen.getByText(/Unidade enemy/)).toHaveTextContent('· Estado não informado ·');
 });
 it.each([[undefined,'3d'],[600,'8min'],[7,'10h 18min']])('says how long a phase takes at the speed %s of the universe',(speed,text)=>{
  mock.stellar.phase_seconds=259200;mock.stellar.phases=[{phase:1,module_kind:'containment',research:[]}];

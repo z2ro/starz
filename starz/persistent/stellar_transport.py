@@ -10,7 +10,8 @@ from ..db.store import epoch, utc
 from ..data import DataValidationError
 from ..progression import effect, level
 from ..travel import preview_travel
-from .stellar import MODULE_CARGO, identifier, require
+from .. import wording
+from .stellar import MODULE_CARGO, identifier, planet_place, require
 
 # Experimental cargo/mass, independent of the native ships towing the core.
 PROFILE = 'experimental-core-transport-v1'
@@ -229,7 +230,11 @@ def _end(session, op, status, now):
     _record(session, op, 'terminal', status, {}, now)
 
 
-def _safe_return(session, empire, e, op, order, fleet, core, picked, system_id, reason, *, require_route=False):
+def _told(session, e, op, end):
+    return wording.core_order(op.kind, planet_place(session, e.state.seed, e.catalog, op.planet_id), end)
+
+
+def _safe_return(store, session, empire, e, op, order, fleet, core, picked, system_id, reason, *, require_route=False):
     """Choose an affordable owned anchor from the actual arrival, otherwise hold."""
     system = _system(session, identifier(system_id), empire.universe_id)
     require([system.x, system.y] == [fleet['x'], fleet['y']], 'Local físico do transporte inconsistente.')
@@ -267,12 +272,17 @@ def _safe_return(session, empire, e, op, order, fleet, core, picked, system_id, 
         core.system_id = system.id
     op.status = 'returning'
     op.payload = {**op.payload, 'return_reason': op.payload.get('return_reason', reason)}
+    told = _told(session, e, op, wording.CORE_ENDED[reason])
     if chosen:
         destination, quote = chosen
+        # The owner who called the fleet back, or frees it now, knows why.
+        if reason != 'cancelled' and not require_route:
+            store.report(e, f'{told} A frota segue para {planet_place(session, e.state.seed, e.catalog, destination.id)}.')
         op.payload = {k:v for k,v in op.payload.items() if not k.startswith('held_')}
         return _queue(session, empire, e, op, order, fleet, quote, 'CORE_RETURN',
             core_picked_up=picked, return_stage='home', return_planet_id=str(destination.id),
             return_system_id=str(destination.system_id), return_coords=quote['destination'])
+    store.report(e, f'{told} A frota ficou retida no sistema {system.x}:{system.y}{" com o núcleo" if picked else ""}: {wording.CORE_HELD[held_reason]}.')
     op.due_at = None
     op.payload = {**op.payload, 'held_reason': held_reason, 'held_at': e.state.last_updated,
                   'held_coords': [fleet['x'],fleet['y']], 'held_system_id': str(system.id),
@@ -299,16 +309,16 @@ def resume_held(store, session, empire, e, op):
     prior = session.get(m.UniverseOrder, identifier(op.payload['held_order_id']))
     require(prior is not None and prior.empire_id == empire.id and prior.universe_id == empire.universe_id
             and prior.payload.get('operation_id') == str(op.id), 'Evento de retenção inconsistente.')
-    order = _safe_return(session, empire, e, op, prior, fleet, core, picked,
+    order = _safe_return(store, session, empire, e, op, prior, fleet, core, picked,
                          op.payload['held_system_id'], op.payload.get('return_reason', 'cancelled'), require_route=True)
     store.save(session, empire.id, e)
     session.flush()
     return {'operation_id': str(op.id), 'fleet_id': fleet['id'], 'arrival_at': epoch(order.due_at)}
 
 
-def _return_from_pickup(session, empire, e, op, order, fleet, core, picked, reason):
+def _return_from_pickup(store, session, empire, e, op, order, fleet, core, picked, reason):
     plan = op.payload['transport']
-    return _safe_return(session, empire, e, op, order, fleet, core, picked, plan['pickup_system_id'], reason)
+    return _safe_return(store, session, empire, e, op, order, fleet, core, picked, plan['pickup_system_id'], reason)
 
 
 def complete(store, session, order, engines):
@@ -340,7 +350,7 @@ def complete(store, session, order, engines):
             capacity = sum(e.catalog.get('ships', s['hull_id']).cargo_capacity for s in ships)*(1+effect(e.catalog, e.state, 'cargo'))
             require(core.stocks == plan['core_stocks'] and capacity >= plan['capacity_cargo'], 'Carga ou capacidade mudou durante a coleta.')
         except DataValidationError:
-            _return_from_pickup(session, empire, e, op, order, fleet, core, False, 'pickup_authorization_lost')
+            _return_from_pickup(store, session, empire, e, op, order, fleet, core, False, 'pickup_authorization_lost')
         else:
             tug = session.get(m.StellarModule, identifier(plan['tug_id']))
             require(tug is not None and tug.status == 'transit' and tug.operation_id == op.id
@@ -355,7 +365,7 @@ def complete(store, session, order, engines):
             _queue(session, empire, e, op, order, fleet, plan['leg2'], 'CORE_TRANSPORT', core_picked_up=True)
     elif mission == 'CORE_RETURN' and order.payload.get('return_stage') == 'backtrack':
         _arrived(e, fleet, plan['coords'])
-        _return_from_pickup(session, empire, e, op, order, fleet, core, True, op.payload.get('return_reason', 'cancelled'))
+        _return_from_pickup(store, session, empire, e, op, order, fleet, core, True, op.payload.get('return_reason', 'cancelled'))
     else:
         picked = order.payload.get('core_picked_up', False)
         returning = mission == 'CORE_RETURN'
@@ -371,7 +381,7 @@ def complete(store, session, order, engines):
             except DataValidationError:
                 system_id = (order.payload.get('return_system_id', plan['origin_system_id'])
                              if returning else plan['destination_system_id'])
-                _safe_return(session, empire, e, op, order, fleet, core, picked, system_id,
+                _safe_return(store, session, empire, e, op, order, fleet, core, picked, system_id,
                              'return_anchor_unavailable' if returning else 'destination_unavailable')
                 order.payload = {**order.payload, 'applied': True}
                 store.save(session, empire.id, e)
@@ -392,6 +402,13 @@ def complete(store, session, order, engines):
             _end(session, op, ('cancelled' if op.payload.get('return_reason') == 'cancelled' else 'failed') if returning else 'completed', now)
             if not returning and destination.id != identifier(plan['origin_planet_id']):
                 _queue(session, empire, e, op, order, fleet, plan['leg3'], 'RETURN', core_picked_up=False)
+            else:
+                count = len(fleet['ship_ids'])
+                home = wording.fleet_home(fleet['name'], 'a '+planet_place(session, e.state.seed, e.catalog, destination.id),
+                                          count, order.payload.get('ships', count))
+                store.report(e, f'{home} {"O núcleo está na órbita." if picked else "O núcleo não foi coletado."}')
+            if not returning:
+                store.report(e, _told(session, e, op, wording.CORE_COMPLETED[op.kind]))
         else:
             source = session.get(m.StellarSource, core.source_id)
             require(source is not None and source.universe_id == empire.universe_id
@@ -405,6 +422,7 @@ def complete(store, session, order, engines):
             p = deepcopy(core.payload); p.pop('core_fleet_id', None)
             core.payload = p
             _end(session, op, 'completed', now)
+            store.report(e, _told(session, e, op, f"concluída: a estrela voltou ao sistema {plan['destination'][0]}:{plan['destination'][1]}"))
             _queue(session, empire, e, op, order, fleet, plan['leg3'], 'RETURN', core_picked_up=False)
     order.payload = {**order.payload, 'applied': True}
     store.save(session, empire.id, e)
@@ -429,5 +447,6 @@ def recall(store, session, empire, e, order):
     next_order = _queue(session, empire, e, op, order, fleet, quote, 'CORE_RETURN', core_picked_up=picked,
                         return_stage='backtrack' if picked else 'home')
     order.resolved = True
+    store.report(e, f"{_told(session, e, op, wording.CORE_ENDED['cancelled'])} A frota volta{' com o núcleo' if picked else ''}.")
     store.save(session, empire.id, e)
     return {'operation_id': str(op.id), 'arrival_at': epoch(next_order.due_at), 'core_picked_up': picked}
