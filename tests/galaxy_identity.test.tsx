@@ -130,6 +130,11 @@ it('shows the own Stargrave on its way, between the system that it left and its 
  mount(fixtures.two,{observed_at:150,stargraves:[{id:'s',state:'transit',x:-2,y:-1,destination_x:0,destination_y:-1,departure_at:100,arrival_at:200}]});
  const link=screen.getByRole('link',{name:'Sua Stargrave, em viagem para 0:-1'});expect(link.parentElement).toHaveAttribute('transform',(()=>{const a=visualPosition({x:-2,y:-1}),b=visualPosition({x:0,y:-1});return `translate(${(a.x+b.x)/2} ${(a.y+b.y)/2})`;})());expect(document.querySelectorAll('.galaxy-route')).toHaveLength(1);
 });
+it('sets the sign of a Stargrave that stands beside its star, and of one on its way on its route',()=>{
+ const sign=()=>document.querySelector('.galaxy-stargrave-marker>g')!.getAttribute('transform');
+ mount(fixtures.two,{stargraves:[{id:'s',state:'operational',x:-2,y:-1}]});expect(sign()).toMatch(/^translate\(-76 0\)/);cleanup();
+ mount(fixtures.two,{observed_at:150,stargraves:[{id:'s',state:'transit',x:-2,y:-1,destination_x:0,destination_y:-1,departure_at:100,arrival_at:200}]});expect(sign()).toMatch(/^translate\(0 0\)/);
+});
 const fleet=(operation:string)=>({id:'f',name:'Frota de ataque (2 naves)',ship_ids:['a','b'],status:'ARRIVED',mission:'MOVE',operation,x:-2,y:-1,destination_x:-2,destination_y:-1,eta:0,propulsion:'chemical_drive',mode:'NORMAL',fuel_cost:0,fuel_reserve:0,departure_at:0,arrival_at:0});
 it.each([['ATTACK','Atacar'],['CORE_PICKUP','Coleta do núcleo'],['NEW_THING','Missão']])('says what a fleet on the map does for %s, without an id',(operation,text)=>{
  mount(fixtures.two,{ships:[],fleets:[fleet(operation)]});fireEvent.click(screen.getByRole('tab',{name:'Frotas (1)'}));const panel=screen.getByRole('complementary',{name:'Inspetor do sistema'});

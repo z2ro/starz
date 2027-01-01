@@ -318,7 +318,7 @@ describe('what the player chose last is where the order goes',()=>{
   mock.intelligence=[{id:'r',planet_id:'ermo',planet_name:'Ermo',coordinates:[4,5,2],at:NOW-60,expires_at:NOW+600,status:'CURRENT',quality:3,stellar_units:{status:'CONFIRMED',value:{u1:{state:'damaged',hp:9}}}}];open(empire(),{mission:'COLONIZE',target:'ermo'});expect(screen.getAllByText(/^Este planeta já tem dono/)).toHaveLength(2);
  });
  it('a name of the map is given to no planet of another system',()=>{
-  mock.sky=[{x:1,y:1,knowledge_level:'SURVEYED',planets:[{planet_index:2,name:'Q673-1 3',viability:'VIABLE',ownership:'UNCLAIMED'}]}];const state=empire();state.planets=state.planets!.filter(p=>p.id==='casa');open(state,{mission:'MOVE',x:1,y:1,index:2});
+  mock.sky=[{x:1,y:1,knowledge_level:'SURVEYED',planets:[{planet_index:2,name:'Q673-1 3',viability:'VIABLE',ownership:'UNCLAIMED'}]}];const state=empire();state.planets=state.planets!.filter(p=>p.id==='casa');open(state,{mission:'COLONIZE',x:1,y:1,index:2});
   expect(within(screen.getByLabelText('Planeta de destino')).getByRole('option',{name:/6:0 · P3$/,hidden:true})).toHaveTextContent('Seu planeta · 6:0 · P3');
  });
  it('a colony on a planet with an owner is said to be impossible',()=>{open(empire(),{mission:'COLONIZE',target:'deles'});expect(screen.getAllByText(/^Este planeta já tem dono/)).toHaveLength(2);type('Índice','3');expect(where()).toBe('Destino: sistema 9:9, planeta 3.');expect(screen.queryByText(/^Este planeta já tem dono/)).toBeNull();});
