@@ -1,6 +1,7 @@
 """Physical sealed-core transport: native quotes, real ORM rows, no database."""
 import copy
 import os
+import re
 import unittest
 from uuid import UUID, uuid4
 from unittest.mock import Mock
@@ -32,8 +33,8 @@ class StellarTransport(unittest.TestCase):
         self.origin_system = m.StarSystem(id=UUID(int=4), universe_id=self.universe, x=0, y=0)
         self.pickup_system = m.StarSystem(id=UUID(int=5), universe_id=self.universe, x=1, y=0)
         self.source_system = m.StarSystem(id=UUID(int=6), universe_id=self.universe, x=3, y=0)
-        self.origin = m.Planet(id=UUID(int=7), system_id=self.origin_system.id, empire_id=self.actor.id)
-        self.pickup = m.Planet(id=UUID(int=8), system_id=self.pickup_system.id, empire_id=self.actor.id)
+        self.origin = m.Planet(id=UUID(int=7), system_id=self.origin_system.id, empire_id=self.actor.id, planet_index=0)
+        self.pickup = m.Planet(id=UUID(int=8), system_id=self.pickup_system.id, empire_id=self.actor.id, planet_index=0)
         self.source = m.StellarSource(id=UUID(int=9), universe_id=self.universe,
             origin_system_id=self.source_system.id, removed_at=utc(900))
         self.core = m.StellarUnit(id=UUID(int=10), universe_id=self.universe, source_id=self.source.id,
@@ -71,7 +72,7 @@ class StellarTransport(unittest.TestCase):
         plan = self.plan()
         self.e._pay({plan['fuel_id']: plan['total_fuel']})
         first = plan['leg1']; now = self.e.state.last_updated
-        fleet = {'id': str(UUID(int=15)), 'ship_ids': [self.ship['id']], 'x': 0, 'y': 0,
+        fleet = {'id': str(UUID(int=15)), 'name': 'CORE_PICKUP · 1 naves', 'ship_ids': [self.ship['id']], 'x': 0, 'y': 0,
             'destination_x': first['destination'][0], 'destination_y': first['destination'][1],
             'status': 'TRANSIT', 'mission': 'MOVE', 'fuel_reserve': plan['reserve'],
             'departure_at': now, 'arrival_at': now+first['duration'], 'fuel_cost': first['fuel']}
@@ -115,6 +116,73 @@ class StellarTransport(unittest.TestCase):
         self.assertGreaterEqual(plan['reserve'], 2*plan['leg2']['fuel']+plan['loaded_home']['fuel'])
         self.assertEqual(plan['capacity_cargo'], transport.CORE_CARGO+20)
         self.assertEqual(before, (self.e.state.to_dict(), self.op.payload, self.core.payload, self.core.stocks))
+
+    def test_the_owner_reads_how_each_transport_ended_and_where_the_fleet_is(self):
+        home, pickup = (stellar.planet_place(self.session, self.e.state.seed, self.catalog, planet.id) for planet in (self.origin, self.pickup))
+        back = f'Frota de transporte de núcleo retornou a {home} com 1 nave.'
+        def begin(withdraw=True):
+            self.setUp()
+            if withdraw: self.withdrawal()
+            return self.launch()[1:]
+        def told():
+            lines = [call.args[1] for call in self.store.report.call_args_list]
+            self.store.report.reset_mock()
+            self.store.tell_each.assert_not_called()
+            return lines
+        def recall(mission):
+            self.e.state.last_updated += 1
+            transport.recall(self.store, self.session, self.actor, self.e, self.next_order(mission))
+        # Delivered.
+        fleet, order = begin(); self.arrive(fleet, order)
+        self.assertEqual(told(), [])
+        self.arrive(fleet, self.next_order('CORE_TRANSPORT'))
+        self.assertEqual(told(), [f'{back} O núcleo está na órbita.', f'Retirada do núcleo em {pickup} concluída.'])
+        # The star is back; the fleet comes home by an ordinary return.
+        fleet, order = begin(False); self.arrive(fleet, order); self.arrive(fleet, self.next_order('CORE_TRANSPORT'))
+        self.assertEqual(told(), [f'Repatriação do núcleo em {pickup} concluída: a estrela voltou ao sistema 3:0.'])
+        # Called back before and after the core was taken.
+        fleet, order = begin(); recall('CORE_PICKUP')
+        self.assertEqual(told(), [f'Retirada do núcleo em {pickup} cancelada por você. A frota volta.'])
+        self.arrive(fleet, self.next_order('CORE_RETURN'))
+        self.assertEqual(told(), [f'{back} O núcleo não foi coletado.'])
+        fleet, order = begin(); self.arrive(fleet, order); recall('CORE_TRANSPORT')
+        self.assertEqual(told(), [f'Retirada do núcleo em {pickup} cancelada por você. A frota volta com o núcleo.'])
+        self.arrive(fleet, self.next_order('CORE_RETURN', 'backtrack'))
+        self.assertEqual(told(), [])
+        self.arrive(fleet, self.next_order('CORE_RETURN', 'home'))
+        self.assertEqual(told(), [f'{back} O núcleo está na órbita.'])
+        # Not taken.
+        fleet, order = begin(); self.core.custody_version += 1; self.arrive(fleet, order)
+        self.assertEqual(told(), [f'Retirada do núcleo em {pickup} não realizada, porque a custódia, a autorização, a carga ou a frota mudou, '
+                                  f'ou a órbita está em disputa. A frota segue para {home}.'])
+        self.arrive(fleet, self.next_order('CORE_RETURN'))
+        self.assertEqual(told(), [f'{back} O núcleo não foi coletado.'])
+        # The destination is lost, and no other planet is there. Later the owner frees the fleet.
+        fleet, order = begin(); self.arrive(fleet, order); self.origin.empire_id = self.sender.id
+        self.arrive(fleet, self.next_order('CORE_TRANSPORT'))
+        self.assertEqual(told(), [f'Retirada do núcleo em {pickup} não concluída, porque o planeta de destino não é mais seu. '
+                                  'A frota ficou retida no sistema 0:0 com o núcleo: nenhum planeta seu está ao alcance.'])
+        self.origin.empire_id = self.actor.id
+        transport.resume_held(self.store, self.session, self.actor, self.e, self.op)
+        self.assertEqual(told(), [])
+        # The planet of the return is lost too, and the ships with it.
+        self.origin.empire_id = self.sender.id; self.e.state.ships = []
+        self.arrive(fleet, self.next_order('CORE_RETURN'))
+        self.assertEqual(told(), [f'Retirada do núcleo em {pickup} sem chegada, porque o planeta de retorno não é mais seu. '
+                                  'A frota ficou retida no sistema 0:0 com o núcleo: as naves não podem levar a carga.'])
+        # Called back, and then held without the core.
+        fleet, order = begin(); recall('CORE_PICKUP'); told(); self.origin.empire_id = self.sender.id
+        self.arrive(fleet, self.next_order('CORE_RETURN'))
+        self.assertEqual(told(), [f'Retirada do núcleo em {pickup} sem chegada, porque o planeta de retorno não é mais seu. '
+                                  'A frota ficou retida no sistema 0:0: nenhum planeta seu está ao alcance.'])
+
+    def test_a_fleet_with_a_core_says_how_many_of_its_ships_are_left(self):
+        self.withdrawal()
+        _, fleet, order = self.launch()
+        order.payload = {**order.payload, 'ships': 3}
+        self.arrive(fleet, order)
+        self.arrive(fleet, self.next_order('CORE_TRANSPORT'))
+        self.assertIn(' com 1 de 3 naves.', self.store.report.call_args_list[0].args[1])
 
     def test_pickup_consumes_real_tug_once_then_reinstalls_original_source_and_native_return(self):
         plan, fleet, first = self.launch()
@@ -236,7 +304,7 @@ class StellarTransport(unittest.TestCase):
 
     def test_launch_detects_double_fuel_payment_and_requires_reserved_tug(self):
         plan = self.plan()
-        fleet = {'id': str(UUID(int=15)), 'ship_ids': [self.ship['id']], 'status': 'TRANSIT',
+        fleet = {'id': str(UUID(int=15)), 'name': 'CORE_PICKUP · 1 naves', 'ship_ids': [self.ship['id']], 'status': 'TRANSIT',
                  'fuel_reserve': plan['reserve']}
         order = m.UniverseOrder(id=UUID(int=16), kind='mission', empire_id=self.actor.id,
             universe_id=self.universe, payload={'mission': 'CORE_PICKUP'})
@@ -254,7 +322,7 @@ class StellarTransport(unittest.TestCase):
     def test_lost_delivery_destination_schedules_paid_loaded_return_to_recorded_origin(self):
         self.withdrawal()
         system = m.StarSystem(id=UUID(int=30), universe_id=self.universe, x=2, y=0)
-        destination = m.Planet(id=UUID(int=31), system_id=system.id, empire_id=self.actor.id)
+        destination = m.Planet(id=UUID(int=31), system_id=system.id, empire_id=self.actor.id, planet_index=0)
         self.session.add(system); self.session.add(destination)
         self.op.payload['destination_planet_id'] = str(destination.id)
         plan, fleet, first = self.launch()
@@ -404,7 +472,7 @@ class StellarTransport(unittest.TestCase):
     def test_return_anchor_lost_during_return_is_rechecked_and_holds_without_poisoning_order(self):
         self.withdrawal()
         system = m.StarSystem(id=UUID(int=30), universe_id=self.universe, x=2, y=0)
-        destination = m.Planet(id=UUID(int=31), system_id=system.id, empire_id=self.actor.id)
+        destination = m.Planet(id=UUID(int=31), system_id=system.id, empire_id=self.actor.id, planet_index=0)
         self.session.add(system); self.session.add(destination)
         self.op.payload['destination_planet_id'] = str(destination.id)
         plan, fleet, first = self.launch()
@@ -460,6 +528,11 @@ class CoreTransportPersistence(unittest.TestCase):
     commission = custody_fixtures.CustodyPersistence.commission
     wreck = custody_fixtures.CustodyPersistence.wreck
     act = custody_fixtures.CustodyPersistence.act
+
+    def about_the_core(self, store, empire):
+        """The newest first, without the names of the two places."""
+        return [re.sub(r' (em|a) \S+ \d+ \(-?\d+:-?\d+\)', r' \1 …', r['message']) for r in
+                store.run(empire, lambda e: e.state.universe['reports']) if 'núcleo' in r['message']]
 
     def claimed_core(self):
         store, now, actor, other, project, unit_id, home = self.wreck()
@@ -523,6 +596,10 @@ class CoreTransportPersistence(unittest.TestCase):
             fleet = session.get(m.Fleet, UUID(result['fleet']['id']))
             self.assertEqual(fleet.status, 'ARRIVED'); self.assertGreaterEqual(fleet.fuel_reserve, 0)
             self.assertTrue(all(session.get(m.Ship, UUID(identity)) is not None for identity in ships))
+        lines = self.about_the_core(store, actor)
+        self.assertRegex(lines.pop(1), r'^Repatriação do núcleo em … concluída: a estrela voltou ao sistema -?\d+:-?\d+\.$')
+        self.assertEqual(lines, ['Frota de transporte de núcleo retornou a … com 2 naves.', 'Reivindicação do núcleo em … concluída: a custódia é sua.'])
+        self.assertEqual(self.about_the_core(store, other), [])
 
     def test_accepted_cession_withdrawal_picks_only_granted_core_and_reaches_recipient_planet(self):
         store, now, sender, recipient, project, unit_id, sender_home = self.claimed_core()
@@ -565,6 +642,11 @@ class CoreTransportPersistence(unittest.TestCase):
             self.assertEqual(session.get(m.StellarOperation, UUID(result['operation_id'])).status, 'completed')
             self.assertIsNone(final.payload.get('core_fleet_id'))
             self.assertEqual(session.get(m.Fleet, UUID(result['fleet']['id'])).status, 'ARRIVED')
+            name = session.get(m.Empire, recipient).name
+        self.assertEqual(self.about_the_core(store, recipient), [
+            'Retirada do núcleo em … concluída.', 'Frota de transporte de núcleo retornou a … com 2 naves. O núcleo está na órbita.'])
+        self.assertEqual(self.about_the_core(store, sender), [
+            f'Transferência do núcleo em … concluída: {name} aceitou.', 'Reivindicação do núcleo em … concluída: a custódia é sua.'])
 
     def test_origin_loss_on_loaded_return_holds_carrier_and_does_not_stall_other_events(self):
         store, now, actor, other, project, unit_id, home = self.claimed_core()

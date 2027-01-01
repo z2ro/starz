@@ -339,5 +339,36 @@ class Stargraves(Diaries, many_fixtures.Universe):
         self.assertEqual((len(mine), len(theirs)), (3, 2))
 
 
+@unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
+class Cores(Diaries, lifecycle_fixtures.Universe):
+    Fixture = lifecycle_fixtures.Stars
+    prepare, commission, wreck, act, adopt = Fixture.prepare, Fixture.commission, Fixture.wreck, Fixture.act, Fixture.adopt
+
+    def test_an_order_about_a_core_that_the_end_of_an_empire_ends(self):
+        store, now, a, b, _, unit, _ = self.wreck()
+        self.adopt(store, now, a, b)
+        c, d, place, name = self.player('carla'), self.player('davi'), self.place(a), self.empire(b).name
+        with Session(self.db) as session, session.begin():
+            session.get(m.StellarUnit, UUID(unit)).custodian_empire_id = b
+        self.war_in_database(a, b)
+        self.act(store, a, unit, 'conquer')
+        before = self.diaries(a, c, d)
+        self.extinguish(b)
+        self.assertEqual(self.since(before), [[f'Conquista do núcleo em {place} encerrada, porque o império {name} foi extinto.'], [], []])
+        now[0] = self.act(store, a, unit, 'claim')['complete_at']
+        store.tick()
+        self.act(store, a, unit, 'offer', recipient_id=str(c))
+        before = self.diaries(a, d)
+        self.extinguish(c)
+        self.assertEqual(self.since(before), [[f'Transferência do núcleo em {place} encerrada, porque o império carla foi extinto.'], []])
+        # The end of the one who gave the order is told to nobody.
+        self.act(store, a, unit, 'offer', recipient_id=str(d))
+        before = self.diaries(d)
+        with patch.object(self.store, 'tell_each', wraps=self.store.tell_each) as told:
+            self.extinguish(a)
+        self.assertEqual([call.args[3] for call in told.call_args_list], [{}])
+        self.assertEqual(self.since(before), [[]])
+
+
 if __name__ == '__main__':
     unittest.main()

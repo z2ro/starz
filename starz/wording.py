@@ -86,6 +86,39 @@ def fleet_home(title, where, count, sent):
     return f'{fleet(title).partition(" (")[0]} retornou {where} com {ships}.'
 
 
+
+# What was ordered about a sealed core, by the kind of the operation, before the name of the place where the core was.
+CORE_ORDERS = {'claim': 'Reivindicação', 'conquer': 'Conquista', 'offer': 'Transferência', 'rebuild': 'Reconstrução',
+               'decommission': 'Selagem', 'repatriate': 'Repatriação', 'withdraw': 'Retirada'}
+CORE_COMPLETED = {
+    'claim': 'concluída: a custódia é sua',
+    'conquer': 'concluída: a custódia é sua',
+    'rebuild': 'concluída: a Stargrave é sua e está operacional',
+    'decommission': 'concluída: ele agora é uma relíquia',
+    'withdraw': 'concluída',
+}
+# Why it ended before, by the reason that the ledger or the operation keeps.
+CORE_ENDED = {
+    'cancelled': 'cancelada por você',
+    # The holder of the core does not read that somebody conquers it.
+    'superseded': 'encerrada: ele não pode mais ser transferido',
+    'contested': 'não concluída, porque a órbita está em disputa',
+    'presence_or_authorization_lost': 'não concluída, porque o planeta não é mais seu ou não tem naves militares suas em operação',
+    'location_or_custody_changed': 'não concluída, porque a custódia, o local do núcleo ou a guerra mudou',
+    'pickup_authorization_lost': 'não realizada, porque a custódia, a autorização, a carga ou a frota mudou, ou a órbita está em disputa',
+    'destination_unavailable': 'não concluída, porque o planeta de destino não é mais seu',
+    'return_anchor_unavailable': 'sem chegada, porque o planeta de retorno não é mais seu',
+}
+CORE_HELD = {
+    'no_reachable_owned_anchor': 'nenhum planeta seu está ao alcance',
+    'carrier_unavailable': 'as naves não podem levar a carga',
+}
+
+
+def core_order(kind, where, end):
+    return f'{CORE_ORDERS[kind]} do núcleo em {where} {end}.'
+
+
 def _offer(relation, proposed):
     return 'aliança' if proposed == 'allied' else 'fim da aliança' if relation == 'allied' else 'paz'
 

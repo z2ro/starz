@@ -95,13 +95,18 @@ def extinguish(store, session, account, now):
         m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.resolved == False)))
     _turn_others_back(store, session, empire, planets, [o for o in orders if o.empire_id != empire.id], now)
     _undo_trades(session, planets, orders)
-    _seal_stars(session, empire, now)
+    ended = _seal_stars(session, empire, now)
     for order in orders:
         if order.empire_id == empire.id:
             order.resolved = True
             if order.kind == 'market':
                 order.payload = {**order.payload, 'status': 'cancelled'}
     session.flush()
+    from .stellar import planet_place
+    seed = session.get(m.Universe, empire.universe_id).seed
+    for op in ended:
+        store.tell_each(session, empire.universe_id, now, {op.actor_id: wording.core_order(
+            op.kind, planet_place(session, seed, store.catalog, op.planet_id), f'encerrada, porque o império {empire.name} foi extinto')})
     store.tell_each(session, empire.universe_id, now, dict.fromkeys(
         store.allies(session, empire), f'O império de {empire.name}, seu aliado, foi extinto.'))
     session.execute(delete(m.UniverseOrder).where(
@@ -207,7 +212,7 @@ def _undo_trades(session, planets, orders):
 
 
 def _seal_stars(session, empire, now):
-    """Orphan the cores, seal the Stargraves and give back the stars of unfinished projects."""
+    """Orphan the cores, seal the Stargraves and give back the stars of unfinished projects. Returns the ended orders of others."""
     from .stellar_custody import ACTIVE, _terminal
     units = list(session.scalars(select(m.StellarUnit).where(or_(
         and_(m.StellarUnit.empire_id == empire.id, m.StellarUnit.state.in_(('operational', 'damaged', 'incapacitated', 'transit'))),
@@ -215,12 +220,14 @@ def _seal_stars(session, empire, now):
         # Destroyed on a journey: a wreck already, that nobody holds and nobody can reach.
         and_(m.StellarUnit.empire_id == empire.id, m.StellarUnit.custodian_empire_id.is_(None),
              m.StellarUnit.state == 'sealed_wreck', m.StellarUnit.planet_id.is_(None))))))
-    anchors = {}
+    anchors, others = {}, []
     for op in session.scalars(select(m.StellarOperation).where(m.StellarOperation.status.in_(ACTIVE), or_(
             m.StellarOperation.actor_id == empire.id, m.StellarOperation.recipient_id == empire.id,
             m.StellarOperation.unit_id.in_([u.id for u in units])))):
         anchors[op.unit_id] = op.planet_id
         _terminal(session, op, 'cancelled', now, 'empire_extinct')
+        if op.actor_id != empire.id:
+            others.append(op)
     for unit in units:
         if unit.state in ('transit', 'core_transit'):
             # A core in tow is again at the orbit where it was collected; a Stargrave ends at the orbit it was flying to.
@@ -247,3 +254,4 @@ def _seal_stars(session, empire, now):
     # Consumed modules stay: they are the material that a later owner of the core may recover.
     session.execute(delete(m.StellarModule).where(m.StellarModule.empire_id == empire.id, m.StellarModule.status != 'consumed'))
     session.execute(update(m.StellarModule).where(m.StellarModule.empire_id == empire.id).values(origin_planet_id=None, current_planet_id=None))
+    return others
