@@ -437,6 +437,9 @@ class Repair(war_fixtures.Preparation):
                     self.store.tick()
                 self.assertEqual(self.unit(unit).payload['active_order_id'], done['order_id'])
                 if way == 'cancel':
+                    # The screen knows by this that the order was set aside: an answer after the end still has it.
+                    view = self.seen(a, unit)
+                    self.assertGreaterEqual(view['payload']['energy_at'], view['repair']['until'])
                     self.assertEqual(self.cancel(a, unit, done['order_id'])['returned'], {})
                 else:
                     self.now[0] = self.attack(b, planet, unit)

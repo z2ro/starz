@@ -114,6 +114,8 @@ function UnitOrders({unit,answeredAt,context,refresh}:{unit:StellarUnit;answered
   });
  }
  const bombardment=unit.cancellable,ends=bombardment?.until??running?.until,left=(ends??0)-useServerNow(!!ends,unit.payload?.energy_at,answeredAt);
+ // The server settles what is due before it answers: an operation that is still there after its end was set aside by an error, and only its cancellation frees the unit.
+ const stuck=ends!==undefined&&(unit.payload?.energy_at??-Infinity)>=ends;
  const [asking,setAsking]=useState(''),askedAt=useRef(-Infinity),cancelKey=useRef<{order:string;key:string}|undefined>(undefined),repairKey=useRef<{answeredAt?:number;key:string}|undefined>(undefined);
  function command(body:Record<string,unknown>,done:string,after?:()=>void){
   void give(async()=>{
@@ -139,17 +141,17 @@ function UnitOrders({unit,answeredAt,context,refresh}:{unit:StellarUnit;answered
  const available=unit.roles?.operational_owner===true&&['operational','damaged'].includes(unit.state)&&!!unit.payload&&(!unit.payload.active_order_id||!!running&&action==='move');
  const targets=universe.data?.players.flatMap(p=>p.planets.map(world=>({...world,name:p.name,self:p.self})))??[];
  if(bombardment)return <ContentPages key='bombardment' label='Operação da unidade'><section className='build-review stellar-bombardment'><h3>Bombardeio em preparação: {place(bombardment.target_planet_id)}</h3>
- {left>0?<p>Pode ser cancelado até {moment(bombardment.until)} · faltam {duration(left)}.</p>:<p>A preparação terminou. Aguarde o resultado.</p>}{error&&<p role='alert'>{error}</p>}
- {left>0&&ask(bombardment.order_id,'Cancelar bombardeio','Confirmar cancelamento do bombardeio',`Cancelar agora? Os ${fmt(BOMBARD_ENERGY)} de energia não voltam.`,'Bombardeio cancelado. A energia gasta não volta.')}</section></ContentPages>;
+ {left>0?<p>Pode ser cancelado até {moment(bombardment.until)} · faltam {duration(left)}.</p>:<p>{stuck?'A preparação terminou, mas um erro impediu o bombardeio. Cancele-o para liberar a unidade, ou avise o administrador.':'A preparação terminou. Aguarde o resultado.'}</p>}{error&&<p role='alert'>{error}</p>}
+ {(left>0||stuck)&&ask(bombardment.order_id,'Cancelar bombardeio','Confirmar cancelamento do bombardeio',`Cancelar agora? Os ${fmt(BOMBARD_ENERGY)} de energia não voltam.`,'Bombardeio cancelado. A energia gasta não volta.')}</section></ContentPages>;
  const operations=<label key='operation'>Operação<select value={action} onChange={e=>{setAction(e.target.value);setTarget('');setTargetUnit('');setSubsystem('');setError('');setAsking('');}}>{repair&&<option value='repair'>{running?'Conserto em andamento':'Consertar'}</option>}<option value='move'>Mover para planeta próprio</option><option value='attack' disabled={!!running}>Ataque orbital</option><option value='bombard' disabled={!!running}>Preparar bombardeio</option></select></label>;
  if(action==='repair'&&repair){
   const now=unit.payload!,back=[['Casco',now.hp,repair.full.hp],['Escudos',now.shield,repair.full.shield],...Object.entries(now.subsystems).map(([id,hp])=>[subsystemLabels[id as Subsystem],hp,repair.full.subsystem] as const)].filter((part):part is [string,number,number]=>Number(part[1])<Number(part[2]));
   const restores=back.length>0&&<p key='restores'>{running?'Volta no fim':'Restaura no fim'}: {back.map(([name,hp,full])=>`${name} ${fmt(Math.floor(hp))} → ${fmt(full)}`).join(' · ')}.</p>;
   const returned=running&&Object.fromEntries(Object.entries(running.cost).map(([id,n])=>[id,Math.round(n*Math.min(1,Math.max(0,left/(running.until-running.started_at))))]));
   return <><ContentPages key={running?'repairing':'repair'} label='Operação da unidade' resetKey={error}>{!!error&&<p role='alert'>{error}</p>}{operations}
-  {running?<><p key='ends'>{left>0?<>Conserto em {place(running.planet_id)} termina em {moment(running.until)} · faltam {duration(left)}.</>:'O conserto terminou. Aguarde o resultado.'}</p>{restores}<p key='rule'>Uma batalha ou uma viagem encerra o conserto: nada é restaurado, e volta a parte do preço do tempo que faltava.</p></>
+  {running?<><p key='ends'>{left>0?<>Conserto em {place(running.planet_id)} termina em {moment(running.until)} · faltam {duration(left)}.</>:stuck?'O tempo do conserto terminou, mas um erro impediu a conclusão. Cancele-o para liberar a unidade, sem nada de volta, ou avise o administrador.':'O conserto terminou. Aguarde o resultado.'}</p>{restores}<p key='rule'>Uma batalha ou uma viagem encerra o conserto: nada é restaurado, e volta a parte do preço do tempo que faltava.</p></>
   :<>{offer?.reason&&<p key='reason' className='stellar-blocked'>{offer.reason}</p>}{restores&&<><p key='price'>Preço: {cost(context.catalog,repair.cost)}{atHome&&`, do estoque de ${place(unit.planet_id!)}`}. Tempo: {duration(offer!.seconds)}.</p>{restores}<p key='rule'>Durante o conserto a unidade se defende, mas não ataca nem bombardeia. Uma batalha ou uma viagem o encerra: nada é restaurado, e volta a parte do preço do tempo que faltava.</p></>}</>}
-  </ContentPages><div className='stellar-confirm stellar-repair'>{running?left>0&&ask(running.order_id,'Cancelar conserto','Confirmar cancelamento do conserto',`Cancelar agora? Nada é restaurado. Volta: ${Object.values(returned!).some(n=>n>0)?cost(context.catalog,returned!):'nada'}.`,'Conserto cancelado. A parte do tempo que faltava voltou ao estoque.'):<button disabled={resting||!!offer?.reason} onClick={startRepair}>Consertar</button>}</div></>;
+  </ContentPages><div className='stellar-confirm stellar-repair'>{running?(left>0||stuck)&&ask(running.order_id,'Cancelar conserto','Confirmar cancelamento do conserto',`Cancelar agora? Nada é restaurado. Volta: ${Object.values(returned!).some(n=>n>0)?cost(context.catalog,returned!):'nada'}.`,stuck?'Conserto cancelado. Nada voltou ao estoque.':'Conserto cancelado. A parte do tempo que faltava voltou ao estoque.'):<button disabled={resting||!!offer?.reason} onClick={startRepair}>Consertar</button>}</div></>;
  }
  const result=quote&&quotedIntent===intent;
  // What the calculation says comes first, and both orders stand under the pages: they are in view together.

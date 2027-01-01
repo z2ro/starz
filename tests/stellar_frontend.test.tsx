@@ -225,6 +225,11 @@ describe('a bombardment under preparation',()=>{
   expect(screen.queryByRole('button',{name:'Cancelar bombardeio'})).toBeNull();expect(screen.queryByRole('button',{name:'Confirmar'})).toBeNull();
   expect(screen.getByText(/A preparação terminou/)).toBeTruthy();
  });
+ it('offers the cancellation of a bombardment that an error set aside',async()=>{
+  // The server answered after the end, and the order is still there.
+  preparing(-60);open();expect(screen.getByText(/^A preparação terminou, mas um erro impediu o bombardeio/)).toBeTruthy();
+  fireEvent.click(cancel());fireEvent.click(confirm());await waitFor(()=>expect(mock.api).toHaveBeenCalled());expect(sent()).toEqual([expect.objectContaining({action:'cancel',order_id:'order'})]);
+ });
  it('has no button without a bombardment, and the quote says that it can be cancelled',async()=>{
   mock.stellar.units[0].cancellable=null;mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:2000});open();
   expect(screen.queryByRole('button',{name:'Cancelar bombardeio'})).toBeNull();
@@ -273,6 +278,13 @@ describe('the repair of a Stargrave',()=>{
  it('takes the cancellation away at the end, by the clock of the server',()=>{
   vi.useFakeTimers();vi.setSystemTime((NOW+500)*1000);mock.answeredAt=(NOW+500)*1000;repairing(NOW-300,NOW+2,NOW);open();expect(screen.getByRole('button',{name:'Cancelar conserto'})).toBeTruthy();
   act(()=>{vi.advanceTimersByTime(2000);});expect(screen.queryByRole('button',{name:'Cancelar conserto'})).toBeNull();expect(screen.getByText('O conserto terminou. Aguarde o resultado.')).toBeTruthy();
+ });
+ it('offers the cancellation of a repair that an error set aside, and says that nothing comes back',async()=>{
+  vi.spyOn(Date,'now').mockReturnValue((NOW+60)*1000);repairing(NOW-300,NOW,NOW+60);const notice=vi.fn();open(notice);
+  expect(screen.getByText(/^O tempo do conserto terminou, mas um erro impediu a conclusão/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Cancelar conserto'}));expect(screen.getByRole('group',{name:'Confirmar cancelamento do conserto'})).toHaveTextContent('Volta: nada.');
+  later();fireEvent.click(screen.getByRole('button',{name:'Confirmar'}));await waitFor(()=>expect(notice).toHaveBeenCalledWith({kind:'success',message:'Conserto cancelado. Nada voltou ao estoque.'}));
+  expect(sent()).toEqual([expect.objectContaining({action:'cancel',order_id:'repair-order'})]);
  });
  it('lets a unit under repair leave, tells what that ends, and offers no attack',async()=>{
   repairing();mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});open();
