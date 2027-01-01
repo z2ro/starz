@@ -1,6 +1,6 @@
 // Every screen in the browser of a phone: walks tabs, cards, pages and dialogs by taps and tells what a player cannot reach.
 const {inspectReach,relationsFlow}=require('./relations-flow.cjs');
-const phoneSizes=[[390,844],[390,650],[360,640],[844,390]];
+const phoneSizes=[[390,844],[390,650],[360,640],[844,390],[667,375],[640,360]];
 const pans='.map-pan,.galaxy-space,.orbital-host,.economy-flow,.spatial-map-stage,.orbital-viewport,.planet-diorama-canvas';
 // `list` holds what a player chooses from; `from` shows it and `detail` is the tab about the choice. `need` are the actions that must be in reach.
 const phoneScreens=[
@@ -36,6 +36,8 @@ function phoneData(source,view,who='populated'){
  if(who==='poor'){for(const key of Object.keys(state.stocks))state.stocks[key]=40;Object.assign(state.capacities,{construction_slots_available:0,energy_generation:state.capacities.energy_consumption});state.population.available=0;}
  else for(const quote of u.buildings)if(quote.id==='manufacturing'||quote.id==='ore_extractor'&&view!=='shell')for(const key of Object.keys(quote.cost))quote.cost[key]=48217.4;
  if(view==='shell'&&who!=='poor'){state.construction=[];state.capacities.construction_slots_available=1;}
+ // The longest line in the list of planets: a long name with long coordinates.
+ if(view==='missions')Object.assign(a.planets[0],{x:-100,y:-100,index:12});
  // A Stargrave of another empire over a known planet, and an answer to "Calcular missão" with all that it may bring.
  if(view==='missions'){
   const known=value=>({status:'CONFIRMED',value}),planet_id=a.planets[0].id,unit='84000000-0000-4000-8000-000000000009',report={...u.intelligence[0],id:'intel-stellar',planet_id,planet_name:a.name,quality:3};
@@ -43,30 +45,86 @@ function phoneData(source,view,who='populated'){
   u.intelligence.unshift({...report,scope:'stellar',stellar_units:known({[unit]:{state:'operational',hp:90000,shield:40000,subsystems:{containment:1,shielding:1,control:1,propulsion:1,weapons:1}}})});
   f.preview=mission=>({eta_seconds:1234.5,fuel_id:'ion_fuel',launch_fuel:82.4,cargo_capacity:1200,origin:[state.system.x,state.system.y],destination:[1,0],departure_at:now,arrival_at:now+1234,return_at:['MOVE','REINFORCE','COLONIZE'].includes(mission)?null:now+2468,threat:{status:'OUTDATED',message:'Observação histórica; reforços podem ter chegado desde a coleta.',at:now-60,expires_at:now-1,ships:known({scout_hull:12,vanguard_hull:4,dominion_hull:1}),defenses:known({point_defense:8,planetary_shield:1,orbital_platform:3})}});
  }
+ if(view==='fleets')strandedFleets(f);
  if(view==='first-mission'){state.ships=[];state.fleets=[];}
  state.notices=[...state.notices??[],'STAGED NOTICE: a produção de Combustível de fusão parou porque o armazém está cheio.'];
  return f;
+}
+/** One arrived fleet for each kind of advice about the way home, far from its origin and without the fuel for it. */
+function strandedFleets({state,universe:u}){
+ const at=state.system,home=state.active_planet.id,far=state.planets.at(-1),berth=state.planets.find(p=>p.x===3),[scout]=state.ships;
+ for(const planet of state.planets)planet.stocks={...state.stocks};
+ const add=(id,x,y,fuel_reserve,ships=1,more={})=>{
+  const ids=Array.from({length:ships},(_,i)=>`8${id}000000-0000-4000-8000-${String(i).padStart(12,'0')}`);
+  state.ships.push(...ids.map(id=>({...scout,id,ready_at:0})));
+  state.fleets.push({...state.fleets[0],id:`7${id}000000-0000-4000-8000-000000000000`,ship_ids:ids,status:'ARRIVED',mission:'MOVE',operation:'MOVE',origin_planet_id:home,x,y,destination_x:x,destination_y:y,fuel_reserve,eta:0,...more});return ids;
+ };
+ // The planet farthest away sends many ships, and has too little fuel for them: the longest text.
+ far.stocks.ion_fuel=1234.5;add(1,-80,-95,0);
+ // The fleet of the shared data already returns. A second one on its way comes next to it: two cards with a bar on one page.
+ Object.assign(state.fleets[0],{status:'TRANSIT',operation:'RETURN',eta:900});add(6,at.x,at.y,900,1,{status:'TRANSIT',destination_x:-9,destination_y:8,eta:4000});
+ // It reaches a planet by itself; two that reach one together; one that waits for another; one that nothing helps; one on a planet that cannot pay; one at its origin.
+ add(2,2,1,10);add(3,5,-2,0);add(4,5,-2,900);add(5,-9,8,0);add(7,60,70,18000,45);
+ berth.stocks.ion_fuel=12.5;u.defenses.ships.push(...[...add(8,berth.x,berth.y,0),...add(9,at.x,at.y,0)].map(id=>({id,hull_id:scout.hull_id,hp:100})));
+}
+/** The first words of each kind of advice. */
+const adviceKinds=[/^Selecione .+ em Planeta atual/,/^Reposicione \d+/,/^A partida gasta .+ faltam /,/^Se faltarem naves em .+, reforce antes/,/^Depois reforce/,/^O combustível dá/,/^Reforce .+ frotas juntas/,/^Espere/,/^Nenhuma frota/,/^Uma colônia em outro sistema/,/^Reforçar .+ faltam /,/^A nova missão usa/];
+/** Runs in the browser: what of a refused return is covered, cut or only in the full screen. */
+function strandedPanel(){
+ const panel=document.querySelector('.fleet-inspector'),why=panel?.querySelector('.fleet-actions>p');if(!why?.checkVisibility()||document.querySelector('dialog[open]'))return {problems:[],steps:[]};
+ const problems=[],heading=panel.querySelector('.px-building-heading .eyebrow'),area=panel.querySelector('.page-items').getBoundingClientRect(),shown=[...panel.querySelectorAll('[data-page-title=Volta]')].filter(el=>el.checkVisibility());
+ for(const [name,el]of [['refusal',why],['route',panel.querySelector('.fleet-route')],...shown.map(el=>['advice',el]),...[...panel.querySelectorAll('.fleet-actions>:is(a,button)')].map(el=>[el.textContent,el])]){
+  const box=el?.getBoundingClientRect();if(!box||box.width<1||box.height<1){problems.push(`not shown: ${name}`);continue;}
+  let free=0;for(let y=1;y<6;y++)for(let x=1;x<10;x++){const top=document.elementFromPoint(box.left+box.width*x/10,box.top+box.height*y/6);if(top&&(top===el||el.contains(top)))free++;}
+  if(free<45)problems.push(`${Math.round(100-free/.45)}% covered: ${name}`);
+  if(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)problems.push(`text is cut: ${name}`);
+ }
+ if(!heading.checkVisibility())problems.push('no heading, not even for a screen reader');
+ if(heading.textContent.startsWith('EM VIAGEM')&&innerWidth<=700&&innerHeight>760&&heading.getBoundingClientRect().width<100)problems.push('not shown: the state and the number of ships');
+ for(const el of shown)if(el.getBoundingClientRect().bottom>area.bottom+1)problems.push('the advice is higher than its page');
+ if([...panel.querySelectorAll('.page-item')].some(el=>el.checkVisibility()&&el.querySelector(':scope>button')&&el.querySelector('[data-page-title=Volta]')))problems.push('only in the full screen: the advice');
+ return {problems,steps:shown.map(el=>el.textContent)};
 }
 /** The last visit as the browser keeps it, without the staged notice: every screen then carries the button with the news. */
 function phoneVisit({universe,state}){
  return ['starz.last-visit.v1.'+universe.empire_id,JSON.stringify({at:state.observed_at-3600,planet:state.active_planet.id,stocks:{},levels:state.empire_levels,districts:state.districts,fleets:{},ships:{},notices:state.notices.slice(0,-1),unlocks:state.unlocked_content})];
 }
 
+/** Runs in the browser: the choices of a list that breaks them into lines, and whose lines do not fit in the closed list. The others are measured in one line. */
+function wrappedLists(){
+ const wraps=[],cut=[];
+ for(const el of document.querySelectorAll('select')){
+  const s=getComputedStyle(el);if(!el.checkVisibility()||!s.whiteSpace.startsWith('normal'))continue;
+  const name=[...el.labels[0]?.childNodes??[]].filter(n=>n.nodeType===3).map(n=>n.data).join('').trim(),copy=document.createElement('div');wraps.push(name);
+  // The arrow of the list takes 16 px.
+  copy.style.cssText=`position:fixed;visibility:hidden;font:${s.font};letter-spacing:${s.letterSpacing};line-height:${s.lineHeight};overflow-wrap:${s.overflowWrap};width:${el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-16}px`;el.parentElement.append(copy);
+  for(const option of el.options){copy.textContent=option.text;if(copy.offsetHeight>el.clientHeight+1)cut.push(`option "${option.text}" does not fit in ${name}`);}
+  copy.remove();
+ }
+ return {wraps,cut};
+}
+// The longest answer of the server to an order for ships (`elsewhere` in starz/persistent/service.py).
+const longRefusal='STAGED: Há naves neste sistema fora dos seus planetas e sem reserva para retornar à origem. Traga de um planeta seu em outro sistema uma frota com o mesmo motor e combustível e com reserva para todas as naves. Depois, com aquele planeta selecionado, mande todas juntas reforçar um planeta seu deste sistema.';
+
 async function phoneFlow(page,{view,who='populated',onPage,refuse}){
- const screen=phoneScreens.find(s=>s.view===view),read=[],found=[],small=[],walked=[],seen=new Set(),known=new Set();let screens=0,near=new Set();
+ const screen=phoneScreens.find(s=>s.view===view),read=[],found=[],small=[],walked=[],advice=new Set(),seen=new Set(),known=new Set();let screens=0,near=new Set();
  // The clock of the page stands still and moves by hand: the 3D scenes draw only the frames that a step needs.
  const pause=async(ms=40)=>{await page.clock.runFor(ms);await page.waitForTimeout(16);await page.clock.runFor(40);};
+ // The answer to an order comes later on a busy machine.
+ const answered=async()=>{for(let n=0;n<40&&!await page.locator('.toast').count();n++){await page.waitForTimeout(50);await pause();}};
  const look=async (where,part)=>{
-  const inspect=()=>page.evaluate(inspectReach,{whole:true,pans,part});screens++;let r=await inspect();
+  const inspect=async()=>{const r=await page.evaluate(inspectReach,{whole:true,pans,part}),lists=await page.evaluate(wrappedLists);return {...r,problems:r.problems.filter(p=>!(p.startsWith('option "')&&lists.wraps.some(name=>p.endsWith(` does not fit in ${name}`)))).concat(lists.cut)};};screens++;let r=await inspect();
   // The pages are measured again after a change; only what stays is a problem.
   for(let n=0;n<4&&[...r.problems,...r.small].some(p=>!known.has(p));n++){await page.waitForTimeout(n*80);await pause(200);r=await inspect();}
   for(const p of [...r.problems,...r.small])known.add(p);
   found.push(...r.problems.map(p=>`${where} · ${p}`));small.push(...r.small.map(p=>`${where} · ${p}`));for(const c of r.controls)if(c.ok){seen.add(c.name);near.add(c.name);}read.push(...r.texts);
+  if(view==='fleets'){const panel=await page.evaluate(strandedPanel);found.push(...panel.problems.map(p=>`${where} · ${p}`));for(const step of panel.steps)advice.add(step);}
   if(onPage)await onPage(where);
  };
  const press=async(at,where)=>{
   if(!await at.count()||await at.first().isDisabled())return false;
-  for(let n=0;n<2;n++)try{await at.first().tap({timeout:2500});await pause();return true;}catch{await pause(200);}
+  // A busy machine takes longer for a tap; what covers the button is there at each try.
+  for(let n=0;n<3;n++)try{await at.first().tap({timeout:4000});await pause();return true;}catch{await pause(200);}
   {const name=await at.first().evaluate(el=>(el.getAttribute('aria-label')??el.textContent).trim().slice(0,60)).catch(()=>'gone');found.push(`${where} · cannot be tapped: ${name}`);return false;}
  };
  // What the walk cannot do without: when it is missing, the rest of the walk would pass over it.
@@ -156,7 +214,9 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
    await tabs('');if(await tab('Ampliação').count())await press(tab('Ampliação'),'aviso');
    const review=button(page.locator('.px-page'),/em tela cheia/);if(await review.count())await press(review,'aviso');
    const order=(await scope()).locator('.build-review .button').first();if(who!=='populated'&&await order.isDisabled())return;
-   refuse(true);await press(order,'aviso');await page.waitForTimeout(50);await pause(800);refuse(false);
+   // The button is disabled while the page asks for its costs again.
+   for(let n=0;n<100&&await order.isDisabled();n++){await page.waitForTimeout(50);await pause();}
+   refuse(true);await press(order,'aviso');await answered();await pause(800);refuse(false);
    while(await page.locator('dialog[open]').count())await close('aviso');
    const toast=page.locator('.toast');
    if(!await toast.count())found.push('aviso · no message after a refused order');
@@ -203,6 +263,11 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
     walked.push(value);await must(step(2),`3 ${value}`,'2');
    }
    if(!options.length)found.push('2 · nothing to choose from in Missão');
+   // A refusal stays above the steps: the first one keeps its fields and its button free.
+   await must(step(3),'recusa','3');refuse(longRefusal);await reachIn('.px-mission-confirm',/^Calcular missão/,'recusa');await answered();await pause(200);refuse(false);
+   const toast=page.locator('.toast button');if(await toast.count())await press(toast.first(),'recusa');
+   if(!await page.locator('.ux-operations>.ux-warning').count())found.push('recusa · no message above the steps');
+   await must(step(1),'recusa','1');await tabs('recusa 1',['Etapas da missão']);
   },
   async galaxy(){
    await tabs('');await press(tab('Mapa'),'mapa');const strange=page.locator('.spatial-system.unknown');if(await strange.count()){await strange.first().dispatchEvent('click');await pause();await must(tab('Sistema e missão'),'desconhecido','Sistema e missão');await pages('desconhecido');}else found.push('mapa · no unknown system');
@@ -226,7 +291,8 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
    for(let n=0;n<10&&await press(back,'império');n++);
    for(let n=0;n<10;n++){for(const card of await cards.all()){const whole=await card.locator('strong').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1?el.textContent:'');if(whole)names.add(whole);}if(await next.isDisabled()||!await press(next,'império'))break;}
    for(const name of ['comandante_galactico_01','comandante_galactico_02'])if(!names.has(name))found.push(`império · the name cannot be read: ${name}`);}}
- else{if(view==='defense')await typedInReview();await tabs('');if(screen.list&&!(who==='new'&&view==='fleets'))await items();if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await must(button(page,/Mostrar seleção/),'seleção','Mostrar seleção');await tabs('seleção');}}
+ else{if(view==='defense')await typedInReview();await tabs('');if(screen.list&&!(who==='new'&&view==='fleets'))await items();if(view==='shipyard'){await must(tab('Nave'),'comparação','Nave');if(await must(button(page.locator('.px-page'),'Comparar classes'),'comparação','Comparar classes')){await look('comparação');await close('comparação');}}if(view==='overview'){const more=page.locator('.strategy-transmission summary');if(await more.isVisible()){await press(more,'transmissão');await look('transmissão','.strategy-transmission');}}if(view==='stellar'){await must(button(page,/Mostrar seleção/),'seleção','Mostrar seleção');await tabs('seleção');}}
+ if(view==='fleets'&&who!=='new')for(const kind of adviceKinds)if(![...advice].some(step=>kind.test(step)))found.push(`no such advice on the page: ${kind}`);
  const names=[...seen];
  for(const wanted of screen.read??[])if(!read.some(t=>wanted.test(t)))found.push(`cannot be read: ${wanted}`);
  for(const wanted of who==='new'&&screen.fresh||screen.need)if(!(wanted instanceof RegExp?names.some(n=>wanted.test(n)):wanted.split('|').some(w=>names.some(n=>n===w||n.startsWith(w+' ·')))))found.push(`not in reach: ${wanted}`);

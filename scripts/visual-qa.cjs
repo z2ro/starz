@@ -85,7 +85,7 @@ async function main(){
     const request=route.request(),url=new URL(request.url());
     if(url.origin!==origin){security.push({code:'unexpected-network',origin:url.origin});await route.abort();await page.close();return;}
     if(!url.pathname.startsWith('/api/')){await route.continue();return;}
-    if(request.method()!=='GET'&&live.refuse){await route.fulfill({status:409,json:{detail:'STAGED: ordem recusada no planeta, recursos locais insuficientes: ion_fuel (82)'}});return;}
+    if(request.method()!=='GET'&&live.refuse){await route.fulfill({status:409,json:{detail:typeof live.refuse==='string'?live.refuse:'STAGED: ordem recusada no planeta, recursos locais insuficientes: ion_fuel (82)'}});return;}
     // The answer to a question about a mission changes nothing.
     if(f.preview&&url.pathname==='/api/universe/mission-preview'){await route.fulfill({json:f.preview(request.postDataJSON().mission)});return;}
     if(profile.view==='login'&&url.pathname==='/api/auth/me'){await route.fulfill({status:401,json:{detail:'STAGED: no session.'}});return;}

@@ -10,6 +10,7 @@ from ..progression import level
 from ..data import DataValidationError
 from ..simulation import Engine
 from ..travel import travel_distance, travel_seconds
+from ..universe import generate_system
 from .. import pace, wording
 from .lifecycle import may_harm
 from .combat_rules import combat_config, experiment_rules, STELLAR_RULES, SUBSYSTEMS, BOMBARD_PREPARATION
@@ -382,6 +383,17 @@ def _tell_target(store, session, order, engines, cause):
     engines[str(owner.id)] = Engine(store.catalog, load(session, owner, catalog=store.catalog))
 
 
+def _place(session, e, empire, owner, target):
+    """Who fought and where, as the reports of the other battles say it."""
+    system = session.get(m.StarSystem, target.system_id)
+    # The orbit of a planet of somebody else is no planet of these two.
+    name = 'órbita planetária'
+    if target.empire_id in (empire.id, owner.id):
+        name = generate_system(e.state.seed, system.x, system.y, e.catalog).planets[target.planet_index].name
+    return {'attacker': str(empire.id), 'defender': str(owner.id), 'attacker_name': empire.name, 'defender_name': owner.name,
+            'planet_name': name, 'coordinates': [system.x, system.y, target.planet_index]}
+
+
 def complete(store, session, order, engines):
     if order.kind not in ('stargrave_travel', 'stargrave_bombard'):
         return False
@@ -446,8 +458,7 @@ def complete(store, session, order, engines):
                                         stellar_attackers=attack_units, stellar_defenders=defense_units,
                                         planet_defenses=native, allow_loot=native)
                 apply_result([row], attack_units, now); apply_result(defending, defense_units, now)
-                battle.update(attacker=str(empire.id), defender=str(owner.id),
-                              planet_name=local.system().planet.name if native else 'órbita planetária')
+                battle.update(_place(session, e, empire, owner, target))
                 store.battle_report(e, battle, str(empire.id)); store.battle_report(local, battle, str(owner.id))
             else:
                 valid = (row.state in ('operational', 'damaged') and row.planet_id == target.id
@@ -455,9 +466,8 @@ def complete(store, session, order, engines):
                 if valid:
                     from .combat import strategic_damage
                     battle = strategic_damage(e, local, STELLAR_RULES['bombard_damage'])
-                    battle.update(kind='stellar_bombardment', attacker=str(empire.id), defender=str(owner.id))
-                    place = local.system().planet.name
-                    store.battle_report(e, battle, str(empire.id), place); store.battle_report(local, battle, str(owner.id), place)
+                    battle.update(_place(session, e, empire, owner, target), kind='stellar_bombardment')
+                    store.battle_report(e, battle, str(empire.id)); store.battle_report(local, battle, str(owner.id))
                 else:
                     reason = 'orbital_superiority_lost'
             store.save(session, owner.id, local)

@@ -10,7 +10,7 @@ import type { BattleReport } from '../defenseTypes';
 import { IntelligenceReport, fieldStatus, type IntelligenceField, type IntelligenceReportData } from '../IntelligenceReport';
 import type { Universe } from '../types';
 import { Board, Gone, PanelHeading, Stats, Vacant } from './Board';
-import { battleKeys, battleResult, stamp, timeLeft, useKept } from './relations';
+import { battleKeys, battleKind, battlePlace, battleResult, stamp, timeLeft, useKept } from './relations';
 
 const gone = <Gone title="Relatório arquivado">Relatórios novos tomaram o lugar deste. Escolha outro na lista.</Gone>;
 const sum = (units: { type: string }[] | undefined, catalog: Catalog) => { const types = [...new Set((units ?? []).map(unit => unit.type))]; return types.map(id => `${units!.filter(unit => unit.type === id).length} × ${label(catalog, id)}`).join(', ') || 'nenhuma'; };
@@ -52,12 +52,11 @@ function Battles({ battles, empireId, catalog }: { battles: BattleReport[]; empi
   const keys = battleKeys(battles), items = battles.map((battle, i) => ({ battle, key: keys[i] }));
   const { selected, choose } = useKept(items, item => item.key);
   if (!battles.length) return <Vacant icon="cannon" title="Sem batalhas"><p>Nenhuma batalha registrada.</p></Vacant>;
-  const place = (b: BattleReport) => b.planet_name ?? b.planet_id.slice(0, 8), icon = (b: BattleReport) => <PixelIcon name={b.kind === 'fleet' ? 'cannon' : 'missile'}/>;
-  const type = (b: BattleReport) => b.kind === 'fleet' ? 'Ataque de frota' : 'Salva estratégica';
+  const icon = (b: BattleReport) => <PixelIcon name={b.kind === 'fleet' ? 'cannon' : 'missile'}/>;
   const detail = ({ battle: b, key }: typeof items[number]) => {
     const result = battleResult(b, empireId), lost = b.defenses_before.filter(unit => !b.defenses_after.some(after => after.id === unit.id));
     return <>
-      <PanelHeading picture={icon(b)} title={place(b)} tag={`${type(b).toUpperCase()}${b.coordinates ? ` · ${b.coordinates.join(':')}` : ''}`}/>
+      <PanelHeading picture={icon(b)} title={battlePlace(b)} tag={`${battleKind(b).name.toUpperCase()}${b.coordinates ? ` · ${b.coordinates.join(':')}` : ''}`}/>
       <ContentPages label="Resumo da batalha" resetKey={key}>
         <Stats label="Resultado" items={[{ name: 'Resultado', value: result.text, tone: result.tone }, ...(b.incoming !== undefined ? [{ name: 'Mísseis', value: b.incoming }, { name: 'Interceptados', value: b.intercepted ?? 0 }] : [{ name: 'Perdas', value: (b.attacker_losses?.length ?? 0) + (b.defender_losses?.length ?? 0) }, { name: 'Rodadas', value: b.rounds?.length ?? 0 }])]}/>
         <p>{b.attacker_name ?? 'Atacante'} → {b.defender_name ?? 'Defensor'} · {stamp(b.at)}</p>
@@ -70,6 +69,6 @@ function Battles({ battles, empireId, catalog }: { battles: BattleReport[]; empi
   };
   return <Board wide label="Batalhas" selected={selected?.key} onSelect={choose} panel={selected ? detail(selected) : gone} cards={items.map(({ battle: b, key }) => {
     const result = battleResult(b, empireId);
-    return { key, title: place(b), state: result.tone ?? 'even', picture: icon(b), lines: [{ text: `${result.text} · ${b.kind === 'fleet' ? 'frota' : 'mísseis'}`, tone: result.tone }, { text: stamp(b.at) }] };
+    return { key, title: battlePlace(b), state: result.tone ?? 'even', picture: icon(b), lines: [{ text: `${result.text} · ${battleKind(b).short}`, tone: result.tone }, { text: stamp(b.at) }] };
   })}/>;
 }

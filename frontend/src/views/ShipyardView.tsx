@@ -12,6 +12,7 @@ import { buildConfiguration } from '../components/ships/buildConfiguration';
 import type { ShellContext } from '../components/shell/AppShell';
 import type { Hull } from '../types/game';
 import { CardPager, cardPages, useCardsPerPage } from './CardPages';
+import { assemblySeconds } from './serverRules';
 import { useMedia } from './useMedia';
 
 /** What the ship is for, from the mission rules of the server and the numbers of the hull. */
@@ -28,7 +29,6 @@ export function ShipyardView() {
   const hulls = [...catalog.ships].sort((a, b) => Number(meetsRequirements(catalog, state, b)) - Number(meetsRequirements(catalog, state, a)) || a.duration - b.duration);
   const hull = hulls.find(item => item.id === hullId) ?? hulls[0];
   const config = buildConfiguration(catalog, state, hull, propulsionId, fuelId);
-  const assemblyRate = 1 + catalog.technologies.reduce((n, t) => n + (t.effects?.ship_speed ?? 0) * (state.empire_levels?.[t.id] ?? 0), 0);
   const owned = (id: string) => state.ships.filter(ship => ship.hull_id === id && ship.ready_at <= now).length;
   const assembling = state.ships.filter(ship => ship.ready_at > now && (!ship.origin_planet_id || ship.origin_planet_id === state.active_planet?.id)).sort((a, b) => a.ready_at - b.ready_at);
   const { shipyard_slots: slots, shipyard_slots_available: freeSlots } = state.capacities, noYard = slots < 1;
@@ -79,7 +79,7 @@ export function ShipyardView() {
         <ContentPages label="Dados da nave" resetKey={`${state.active_planet?.id}:${hull.id}`}>
           {tight && blocked}
           {tight && <section className="build-review ship-cost" data-page-title="Custo">{costs}</section>}
-          <dl className="installation-stats" aria-label="Montagem"><div><dt>Montagem</dt><dd>{duration(hull.duration / assemblyRate)}</dd></div><div><dt>Tripulação</dt><dd>{fmt(hull.crew)}</dd></div><div><dt>Prontas</dt><dd>{owned(hull.id)}</dd></div></dl>
+          <dl className="installation-stats" aria-label="Montagem"><div><dt>Montagem</dt><dd>{duration(assemblySeconds(catalog, state, hull))}</dd></div><div><dt>Tripulação</dt><dd>{fmt(hull.crew)}</dd></div><div><dt>Prontas</dt><dd>{owned(hull.id)}</dd></div></dl>
           <div className="ship-config"><label>Propulsão<select value={config.propulsion?.id ?? ''} disabled={!config.propulsions.length} onChange={e => { setPropulsion(e.target.value); setFuel(''); }}>{!config.propulsions.length && <option value="">Nenhuma pesquisada</option>}{config.propulsions.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
             <label>Combustível<select value={config.fuel?.id ?? ''} disabled={!config.fuels.length} onChange={e => setFuel(e.target.value)}>{!config.fuels.length && <option value="">Nenhum pesquisado</option>}{config.fuels.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label></div>
           <p>{purpose(hull)}</p>
@@ -91,6 +91,6 @@ export function ShipyardView() {
           <button className="action primary" disabled={ordering || busy || !snapshotReady || !config.valid} onClick={() => void build()}>Construir nave</button></div>
       </> : <p>Nenhum modelo disponível.</p>}</section>
     </div>
-    {comparing && <WorkspaceDialog title="Comparar classes" onClose={() => setComparing(false)}><table className="ship-comparison"><thead><tr><th scope="col">Nave</th><th scope="col"><abbr title="Tripulação">Trip.</abbr></th><th scope="col">Carga</th><th scope="col">Armas</th><th scope="col">Casco</th><th scope="col"><abbr title="Escudo">Esc.</abbr></th><th scope="col">Tempo</th></tr></thead><tbody>{hulls.map(item => <tr key={item.id} aria-current={item.id === hull?.id || undefined}><th scope="row">{item.name}</th><td>{fmt(item.crew)}</td><td>{fmt(item.cargo_capacity)}</td><td>{fmt(item.weapon_damage)}</td><td>{fmt(item.hull_points)}</td><td>{fmt(item.shield_points)}</td><td>{duration(item.duration / assemblyRate)}</td></tr>)}</tbody></table></WorkspaceDialog>}
+    {comparing && <WorkspaceDialog title="Comparar classes" onClose={() => setComparing(false)}><table className="ship-comparison"><thead><tr><th scope="col">Nave</th><th scope="col"><abbr title="Tripulação">Trip.</abbr></th><th scope="col">Carga</th><th scope="col">Armas</th><th scope="col">Casco</th><th scope="col"><abbr title="Escudo">Esc.</abbr></th><th scope="col">Tempo</th></tr></thead><tbody>{hulls.map(item => <tr key={item.id} aria-current={item.id === hull?.id || undefined}><th scope="row">{item.name}</th><td>{fmt(item.crew)}</td><td>{fmt(item.cargo_capacity)}</td><td>{fmt(item.weapon_damage)}</td><td>{fmt(item.hull_points)}</td><td>{fmt(item.shield_points)}</td><td>{duration(assemblySeconds(catalog, state, item))}</td></tr>)}</tbody></table></WorkspaceDialog>}
   </div>;
 }
