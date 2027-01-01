@@ -9,6 +9,7 @@ from ..db import models as m
 from ..db.store import epoch, load, utc
 from ..progression import level
 from ..simulation import Engine
+from .. import wording
 from .combat import fleet_units, local_defenders
 from .combat_rules import STELLAR_RULES
 from .lifecycle import may_harm
@@ -139,8 +140,9 @@ def _custodian(row, empire):
 
 def _stable(row, now):
     defeated_at = row.payload.get('defeated_at')
-    require(type(defeated_at) in (int, float) and isfinite(defeated_at) and
-            now >= defeated_at + STABILIZATION_SECONDS, 'Núcleo ainda em estabilização.')
+    require(type(defeated_at) in (int, float) and isfinite(defeated_at), 'Núcleo ainda em estabilização.')
+    left = defeated_at + STABILIZATION_SECONDS - now
+    require(left <= 0, f'Núcleo ainda em estabilização: faltam {wording.duration(max(0, left))}.')
 
 
 def _free(session, row):
@@ -497,8 +499,9 @@ def unit_views(session, empire, engine):
         item = {'id': str(row.id), 'source_id': str(row.source_id), 'system_id': str(row.system_id),
                 'planet_id': str(row.planet_id) if row.planet_id else None, 'state': row.state}
         if row.state in ('operational', 'damaged', 'incapacitated', 'transit') and row.empire_id == empire.id:
-            from .stargrave import cancellable, unit_view
-            item = {**unit_view(row, engine.state.last_updated), 'cancellable': cancellable(session, row)}
+            from .stargrave import cancellable, repair_view, unit_view
+            item = {**unit_view(row, engine.state.last_updated), 'cancellable': cancellable(session, row),
+                    'repair': repair_view(session, engine, row)}
         elif row.custodian_empire_id == empire.id:
             item.update(stocks=dict(row.stocks), custody_version=row.custody_version,
                         custodian_empire_id=str(empire.id),
@@ -519,6 +522,9 @@ def unit_views(session, empire, engine):
             'custodian': row.custodian_empire_id == empire.id,
             'controller': controller,
         }
+        # Who may claim or conquer the core reads from when on.
+        if controller and row.state == 'sealed_wreck' and row.payload.get('defeated_at') is not None:
+            item['stable_at'] = row.payload['defeated_at'] + STABILIZATION_SECONDS
         visible_location = (item['roles']['operational_owner'] or item['roles']['custodian']
                             or planet is not None and planet.empire_id == empire.id)
         if not visible_location:
