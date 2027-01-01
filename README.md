@@ -35,6 +35,19 @@ Copie `.env.example` para `.env` para mudar a velocidade do universo (`STARZ_SPE
 mostrar o botão "Liberar tudo" (`STARZ_DEV_UNLOCK`). Não use as senhas do Compose fora do
 ambiente local. `.env` não é commitado.
 
+### Senha perdida
+
+A criação da conta responde com um código de recuperação, uma vez. Com ele o jogador define outra senha
+([como funciona](docs/persistent-universe.md#recuperar-uma-conta)). Para quem perdeu também o
+código, o administrador gera uma senha temporária no servidor, com o universo rodando:
+
+```bash
+docker compose -f compose.persistent.yaml exec universe-app python -m starz.admin reset-password <usuário>
+```
+
+A senha aparece uma vez, só nesse terminal. O comando encerra as sessões da conta e anula o
+código antigo; o império fica como está. Se o usuário não existe, ele avisa e sai com código 1.
+
 ## Executar app fora do Docker
 
 Python 3.12+, Node 22 e PostgreSQL 17 acessível são necessários.
