@@ -14,17 +14,19 @@ from starz import api
 from starz.data import DataValidationError
 from starz.db import models as m
 from starz.db.store import epoch, utc
+from starz.persistent import stellar
 from starz.persistent.service import PersistentStore
 from starz.persistent.set_aside import KEY
 import test_empire_lifecycle as lifecycle_fixtures
 import test_many_empires as many_fixtures
+import test_own_planets as own_fixtures
 
 CORE = 'O núcleo selado ficou em órbita: depois de 24 h, o dono do planeta pode reivindicar ou conquistar a custódia dele.'
 
 
 class Diaries:
-    def place(self, empire):
-        return self.store.run(empire, lambda e: f'{e.system().planet.name} ({e.state.system_x}:{e.state.system_y})')
+    def place(self, empire, planet=None):
+        return self.store.run(empire, lambda e: f'{e.system().planet.name} ({e.state.system_x}:{e.state.system_y})', planet_id=planet)
 
     def since(self, before):
         """The new lines of each empire, the newest first. The lines from before stay as they are."""
@@ -169,6 +171,16 @@ class OneDiary(Diaries, lifecycle_fixtures.Universe):
         self.assertEqual(arrival['at'], sent['arrival_at'])
         self.assertFalse(any(line['message'].startswith('Universo persistente:') for line in diary))
 
+    def test_a_recon_names_the_planet_and_its_system_to_both(self):
+        b = self.player('bia', rich=True)
+        recon = self.send(self.a, 'RECON', self.home(b), self.ships(self.a, 'scout_hull'))
+        before, self.now[0] = self.diaries(self.a, b), recon['arrival_at']
+        self.store.tick()
+        mine, theirs = self.since(before)
+        quality = self.state(self.a)['universe']['intelligence'][0]['quality']
+        self.assertIn(f'Inteligência de {self.place(b)}: qualidade {quality}/3. Consulte Registros.', mine)
+        self.assertEqual(theirs, [f'Reconhecimento de ana detectado em {self.place(b)}. Reveja suas defesas.'])
+
     def test_a_proposal_that_comes_again_moves_to_the_top_of_both(self):
         b = self.player('bia')
         for intent in ('propose', 'neutral', 'propose'):
@@ -204,6 +216,8 @@ class OneDiary(Diaries, lifecycle_fixtures.Universe):
 
 @unittest.skipUnless(os.getenv('PERSISTENT_TEST_DATABASE_URL'), 'isolated PostgreSQL required')
 class Homecoming(Diaries, lifecycle_fixtures.Universe):
+    colony = own_fixtures.Universe.colony
+
     def come_home(self, fleet, lost=()):
         self.now[0] = fleet['arrival_at']
         self.store.tick()
@@ -226,6 +240,25 @@ class Homecoming(Diaries, lifecycle_fixtures.Universe):
                 ships, before = self.ships(a, *['scout_hull'] * hulls), self.diaries(a)
                 self.come_home(self.send(a, 'SURVEY', None, ships, x=1, y=0), ships[:lost])
                 self.assertEqual(self.since(before), [[f'Frota de exploração retornou a {self.place(a)} com {text}.']])
+
+    def test_a_fleet_and_a_module_of_a_colony_name_the_colony(self):
+        a = self.player('ana', rich=True)
+        colony = self.colony(a)
+        self.store.run(a, self.enrich, planet_id=colony)
+        self.store.run(a, lambda e: e.state.system_knowledge.update({'1:0': self.now[0]}))
+        place = self.place(a, colony)
+        self.assertNotEqual(place, self.place(a))
+        ship = self.store.run(a, lambda e: e.build_ship('scout_hull', now=e.state.last_updated), planet_id=colony)
+        self.now[0] = ship['ready_at']
+        before = self.diaries(a)
+        request = {'mission': 'SURVEY', 'ship_ids': [ship['id']], 'target_planet_id': None, 'planet_index': None, 'cargo': {}, 'x': 1, 'y': 0}
+        self.come_home(self.store.transaction(a, lambda session, empire, e: self.store.dispatch(session, empire, e, request), colony))
+        self.assertEqual(self.since(before), [[f'Frota de exploração retornou a {place} com 1 nave.']])
+        before = self.diaries(a)
+        module = self.store.transaction(a, lambda session, empire, e: stellar.manufacture(session, empire, e, 'propulsion', 'module'), colony)
+        self.now[0] = module['complete_at']
+        self.store.tick()
+        self.assertEqual(self.since(before), [[f'Módulo estelar de Propulsão pronto em {place}.']])
 
     def test_a_fleet_whose_planet_was_lost_names_the_system(self):
         a = self.player('ana', rich=True)
@@ -391,6 +424,17 @@ class Cores(Diaries, lifecycle_fixtures.Universe):
             self.extinguish(a)
         self.assertEqual([call.args[3] for call in told.call_args_list], [{}])
         self.assertEqual(self.since(before), [[]])
+
+    def test_an_accepted_core_is_told_with_the_place_of_the_core(self):
+        store, now, a, b, _, unit, _ = self.wreck()
+        self.adopt(store, now, a, b)
+        now[0] = self.act(store, a, unit, 'claim')['complete_at']
+        store.tick()
+        c = self.player('carla')
+        offer, before = self.act(store, a, unit, 'offer', recipient_id=str(c)), self.diaries(a, b, c)
+        self.act(store, c, unit, 'accept', operation_id=offer['operation_id'])
+        self.assertNotEqual(self.place(a), self.place(c))
+        self.assertEqual(self.since(before), [[f'Transferência do núcleo em {self.place(a)} concluída: carla aceitou.'], [], []])
 
 
 if __name__ == '__main__':
