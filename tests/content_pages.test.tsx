@@ -1,5 +1,5 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {ContentPages} from '../frontend/src/pixel-command/ContentPages';
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 it('keeps every item reachable by measured pages and groups confirmation as one block',async()=>{
@@ -40,4 +40,15 @@ it('keeps an open review attached to its stable identity while another message i
  const confirm=vi.fn();const content=(cost:number,warning:boolean)=><ContentPages label="Stable review">{warning&&<p key="warning">Changed stocks</p>}<section key="review" className="build-review"><p>Cost {cost}</p><button onClick={()=>confirm(cost)}>Confirm current</button></section></ContentPages>;
  const view=render(content(20,false));await waitFor(()=>expect(screen.getByRole('button',{name:/Abrir stable review/})).toBeTruthy());fireEvent.click(screen.getByRole('button',{name:/Abrir stable review/}));
  view.rerender(content(30,true));const dialog=screen.getByRole('dialog');expect(within(dialog).getByText('Cost 30')).toBeTruthy();fireEvent.click(within(dialog).getByRole('button',{name:'Confirm current'}));expect(confirm).toHaveBeenCalledWith(30);
+});
+it('closes the window of a part when its pages go out of sight, and not before',async()=>{
+ let height=40;const seen:(()=>void)[]=[];vi.stubGlobal('ResizeObserver',class{constructor(next:()=>void){seen.push(next);}observe(){}disconnect(){}unobserve(){}});
+ try{
+  vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockImplementation(()=>height);
+  vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(()=>({height:100,width:300,top:0,left:0,right:300,bottom:100,x:0,y:0,toJSON:()=>({})}));
+  render(<ContentPages label="Upgrade"><p>Cost 20</p></ContentPages>);fireEvent.click(await screen.findByRole('button',{name:/Abrir upgrade em tela cheia/}));
+  const measured=()=>act(async()=>{seen.forEach(next=>next());await new Promise(done=>requestAnimationFrame(()=>done(undefined)));});
+  await measured();expect(screen.getByRole('dialog',{name:'Upgrade'})).toBeInTheDocument();
+  height=0;await measured();expect(screen.queryByRole('dialog',{hidden:true})).toBeNull();
+ }finally{vi.unstubAllGlobals();}
 });
