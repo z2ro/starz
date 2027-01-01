@@ -15,6 +15,8 @@ export function useCatalogQuery() {
 }
 
 const STATE_INTERVAL = 15000;
+/** A browser fires a longer timer at once. */
+const LONGEST_TIMER = 2 ** 31;
 /** When the next work, research, ship or flight of this answer ends, on the clock of the server. Infinity when nothing is under way; an incomplete answer counts as that. */
 export function nextEnd(state: State) {
   const now = state.observed_at ?? Date.now() / 1000, ends = [...(state.construction ?? []).map(job => job.complete_at), ...Object.values(state.research_domains ?? {}).map(job => job.active ? job.complete_at : null), ...(state.defenses?.queue ?? []).map(job => job.complete_at),
@@ -22,19 +24,24 @@ export function nextEnd(state: State) {
   return Math.min(...ends.filter((end): end is number => typeof end === 'number' && end > now));
 }
 /**
- * Asks once more when the next known end comes before the regular question, so that the result is not heard of up to 15 s late.
+ * Asks once more when the next known end comes, so that the result is not heard of up to 15 s late.
+ * A hidden page rests, as with the regular question, and asks when it is seen again if the end came meanwhile.
  * Each answer gives one question at most: an end that it has behind it counts no more, so an order that the server finishes late makes no loop.
  */
 function useKnownEnd(state?: State) {
   const client = useQueryClient();
   useEffect(() => {
-    const wait = state ? (nextEnd(state) - serverNow(state)) * 1000 : Infinity;
-    if (wait >= STATE_INTERVAL) return;
-    const timer = setTimeout(() => {
-      // A hidden page rests, as with the regular question.
-      if (focusManager.isFocused()) for (const key of ['state', 'universe', 'galaxy']) void client.refetchQueries({ queryKey: [key], type: 'active' }, { cancelRefetch: false });
-    }, Math.max(0, wait));
-    return () => clearTimeout(timer);
+    if (!state) return;
+    const end = nextEnd(state);
+    let asked = false;
+    const ask = () => {
+      if (asked || !focusManager.isFocused()) return;
+      asked = true;
+      for (const key of ['state', 'universe', 'galaxy']) void client.refetchQueries({ queryKey: [key], type: 'active' }, { cancelRefetch: false });
+    };
+    const wait = (end - serverNow(state)) * 1000, timer = wait < LONGEST_TIMER ? setTimeout(ask, Math.max(0, wait)) : undefined;
+    const forget = focusManager.subscribe(() => { if (serverNow(state) >= end) ask(); });
+    return () => { clearTimeout(timer); forget(); };
   }, [state, client]);
 }
 
