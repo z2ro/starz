@@ -44,14 +44,20 @@ def stellar_fixture(populated, state, empire_id, now):
         units[0]['repair']=units[2]['repair']={'full':full,'cost':{'refined_alloy':0,'components':0},'seconds':1,
             'reason':'A Stargrave está inteira: não há o que consertar.'}
         broken={**units[0]['payload'],'hp':91234.5,'shield':0,'subsystems':{**dict.fromkeys(stellar.MODULE_KINDS,4321),'weapons':0}}
+        # The third has nothing left but its hull, and has just begun the dearest repair.
+        last={**units[0]['payload'],'hp':1,'shield':0,'subsystems':dict.fromkeys(stellar.MODULE_KINDS,0)}
         cost,seconds=repair_price(broken)
         for number,repair in ((2,{'seconds':seconds,'reason':None}),
                               (3,{'order_id':'88000000-0000-4000-8000-000000000002','planet_id':planet_id,'started_at':now-3600,'until':now+7200})):
             units.append({**units[0],'id':f'8{number+6}100000-0000-4000-8000-000000000001','source_id':f'82000000-0000-4000-8000-{number+8:012d}',
                 'state':'damaged','payload':{**broken,**({'active_order_id':repair['order_id'],'active_action':'repair'} if number==3 else {})},
                 'repair':{'full':full,'cost':cost,**repair}})
+        cost,seconds=repair_price(last);order_id='88000000-0000-4000-8000-000000000003'
+        units.append({**units[-1],'id':'8a100000-0000-4000-8000-000000000001','source_id':'82000000-0000-4000-8000-000000000012',
+            'state':'incapacitated','payload':{**last,'active_order_id':order_id,'active_action':'repair'},
+            'repair':{'full':full,'cost':cost,'order_id':order_id,'planet_id':planet_id,'started_at':now,'until':now+seconds}})
     for unit in units:
-        unit['roles']={'operational_owner':unit['state'] in ('operational','damaged'),'historical_owner':True,
+        unit['roles']={'operational_owner':unit['state'] in ('operational','damaged','incapacitated'),'historical_owner':True,
                        'custodian':unit['state']=='sealed_wreck','controller':True}
         unit['requires_server_validation']=True
     data={'projects':projects,'modules':modules,'units':units,'contacts':[],
