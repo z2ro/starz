@@ -15,10 +15,10 @@ export function useCatalogQuery() {
 }
 
 const STATE_INTERVAL = 15000;
-/** When the next work, research, ship or flight of this answer ends, on the clock of the server. Infinity when nothing is under way. */
+/** When the next work, research, ship or flight of this answer ends, on the clock of the server. Infinity when nothing is under way; an incomplete answer counts as that. */
 export function nextEnd(state: State) {
-  const now = state.observed_at ?? Date.now() / 1000, ends = [...state.construction.map(job => job.complete_at), ...Object.values(state.research_domains ?? {}).map(job => job.active ? job.complete_at : null), ...(state.defenses?.queue ?? []).map(job => job.complete_at),
-    ...state.ships.map(ship => ship.ready_at), ...state.fleets.map(fleet => fleet.status === 'TRANSIT' ? fleet.arrival_at : null), ...(state.stargraves ?? []).map(unit => unit.arrival_at)];
+  const now = state.observed_at ?? Date.now() / 1000, ends = [...(state.construction ?? []).map(job => job.complete_at), ...Object.values(state.research_domains ?? {}).map(job => job.active ? job.complete_at : null), ...(state.defenses?.queue ?? []).map(job => job.complete_at),
+    ...(state.ships ?? []).map(ship => ship.ready_at), ...(state.fleets ?? []).map(fleet => fleet.status === 'TRANSIT' ? fleet.arrival_at : null), ...(state.stargraves ?? []).map(unit => unit.arrival_at)];
   return Math.min(...ends.filter((end): end is number => typeof end === 'number' && end > now));
 }
 /**
