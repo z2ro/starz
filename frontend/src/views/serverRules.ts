@@ -1,4 +1,4 @@
-import { duration, label } from '../app/format';
+import { coverage, duration, label } from '../app/format';
 import type { Catalog, Fleet, Hull, Ship, State } from '../types/game';
 
 /** Sum of one effect over the researched levels: `effect` in starz/progression.py. */
@@ -11,6 +11,9 @@ export function effect(catalog: Catalog, state: State, key: string) {
 
 /** Real seconds until a ship ordered now is ready: `build_ship` in starz/simulation.py. */
 export const assemblySeconds = (catalog: Catalog, state: State, hull: Hull) => hull.duration / (1 + effect(catalog, state, 'ship_speed')) / (state.speed ?? 1);
+
+/** Points of structure that the shipyard of this planet gives back in one real second, to all its docked ships together: `_repair_docked_ships` in starz/simulation.py. */
+export const repairRate = (state: State) => 2 * (state.districts.orbital_shipyard ?? 0) * (state.speed ?? 1) * coverage(state);
 
 type Place = { x: number; y: number };
 type Body = Pick<Ship, 'mass' | 'propulsion_id' | 'fuel_id'>;

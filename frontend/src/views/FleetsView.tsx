@@ -18,7 +18,7 @@ import type { Fleet } from '../types/game';
 import type { Universe } from '../universe/types';
 import { useMedia } from './useMedia';
 import { CardPager, cardPages, useCardsPerPage } from './CardPages';
-import { berthsToAsk, setAside, stranded, type Stranded } from './serverRules';
+import { berthsToAsk, repairRate, setAside, stranded, type Stranded } from './serverRules';
 import { saveMissionDraft } from '../universe/missionDraft';
 
 export function FleetWorkspace(){
@@ -96,7 +96,8 @@ export function FleetsView() {
   const selectedCard = fleet?.id ?? 'free', choose = (key: string) => { setOperation(key); select(''); };
   const { page, pages, visible, firstOf } = cardPages(cards, cards.find(card => card.key === selectedCard), perPage);
   const example = selected ? undefined : catalog.ships.find(item => item.id === 'scout_hull');
-  const repair = <p className="fleet-note">Cascos danificados recuperam 2 HP/s por nível do estaleiro local, divididos entre as naves estacionadas e limitados por energia e trabalhadores.</p>;
+  const repair = <p className="fleet-note">{repairRate(state) > 0 ? `O Estaleiro orbital deste planeta (nível ${state.districts.orbital_shipyard}) recupera ${fmt(repairRate(state), 2)} HP/s no total, uma nave depois da outra, só das estacionadas aqui.`
+    : state.districts.orbital_shipyard ? 'O Estaleiro orbital deste planeta está parado: sem energia ou trabalhadores, ele não recupera cascos.' : 'Este planeta não tem Estaleiro orbital: cascos danificados não se recuperam aqui.'}</p>;
 
   const body = (fleet: Fleet, refusal?: Stranded, held?: boolean) => <>
     <ContentPages label="Dados da frota" resetKey={fleet.id}>
