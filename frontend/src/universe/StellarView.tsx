@@ -29,7 +29,7 @@ function StellarWorkspace({context}:{context:ShellContext}){
  const stellar=useStellar(activePlanetId),custody=useCustody(activePlanetId),place=usePlaces(context);
  const [params,setParams]=useSearchParams(),tab=['projects','modules','units','custody'].includes(params.get('tab')??'')?params.get('tab')!:'projects';
  const [projectId,setProjectId]=useState(''),[kind,setKind]=useState<Subsystem>('containment'),[x,setX]=useState(state.system.x),[y,setY]=useState(state.system.y),[unitId,setUnitId]=useState(''),[unitArea,setUnitArea]=useState('status'),[mobileArea,setMobileArea]=useState('detail');
- // Of the orders given here, only those of the custody wait for the answer about it: that request may fail alone. They wait also when the player left that tab and came back.
+ // Only the buttons of the custody tab wait for the answer about it: that request may fail alone.
  const [error,setError]=useState(''),{resting,give}=useSingleOrder(state,{also:[stellar.dataUpdatedAt,custody.dataUpdatedAt],reads:tab==='custody'?2:1,freeOnRefusal:true});
  const retry=useRef<{body:string;key:string}|undefined>(undefined),last=useRef<{path:string;at:number}|undefined>(undefined);
  const data=stellar.data,project=data?.projects.find(p=>p.id===projectId)??data?.projects[0];
