@@ -47,6 +47,14 @@ it('names the class or the fleet that a button opens in the full screen',async()
   fireEvent.click(list.getByRole('button',{name:'Próxima página · Quantidade por classe'}));expect(list.getByRole('button',{name:'Abrir frota em 3:0 em tela cheia →'})).toBeVisible();
  }finally{height.mockRestore();box.mockRestore();}
 });
+it('names the ship that a button of "Por ID" opens in the full screen',async()=>{
+ const height=vi.spyOn(HTMLElement.prototype,'clientHeight','get').mockReturnValue(40),box=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue({height:100,width:300,top:0,left:0,right:300,bottom:100,x:0,y:0,toJSON:()=>({})});
+ try{
+  open(empire([],['10000000-aaaa','20000000-bbbb']),{ids:[]});step(/^Por ID/);
+  const list=within(screen.getByLabelText('Naves individuais'));await list.findByRole('button',{name:'Abrir Horizon · 10000000 em tela cheia →'});
+  fireEvent.click(list.getByRole('button',{name:'Próxima página · Naves individuais'}));expect(list.getByRole('button',{name:'Abrir Horizon · 20000000 em tela cheia →'})).toBeVisible();
+ }finally{height.mockRestore();box.mockRestore();}
+});
 
 describe('the target of a mission',()=>{
  const unit=(id:string,owner_id:string,planet_id:string,state:string)=>({id,owner_id,planet_id,system_id:'s',state}),names=()=>within(screen.getByLabelText('Unidade estelar alvo')).getAllByRole('option',{hidden:true}).map(o=>o.textContent);
