@@ -12,6 +12,7 @@ from ..simulation import Engine
 from .combat import fleet_units, local_defenders
 from .combat_rules import STELLAR_RULES
 from .lifecycle import may_harm
+from .set_aside import KEY
 from .stellar import MODULE_KINDS, _order, _request, identifier, require
 
 # Experimental D08 intermediate profile; no production balance claim.
@@ -84,7 +85,7 @@ def _hostile_arrival_due(store, session, empire, engine, row):
         m.UniverseOrder.kind.in_(('mission', 'stargrave_travel'))))
     for order in orders:
         if (order.universe_id != empire.universe_id or order.empire_id == empire.id or order.resolved
-                or order.due_at is None or epoch(order.due_at) > now):
+                or order.due_at is None or epoch(order.due_at) > now or KEY in order.payload):
             continue
         p = order.payload
         target = p.get('target') if order.kind == 'mission' else p.get('target_planet_id')

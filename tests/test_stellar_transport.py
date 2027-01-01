@@ -58,7 +58,8 @@ class StellarTransport(unittest.TestCase):
             'system_x': 0, 'system_y': 0, 'origin_planet_id': str(self.origin.id)}
         self.e.state.ships = [self.ship]
         self.session = MemorySession(self.actor, self.sender, self.origin_system, self.pickup_system,
-            self.source_system, self.origin, self.pickup, self.source, self.core, self.tug, self.op)
+            self.source_system, self.origin, self.pickup, self.source, self.core, self.tug, self.op,
+            m.StellarProject(id=self.core.project_id, status='commissioned'))
         self.store = Mock()
         self.store.relation.return_value = {'status': 'neutral'}
 

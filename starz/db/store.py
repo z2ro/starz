@@ -86,7 +86,7 @@ def load(session: Session, empire: m.Empire, planet_id=None, catalog: Catalog | 
         planet_last_updated=epoch(active.last_updated),
         universe=deepcopy(progress.payload),
     )
-    held = exists().where(m.StellarProject.source_id == m.StellarSource.id, m.StellarProject.status != 'cancelled')
+    held = exists().where(m.StellarProject.source_id == m.StellarSource.id, m.StellarProject.status.not_in(m.ENDED_PROJECT))
     for source, origin, reserved in session.execute(select(m.StellarSource, m.StarSystem, held).join(m.StarSystem, m.StarSystem.id == m.StellarSource.origin_system_id).where(m.StellarSource.universe_id == empire.universe_id)):
         state.stellar_states[f'{origin.x}:{origin.y}'] = {'canonical_star_id': str(source.id), 'present': source.removed_at is None, 'reserved': reserved, 'lifecycle': 'absent' if source.removed_at is not None else 'reserved' if reserved else 'available'}
     missions = {row.payload.get('fleet_id'): row.payload.get('mission') for row in session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.empire_id == empire.id, m.UniverseOrder.kind == 'mission', m.UniverseOrder.resolved == False))}

@@ -118,7 +118,7 @@ class StoredUnits(unittest.TestCase):
             p = session.get(m.StellarUnit, UUID(unit)).payload
             self.assertEqual((p['hp'], p['shield'], p['subsystems']), (5_000, 2_000, dict.fromkeys(KINDS, 1_000)))
         stored = self.store_old_units(unit)
-        others = [mapper.class_ for mapper in m.Base.registry.mappers if mapper.class_ is not m.StellarUnit]
+        others = [mapper.class_ for mapper in m.Base.registry.mappers if mapper.class_ not in (m.StellarUnit, m.StellarProject)]  # Later the project of a returned star changes too.
         old, rest = self.rows(m.StellarUnit), self.rows(*others)
         self.migrate(command.upgrade, 'head')
         self.assert_shares(stored)

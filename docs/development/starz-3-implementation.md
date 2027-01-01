@@ -111,7 +111,7 @@ A acumulação de impérios/ordens entre métodos do mesmo fixture tornava o lot
 ## Limites explícitos
 
 - Nenhum combate, custódia ou presença naval geral em espaço profundo foi inventado; a construção tem o sistema real de captura e as operações militares suportadas usam âncoras planetárias reais.
-- Um império fica extinto após 365 dias sem acesso, e a custódia dele fica órfã ([D11-C](../game-design/combat-custody-transfer.md)). Direitos de terceiros neutros e colonização após repatriação aguardam contratos próprios.
+- Um império fica extinto após 365 dias sem acesso, e a custódia dele fica órfã ([D11-C](../game-design/combat-custody-transfer.md)). Direitos de terceiros neutros aguardam contrato próprio.
 - Automação logística civil, variações operacionais propostas em R3.0-D02 e reparo genérico de unidades não derrotadas não são apresentados como implementados.
 - Transporte retido sem âncora própria alcançável mantém núcleo e portador reais, sem travar a reconciliação nem permitir reaproveitar a frota. Cancelar pela custódia pode retomar retorno físico após regularizar âncora/reserva. Reabastecimento remoto e troca de portador não foram implementados.
 - Custos, tempos, salvamento e contestação EW são experimentais. Reserva de captura não possui limite/expiração novos inventados; esses parâmetros exigem decisão e simulação.

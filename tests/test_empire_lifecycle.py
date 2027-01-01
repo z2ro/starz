@@ -387,6 +387,29 @@ class Extinction(Universe):
         self.assertEqual(state['universe'].get('battles', []), [])
         self.assertIn(f"{place['system_x']}:{place['system_y']}", state['system_knowledge'])
 
+    def test_a_mission_that_only_uses_the_position_of_a_planet_goes_on(self):
+        gone, other = self.player('gone', rich=True), self.player('other', rich=True)
+        mover, surveyor, explorer, hauler = self.ships(other, 'vanguard_hull', 'scout_hull', 'scout_hull', 'wayfarer_hull')
+        planet = self.home(gone)
+        sent = [self.send(other, mission, planet, ships) for mission, ships in
+                (('MOVE', [mover]), ('SURVEY', [surveyor]), ('EXPEDITION', [explorer, hauler]))]
+        def orders():
+            with Session(self.db) as session:
+                return {(row.payload['fleet_id'], row.payload['mission'], row.payload['target'], epoch(row.due_at), row.resolved)
+                        for row in session.scalars(select(m.UniverseOrder).where(m.UniverseOrder.kind == 'mission'))}
+        before = orders()
+        self.assertEqual({target for _, _, target, _, _ in before}, {planet})
+        self.extinguish(gone)
+        self.assertEqual(orders(), before)
+        with self.assertNoLogs('starz.orders', 'ERROR'):
+            for fleet in sorted(sent, key=lambda fleet: fleet['arrival_at']):
+                self.now[0] = fleet['arrival_at']
+                self.store.tick()
+        self.assertTrue({(*order[:4], True) for order in before} <= orders())
+        fleet = next(fleet for fleet in self.state(other)['fleets'] if fleet['ship_ids'] == [mover])
+        self.assertEqual((fleet['status'], fleet['x'], fleet['y']), ('ARRIVED', sent[0]['destination_x'], sent[0]['destination_y']))
+        self.assertEqual(sum('foi extinto' in text for text in self.reports(other)), 0)
+
     def test_a_contract_is_undone_for_the_other_party_only(self):
         for seller_gone in (True, False):
             with self.subTest(seller_gone=seller_gone):
@@ -441,13 +464,14 @@ class Extinction(Universe):
         with self.assertRaises(DataValidationError):
             self.send(third, 'COLONIZE', None, carrier, x=place['system_x'], y=place['system_y'], planet_index=place['planet_index'])
 
-    def test_an_error_in_the_middle_leaves_nothing_done_and_the_next_tick_finishes(self):
+    def test_an_error_in_the_middle_leaves_nothing_done_and_the_next_start_finishes(self):
         gone = self.player('gone', rich=True)
         self.expire(gone, self.now[0])
         before = self.dump()
-        with patch.object(lifecycle, '_seal_stars', side_effect=RuntimeError('broken')), self.assertRaisesRegex(RuntimeError, 'broken'):
+        with patch.object(lifecycle, '_seal_stars', side_effect=RuntimeError('broken')), self.assertLogs('starz.orders', 'ERROR'):
             self.store.tick()
         self.assertEqual(self.dump(), before)
+        self.store = PersistentStore(self.db, self.catalog, clock=lambda: self.now[0])
         self.store.tick()
         self.assertIsNotNone(self.empire(gone).extinct_at)
 
