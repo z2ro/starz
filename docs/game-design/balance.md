@@ -13,7 +13,7 @@ Separar fórmulas executadas de hipóteses do [GDD §10 e §13](STARZ-GDD-v1.md)
 | Pesquisa | `ceil(base_cost × 1.7^nível)` e `ceil(base_work × 1.55^nível)` no catálogo atual; coeficientes pertencem à definição. |
 | Efeitos | Bônus por nível × nível + marcos atingidos uma vez; efeitos somados entre tecnologias. |
 | Construção | `ceil(base_cost × 1.6^n)`; `max(1, ceil(base_duration × 1.4^n / (1 + build_speed)))`; `n` inclui obras pendentes. |
-| Produção de instalações | Base × `n × 1.08^(n−1)` × bônus aplicáveis × cobertura, limitada pelos insumos. |
+| Produção de instalações | Base × `n × 1.08^(n−1)` × bônus aplicáveis × cobertura, limitada pelos insumos e, com todas as saídas cheias, pelo que as outras instalações usam ([economy.md](economy.md) 6). |
 | Ciência | Taxa-base dos centros/laboratórios × `(1 + research)` × cobertura; capacidade agregada por domínio. |
 | Slots de frotas em trânsito | `2 + fleet_slots_bonus`. |
 | Limite colonial | `1 + int(colonies_bonus)`, considerando missões coloniais comprometidas. |
@@ -74,7 +74,7 @@ O que mudou:
 - Custos e durações de instalações, tecnologias, naves e defesas do catálogo persistente × 35 ([rescale.py](../../scripts/balance/rescale.py)). Produção por minuto inalterada.
 - Projetos únicos (avanços de tier e descobertas) com multiplicador extra por tier: III × 2, IV × 16, V × 14.
 - Geração de energia cresce 15% por nível do gerador (`ENERGY_GROWTH`), só no universo persistente. Antes o Campo solar era ~3/4 de toda a Liga gasta.
-- Distrito civil não exige trabalhadores (evita o travamento de habitação cheia). Desde 31/12/2026, o Poço de voláteis se constrói sem trabalhadores livres e os ocupa quando pronto; o último do planeta não pode ser demolido, mas a guerra ainda o destrói. Nova medição nessa data: os marcos do jogador guloso são os da coluna "Depois" de 4.8.
+- Distrito civil não exige trabalhadores (evita o travamento de habitação cheia). Desde 31/12/2026, o Poço de voláteis se constrói sem trabalhadores livres e os ocupa quando pronto; o último do planeta não pode ser demolido, mas a guerra ainda o destrói. Nova medição nessa data: os marcos do jogador guloso são os da coluna "Depois" de 4.8, medidos de novo em 01/01/2027.
 - Stargrave: módulo custa 175.000 Liga + 110.000 Componentes, 6.000.000 de trabalho industrial; fase dura 3 dias.
 - Tetos de estoque × 35; estoque inicial × 10.
 - Velocidade do universo: `STARZ_SPEED` ([pace.py](../../starz/pace.py)). 1 é o ritmo projetado. Escala produção, pesquisa, construção, estaleiro, defesas, viagem, montagem estelar e, desde 31/12/2026, a proteção de iniciante, a energia da Stargrave e a preparação de bombardeio. Não escala janelas de custódia estelar. Ordens já emitidas mantêm o prazo recebido.
@@ -193,7 +193,7 @@ A expedição rende 35 vezes mais (base 700, não 20) e continua limitada à car
 
 ## 4.8. Recrutamento e combustível (`IMPLEMENTED`, sujeito a ajuste)
 
-Comando: `python scripts/balance/logistics.py` (antes e depois; com dois fatores, tenta outros números). Mesmo planeta de 4.4. Medido de novo em 31/12/2026: com o Poço sem trabalhadores livres, só a coluna "Antes" mudou.
+Comando: `python scripts/balance/logistics.py` (antes e depois; com dois fatores, tenta outros números). Mesmo planeta de 4.4. Medido de novo em 01/01/2027, depois que um processador com as saídas cheias deixou de gastar insumos sem uso e passou a trabalhar sem espera com o que outro processador faz na hora ([economy.md](economy.md) 6).
 
 - Acolher um habitante: 2 Voláteis + 0,2 Componente → 40 + 4 (× 20).
 - Refinaria, por minuto no nível 1: 10 iônico + 4 fusão → 1 + 0,4 (÷ 10). Estoque inicial: 4.000 + 1.000 → 400 + 100.
@@ -203,11 +203,13 @@ Comando: `python scripts/balance/logistics.py` (antes e depois; com dois fatores
 |---|---|---|---|
 | Tier II | 1,08 | 1,08 | 0,0% |
 | Tier III | 5,20 | 5,21 | +0,2% |
-| Tier IV | 16,45 | 16,69 | +1,4% |
-| Tier V | 32,47 | 29,94 | −7,8% |
-| Ciência da Stargrave | 37,58 | 35,05 | −6,7% |
+| Tier IV | 15,96 | 16,31 | +2,2% |
+| Tier V | 29,16 | 29,51 | +1,2% |
+| Ciência da Stargrave | 35,18 | 34,62 | −1,6% |
 
-O jogador guloso não varia de forma contínua. Medido antes dessa data: × 15, 18 e 22 dão até +8,5% no Tier V, × 25 dá +1,3%, e × 30 e 35 dão +10,2%.
+Essas duas regras mudaram a coluna "Depois" de 16,69 para 16,31 dias no Tier IV, de 29,94 para 29,51 no Tier V e de 35,05 para 34,62 na ciência da Stargrave (−1,2% a −2,3%); os tiers II e III ficaram iguais. Nenhum número do catálogo mudou. As partidas registradas em outros documentos não foram refeitas.
+
+O jogador guloso não varia de forma contínua. Medido antes de 31/12/2026: × 15, 18 e 22 dão até +8,5% no Tier V, × 25 dá +1,3%, e × 30 e 35 dão +10,2%.
 
 | Antes → depois | Dia 2 | Dia 10 | Dia 30 |
 |---|---|---|---|
@@ -215,9 +217,9 @@ O jogador guloso não varia de forma contínua. Medido antes dessa data: × 15, 
 | Viagem, em horas da refinaria nível 1 | 0,1 → 1,3 | 4,5 → 45,4 | 46,8 → 467,8 |
 | Refinaria para uma viagem por dia | 1 → 1 | 1 → 2 | 2 → 10 |
 | Essa refinaria, em horas de Liga + Componentes | 0 → 0 | 0 → 0,1 | 0,1 → 6,0 |
-| Tripulação, em horas de Voláteis | 0,0 → 0,3 | 0,1 → 1,2 | 0,3 → 6,7 |
+| Tripulação, em horas de Voláteis | 0,0 → 0,3 | 0,1 → 1,2 | 0,1 → 6,7 |
 | Fusão no estoque / teto | 19% → 2% | 58% → 9% | 42% → 4% |
-| Voláteis no estoque / teto | 10% → 10% | 13% → 100% | 84% → 82% |
+| Voláteis no estoque / teto | 10% → 10% | 49% → 100% | 36% → 83% |
 
 | Ida e volta, em horas da refinaria nível 1 | 1 sistema | 3 | 5 | 10 |
 |---|---|---|---|---|

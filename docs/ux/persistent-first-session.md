@@ -90,7 +90,8 @@ tamanhos, com dados preparados e depois de `npm run build`:
   o retorno de uma frota em Frotas, a montagem de uma nave no Estaleiro e, em Engenharia estelar,
   a reserva da estrela, a fase e o cancelamento de um projeto, o módulo, a custódia, a operação de
   uma unidade e o cancelamento de um bombardeio. Em Engenharia estelar o botão espera também a
-  resposta sobre projetos e unidades, e na aba Custódia também a resposta sobre a custódia.
+  resposta sobre os projetos; na aba Custódia, essa e a da custódia; na aba Unidades, só a da
+  custódia ou, enquanto ela falta, a dos projetos.
   No Estaleiro e em Engenharia estelar uma recusa do servidor libera o botão na hora; nas outras
   telas, após 0,7 segundo.
   Nesse 0,7 segundo, Engenharia estelar não aceita outra ordem de projeto, módulo ou custódia, nem
