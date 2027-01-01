@@ -118,6 +118,10 @@ class ScreenRules(unittest.TestCase):
     def test_the_file_of_the_screen_has_the_numbers_of_the_server(self):
         self.assertEqual(json.loads(FILE.read_text()), server())
 
+    def test_ships_with_the_same_engine_burn_the_same_fuel(self):
+        # The advice compares only the engines of two fleets; the order asks for the same engine and fuel.
+        self.assertEqual({1}, {len(drive.compatible_fuels) for drive in catalog.items['propulsion'].values()})
+
 
 if __name__ == '__main__':
     FILE.write_text(json.dumps(server(), separators=(',', ':')) + '\n')
