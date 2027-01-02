@@ -11,6 +11,7 @@ import { useGalaxyQuery } from '../api/queries';
 import { Badge } from '../components/ui/Badge';
 import { fmt, term, remaining, formatTemperatureKelvin } from '../app/format';
 import { colonyRefusal, missionName } from './serverRules';
+import { ColonyRefusal } from './ColonyRefusal';
 import type { ShellContext } from '../components/shell/AppShell';
 import type { GalaxySystem as System } from '../types/game';
 import { SpatialGalaxyMap } from '../galaxy/SpatialGalaxyMap';
@@ -77,7 +78,7 @@ export function GalaxyView() {
         <TravelPlanner noColony={noColony} contextAction={contextAction} targetIndex={planet?.planet_index} state={state} selected={selected}/>
       </aside>
     </div>
-    {requirementsOpen&&planet&&identity?.kind==='unclaimed'&&<WorkspaceDialog title={`Colonização · ${planet.name}`} onClose={()=>setRequirementsOpen(false)}><ContentPages label="Requisitos de colonização"><p>{selected.name} · Sistema {key} · planeta {planet.planet_index+1}</p><p>{identity.canColonize?'Elegibilidade confirmada nesta consulta. A missão ainda exige naves, combustível e recursos válidos.':<Refusal reason={refusal??'Elegibilidade não informada pelo servidor.'}/>}</p>{planet.colonization?.cost&&<Costs state={state} catalog={catalog} values={planet.colonization.cost}/>} {planet.colonization?.population!==undefined&&<p>População da expedição: {fmt(planet.colonization.population)}.</p>}<p>Consulta de requisitos. Nenhum envio ou gasto automático.</p></ContentPages></WorkspaceDialog>}
+    {requirementsOpen&&planet&&identity?.kind==='unclaimed'&&<WorkspaceDialog title={`Colonização · ${planet.name}`} onClose={()=>setRequirementsOpen(false)}><ContentPages label="Requisitos de colonização"><p>{selected.name} · Sistema {key} · planeta {planet.planet_index+1}</p><p>{identity.canColonize?'Elegibilidade confirmada nesta consulta. A missão ainda exige naves, combustível e recursos válidos.':<ColonyRefusal reason={refusal??'Elegibilidade não informada pelo servidor.'}/>}</p>{planet.colonization?.cost&&<Costs state={state} catalog={catalog} values={planet.colonization.cost}/>} {planet.colonization?.population!==undefined&&<p>População da expedição: {fmt(planet.colonization.population)}.</p>}<p>Consulta de requisitos. Nenhum envio ou gasto automático.</p></ContentPages></WorkspaceDialog>}
   </section>;
 }
 

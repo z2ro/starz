@@ -121,7 +121,27 @@ class Allies(Diaries, lifecycle_fixtures.Universe):
         before = self.diaries(self.ana, self.caio, self.davi)
         self.extinguish(self.bia)
         self.store.tick()
-        self.assertEqual(self.since(before), [['O império de bia, seu aliado, foi extinto.'], [], []])
+        self.assertEqual(self.since(before), [
+            ['O império de bia, seu aliado, foi extinto.'],
+            ['O império de bia, com quem você estava em guerra, foi extinto. A guerra acabou.'], []])
+
+    def test_an_enemy_with_an_order_under_way_reads_once_that_the_war_is_over(self):
+        self.store.run(self.caio, self.enrich)
+        self.intent(self.bia, self.caio, 'war')
+        self.send(self.caio, 'RECON', self.home(self.bia), self.ships(self.caio, 'scout_hull'))
+        before = self.diaries(self.caio)
+        self.extinguish(self.bia)
+        self.store.tick()
+        lines = self.since(before)[0]
+        self.assertEqual(lines[0], 'O império de bia, com quem você estava em guerra, foi extinto. A guerra acabou.')
+        self.assertEqual((sum('guerra' in line for line in lines), sum('retorna à origem' in line for line in lines)), (1, 1), lines)
+
+    def test_an_enemy_that_made_peace_reads_nothing_of_the_extinction(self):
+        self.intent(self.bia, self.caio, 'war')
+        self.peace(self.bia, self.caio)
+        before = self.diaries(self.caio)
+        self.extinguish(self.bia)
+        self.assertEqual(self.since(before), [[]])
 
     def test_an_ally_that_cannot_be_brought_forward_stops_neither_a_war_nor_an_extinction(self):
         self.ally(self.davi, self.bia)
@@ -180,6 +200,27 @@ class OneDiary(Diaries, lifecycle_fixtures.Universe):
         quality = self.state(self.a)['universe']['intelligence'][0]['quality']
         self.assertIn(f'Inteligência de {self.place(b)}: qualidade {quality}/3. Consulte Registros.', mine)
         self.assertEqual(theirs, [f'Reconhecimento de ana detectado em {self.place(b)}. Reveja suas defesas.'])
+
+    def test_the_target_of_an_espionage_reads_that_it_was_an_espionage(self):
+        b = self.player('bia', rich=True)
+        sent = self.send(self.a, 'ESPIONAGE', self.home(b), self.ships(self.a, 'scout_hull'))
+        before, self.now[0] = self.diaries(b), sent['arrival_at']
+        self.store.tick()
+        self.assertEqual(self.since(before), [[f'Espionagem de ana detectada em {self.place(b)}. Reveja suas defesas.']])
+
+    def test_the_state_says_when_each_of_its_notices_was_written(self):
+        sent = self.send(self.a, 'SURVEY', None, self.ships(self.a, 'scout_hull'), x=1, y=0)
+        self.now[0] = sent['arrival_at'] + 50
+        token = api.current_empire.set(self.a)
+        self.addCleanup(api.current_empire.reset, token)
+        with patch.object(api.app.state, 'store', self.store, create=True):
+            state = api.state()
+        diary = self.store.transaction(self.a, self.store.overview)['reports']
+        self.assertEqual(len(state['notice_times']), len(state['notices']))
+        times = dict(zip(state['notices'], state['notice_times']))
+        self.assertEqual(times['Sistema 1:0 mapeado.'], sent['arrival_at'])
+        for line in diary[:len(state['notices'])]:
+            self.assertEqual(times[line['message']], line['at'])
 
     def test_a_proposal_that_comes_again_moves_to_the_top_of_both(self):
         b = self.player('bia')
@@ -341,6 +382,7 @@ class Stargraves(Diaries, many_fixtures.Universe):
         self.store.tick()
         self.assertEqual(self.since(before), [[
             f'Operação Stargrave: bombardeio em {place} não realizado, porque o império do alvo foi extinto.',
+            f'O império de {name}, com quem você estava em guerra, foi extinto. A guerra acabou.',
             f'O império {name} foi extinto. A Stargrave conclui a manobra sem combate.']])
 
     def test_an_attack_whose_target_left_the_war_says_so(self):
@@ -418,9 +460,11 @@ class Cores(Diaries, lifecycle_fixtures.Universe):
             session.get(m.StellarUnit, UUID(unit)).custodian_empire_id = b
         self.war_in_database(a, b)
         self.act(store, a, unit, 'conquer')
-        before = self.diaries(a, c, d)
+        before, name = self.diaries(a, c, d), self.empire(b).name
         self.extinguish(b)
-        self.assertEqual(self.since(before), [[f'Conquista do núcleo em {place} encerrada, porque o império que tinha a custódia foi extinto.'], [], []])
+        self.assertEqual(self.since(before), [[
+            f'O império de {name}, com quem você estava em guerra, foi extinto. A guerra acabou.',
+            f'Conquista do núcleo em {place} encerrada, porque o império que tinha a custódia foi extinto.'], [], []])
         now[0] = self.act(store, a, unit, 'claim')['complete_at']
         store.tick()
         self.act(store, a, unit, 'offer', recipient_id=str(c))
@@ -432,7 +476,8 @@ class Cores(Diaries, lifecycle_fixtures.Universe):
         before = self.diaries(d)
         with patch.object(self.store, 'tell_each', wraps=self.store.tell_each) as told:
             self.extinguish(a)
-        self.assertEqual([call.args[3] for call in told.call_args_list], [{}])
+        told.assert_called()
+        self.assertEqual([empire for call in told.call_args_list for empire in call.args[3]], [])
         self.assertEqual(self.since(before), [[]])
 
     def test_an_accepted_core_is_told_with_the_place_of_the_core(self):

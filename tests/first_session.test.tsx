@@ -285,7 +285,7 @@ describe('around the guide',()=>{
  });
  it('names an arrival by its place and a defense in Portuguese',()=>{
   const home=newEmpire().planets![0],before=visitSnapshot(newEmpire({fleets:[flight('RETURN'),flight('MOVE',{id:'far'})]})),after=newEmpire({unlocked_content:['planetary_shield'],fleets:[flight('STATIONED',{status:'ARRIVED',x:home.x,y:home.y}),flight('STATIONED',{id:'far',status:'ARRIVED',x:5,y:5})]});
-  expect(changesSince(before,after,{...catalog,defenses:[{id:'planetary_shield',name:'Escudo planetário'}]} as unknown as Catalog)).toEqual([`Frota em casa, no sistema ${home.x}:${home.y}.`,'Frota chegou ao sistema 5:5.','Novo desbloqueio: Escudo planetário.']);
+  expect(changesSince(before,after,{...catalog,defenses:[{id:'planetary_shield',name:'Escudo planetário'}]} as unknown as Catalog).map(news=>news.text).sort()).toEqual(['Frota chegou ao sistema 5:5.',`Frota em casa, no sistema ${home.x}:${home.y}.`,'Novo desbloqueio: Escudo planetário.']);
  });
  it('counts in Registros only what can be read there',()=>{
   const view=render(shell(upTo('return',{first_session:null})));expect(header()).toBe('RegistrosAjuda');fireEvent.click(screen.getByRole('button',{name:'Registros'}));expect(screen.getByText('Nenhum novo registro.')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'Fechar registros'}));
