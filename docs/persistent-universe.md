@@ -113,6 +113,7 @@ O que mais o diário conta:
 
 - Quem age lê o que fez. Um ato diplomático que não muda nada não gera linha.
 - Um aliado lê que o seu aliado entrou em guerra, fez as pazes ou foi extinto: só os nomes.
+- Quem estava em guerra com um império extinto lê que ele foi extinto e que a guerra acabou: só o nome.
 - O dono de um projeto estelar lê cada fase concluída, o comissionamento e a perda da Stargrave.
 - As linhas das operações de Stargrave e de núcleo dizem qual operação foi e em que lugar.
 - Uma frota que retorna diz onde chegou e com quantas naves.
