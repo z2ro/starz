@@ -15,7 +15,7 @@ from .persistent.lifecycle import record_access
 from .persistent.combat import berth
 from .persistent.service import PersistentStore, can_colonize, colonization_status
 from .persistent.routes import router as persistent_router
-from .db.models import PlayerSession, PlayerAccount, Planet, StarSystem, StellarUnit, UniverseOrder
+from .db.models import Notice, PlayerSession, PlayerAccount, Planet, StarSystem, StellarUnit, UniverseOrder
 import asyncio
 import logging
 from sqlalchemy import text
@@ -157,7 +157,9 @@ def own_stargraves(session, empire):
 def state(planet_id: str | None = None):
     def snapshot(session, empire, engine):
         stargraves = own_stargraves(session, empire)
-        return {**state_snapshot(engine), **({'stargraves': stargraves} if stargraves else {})}
+        times = session.scalars(select(Notice.created_at).where(Notice.empire_id == empire.id).order_by(Notice.sequence.desc()).limit(5))
+        # The time of each of the notices, in their order.
+        return {**state_snapshot(engine), 'notice_times': [epoch(at) for at in times], **({'stargraves': stargraves} if stargraves else {})}
     try:
         return app.state.store.transaction(current_empire.get(), snapshot, planet_id)
     except DataValidationError as exc:
