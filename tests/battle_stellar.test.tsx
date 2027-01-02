@@ -26,3 +26,7 @@ it('says each subsystem that was aimed at once, with the number of shots',()=>{
  const line=screen.getByText(/^Atacante · doutrina/).textContent!;expect(line).toContain(' · 15 disparos no subsistema Armamentos · 1 disparo no subsistema Controle.');
  expect(line.match(/Armamentos/g)).toHaveLength(1);expect(screen.getByText(/^Defensor · doutrina/).textContent).not.toContain('subsistema');
 });
+it.each([[1,0,'1 míssil · 0 interceptados'],[2,1,'2 mísseis · 1 interceptado ']])('counts %i missiles and %i stopped in the right number',(incoming,intercepted,text)=>{
+ render(<BattleDetails battle={{kind:'missile',at:0,planet_id:'p',attacker:'a',defender:'b',outcome:'resolved',incoming,intercepted,defenses_before:[],defenses_after:[],ammunition_after:{},loot:{}} as BattleReport} catalog={catalog}/>);fireEvent.click(screen.getByRole('button'));
+ expect(document.body.textContent).toContain(text);
+});
