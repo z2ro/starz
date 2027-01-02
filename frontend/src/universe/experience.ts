@@ -336,6 +336,7 @@ export function isPast(before:Visit,state:State){return !!before.worlds&&state.o
 export type News = {text:string;at:number};
 /** In place, and the same second keeps the order that it has. */
 export const newestFirst=<T extends {at:number}>(news:T[])=>news.sort((a,b)=>Math.floor(b.at)-Math.floor(a.at));
+/** In no order: who shows the news sorts them together with those that it has. */
 export function changesSince(before:Visit,state:State,catalog:Catalog):News[]{
  const name=(id:string)=>label(catalog,id),now=state.observed_at??Date.now()/1000,times=state.notice_times??[];
  // What the notices no longer show is older than each of them.
@@ -348,5 +349,5 @@ export function changesSince(before:Visit,state:State,catalog:Catalog):News[]{
  for(const id of state.unlocked_content)if(!(before.unlocks??[]).includes(id)){const by=catalog.technologies.find(t=>t.unlocks.includes(id)&&(state.empire_levels?.[t.id]??0)>(before.levels?.[t.id]??0));changes.push({text:`Novo desbloqueio: ${name(id)}.`,at:by?learned(by.id):now});}
  for(const ship of state.ships)if(ship.ready_at>before.at&&ship.ready_at<=now)changes.push({text:`Nave pronta: ${name(ship.hull_id)}.`,at:ship.ready_at});
  state.notices.forEach((notice,i)=>{if(!(before.notices??[]).includes(notice)&&!notice.startsWith('Pesquisa concluída:')&&!notice.startsWith('Construção concluída:'))changes.push({text:notice,at:times[i]??now});});
- return newestFirst(changes);
+ return changes;
 }

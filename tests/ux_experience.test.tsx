@@ -96,6 +96,11 @@ describe('the news of an empire with two planets',()=>{
   shown.rerender(summary(at(60,'home',{...after,ships:[ship(25),ship(50,1)],notices:['Novo.','Antigo.'],notice_times:[NOW+55,NOW+12]})));
   expect(lines()).toEqual(['Novo.',`2 naves prontas: ${horizon}.`,'Último.','Segundo.','Primeiro.',`Instalação concluída: ${extractor} · nível 2.`,'Antigo.','Frota chegou ao sistema 7:7.',`Pesquisa concluída: ${research} · nível 1.`]);
  });
+ it('take a research whose notice is gone for as old as the oldest notice',()=>{
+  const shown=render(summary(at(0,'home',{ships:[ship(20)]})));
+  shown.rerender(summary(at(40,'home',{ships:[ship(20)],empire_levels:{energy_engineering:1},notices:['Último.','Primeiro.'],notice_times:[NOW+30,NOW+10]})));
+  expect(lines()).toEqual(['Último.',`Nave pronta: ${horizon}.`,`Pesquisa concluída: ${label(catalog,'energy_engineering')} · nível 1.`,'Primeiro.']);
+ });
  it('put an unlock beside the research that gave it',()=>{
   const tech=catalog.technologies.find(t=>t.unlocks.length)!,id=tech.unlocks[0],before={empire_levels:{[tech.id]:0}},shown=render(summary(at(0,'home',before)));
   shown.rerender(summary(at(40,'home',{empire_levels:{[tech.id]:1},unlocked_content:[id],notices:['Depois.',`Pesquisa concluída: ${tech.name}.`],notice_times:[NOW+30,NOW+5]})));
