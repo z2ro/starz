@@ -115,16 +115,17 @@ it('an aim at a unit in the own orbit waits for the reports',()=>{
  expect(value('Unidade estelar alvo')).toBe('u1');expect(calc()).toBeDisabled();mock.waiting=false;shown.rerender(view({...state}));expect(calc()).toBeEnabled();expect(saved().target_subsystem).toBe('weapons');
 });
 it.each([['the place','Coordenada X','7'],['the target','Planeta de destino','colonia'],['the unit','Unidade estelar alvo',''],['the mission',/^Missão/,'RECON']] as const)('another choice of %s leaves no aim and no notice',(_,field,to)=>{
- mock.intelligence=[report({weapons:5})];open(aimed);expect(value('Subsistema')).toBe('weapons');type(field,to);expect(saved().target_subsystem).toBe('');type(/^Missão/,'ATTACK');expect(notice()).toHaveLength(0);
+ mock.intelligence=[report({weapons:5})];open(aimed);expect(value('Subsistema')).toBe('weapons');type(field,to);expect(saved().target_subsystem).toBe('');expect(notice()).toHaveLength(0);if(to==='RECON'){type(/^Missão/,'ATTACK');expect(notice()).toHaveLength(0);}
 });
-it.each([['aim',[report({control:5})]],['unit',[]]] as const)('the notice of a lost %s ends with another mission, and with an order that was sent',async(_,reports)=>{
+it.each([['aim',[report({control:5})]],['unit',[]]] as const)('the notice of a lost %s ends with another place, target or mission, and with an order that was sent',async(_,reports)=>{
  mock.intelligence=[...reports];open(aimed);await waitFor(()=>expect(notice()).toHaveLength(2));type(/^Missão/,'RECON');type(/^Missão/,'ATTACK');expect(notice()).toHaveLength(0);cleanup();
+ for(const [field,to] of [['Coordenada X','7'],['Planeta de destino','colonia']]){open(aimed);await waitFor(()=>expect(notice()).toHaveLength(2));type(field,to);expect(notice()).toHaveLength(0);cleanup();}
  open(aimed);await waitFor(()=>expect(notice()).toHaveLength(2));await calculate();fireEvent.click(screen.getByRole('button',{name:/^Confirmar envio/}));await screen.findByText(/^Missão enviada/);expect(notice()).toHaveLength(0);
 });
 it('an order that was sent leaves no aim, and one that was refused keeps it',async()=>{
  mock.intelligence=[report({weapons:5})];open(aimed);await calculate();mock.api.mockRejectedValueOnce(new Error('Recusada.'));const send=()=>fireEvent.click(screen.getByRole('button',{name:/^Confirmar envio/}));send();await waitFor(()=>expect(screen.getAllByText('Recusada.')).toHaveLength(2));expect(saved().target_subsystem).toBe('weapons');
  send();await screen.findByText(/^Missão enviada/);expect(saved().target_subsystem).toBe('');expect(notice()).toHaveLength(0);
 });
-it.each(['x=7&y=0','y=7','target=colonia','mission=ATTACK','target_stellar_id=u1'])('a link with %s leaves the aim of the draft behind without a notice',link=>{mock.intelligence=[report({weapons:5})];open(aimed,empire(),`/fleets?plan=1&${link}`);expect(saved().target_subsystem).toBe('');expect(screen.queryAllByText(/^A mira em/)).toHaveLength(0);});
+it.each(['x=7','y=7','target=colonia','mission=ATTACK','target_stellar_id=u1'])('a link with %s leaves the aim of the draft behind without a notice',link=>{mock.intelligence=[report({weapons:5})];open(aimed,empire(),`/fleets?plan=1&${link}`);expect(saved().target_subsystem).toBe('');expect(screen.queryAllByText(/^A mira em/)).toHaveLength(0);});
 it('a lost unit is told without the aim that went with it',async()=>{mock.intelligence=[];open(aimed);await waitFor(()=>expect(saved()).toMatchObject({target_stellar_id:'',target_subsystem:''}));expect(review().getByText(/^A unidade estelar escolhida saiu da lista/)).toBeInTheDocument();expect(screen.queryByText(/^A mira em/)).toBeNull();});
 it('a mission that does not aim says nothing about an aim',async()=>{mock.intelligence=[report({control:5})];open({...aimed,mission:'RECON'});await waitFor(()=>expect(saved().target_subsystem).toBe(''));expect(notice()).toHaveLength(0);});
