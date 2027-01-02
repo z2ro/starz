@@ -21,6 +21,28 @@ def wait(predicate,seconds=900):
         time.sleep(3)
     raise AssertionError('Real-time operation timed out')
 
+def order(api,path,body,seconds=900):
+    # Repeat an order the game refuses for now; after the limit, stop with its reason.
+    end=time.time()+seconds
+    while True:
+        try:return api(path,body)
+        except RuntimeError:
+            if time.time()>=end:raise
+        time.sleep(1)
+
+def build_base(api,planet,keys):
+    # A new home planet has no installations; --resume skips those that are there.
+    state=api('/api/state');have=dict(state['districts'])
+    for job in state['construction']:have[job['id']]=have.get(job['id'],0)+1
+    for key in keys:
+        if have.get(key,0)>0:have[key]-=1
+        else:order(api,'/api/build',{'id':key,'planet_id':planet})
+
+def learn(api,planet,key):
+    if api('/api/state')['empire_levels'].get(key,0)<1:
+        if not any(d['active']==key for d in api('/api/state')['research_domains'].values()):order(api,'/api/research',{'id':key,'planet_id':planet})
+        wait(lambda:api('/api/state')['empire_levels'].get(key,0)>=1)
+
 def main():
     a,b=client(),client();suffix=uuid.uuid4().hex[:7];names=['warqa_a_'+suffix,'warqa_b_'+suffix];password='warfare_local_only_123'
     if '--resume' in sys.argv:
@@ -29,20 +51,25 @@ def main():
     Path('tmp/warfare-2').mkdir(parents=True,exist_ok=True)
     Path('tmp/warfare-2/accounts.json').write_text(json.dumps({'accounts':names,'password':password}))
     sa,sb=a('/api/state'),b('/api/state');ap,bp=sa['active_planet']['id'],sb['active_planet']['id']
-    if sb.get('empire_levels',{}).get('naval_doctrine',0)<1 and not sb['research_domains']['military']['active']:b('/api/research',{'id':'naval_doctrine','planet_id':bp})
-    if not sb['ships']:b('/api/build-ship',{'hull_id':'scout_hull','propulsion_id':'chemical_drive','fuel_id':'ion_fuel','planet_id':bp})
+    build_base(a,ap,['solar_field','research_lab','solar_field','orbital_shipyard']);build_base(b,bp,['solar_field','research_lab','processor','solar_field','orbital_shipyard'])
+    print('first installations ordered',flush=True)
+    for api,planet in ((a,ap),(b,bp)):learn(api,planet,'orbital_engineering')
+    learn(b,bp,'naval_doctrine')
+    if not sb['ships']:order(b,'/api/build-ship',{'hull_id':'scout_hull','propulsion_id':'chemical_drive','fuel_id':'ion_fuel','planet_id':bp})
     needed=['scout_hull']*max(0,8-sum(s['hull_id']=='scout_hull' for s in sa['ships']))+['wayfarer_hull']*int(not any(s['hull_id']=='wayfarer_hull' for s in sa['ships']))
     for hull in needed:
         wait(lambda:a('/api/state')['capacities']['shipyard_slots_available']>0)
-        a('/api/build-ship',{'hull_id':hull,'propulsion_id':'chemical_drive','fuel_id':'ion_fuel','planet_id':ap})
+        order(a,'/api/build-ship',{'hull_id':hull,'propulsion_id':'chemical_drive','fuel_id':'ion_fuel','planet_id':ap})
         print('built',hull,flush=True)
-    wait(lambda:b('/api/state')['empire_levels'].get('naval_doctrine',0)>=1)
     if not b('/api/state')['defenses']['units'] and not any(j['type']=='point_defense' for j in b('/api/state')['defenses']['queue']):b('/api/universe/defense',{'id':'point_defense','count':1,'planet_id':bp})
     wait(lambda:len(b('/api/state')['defenses']['units'])==1)
     def ready_ships():
         state=a('/api/state')
         return state if all(v['ready_at']<=state['observed_at'] for v in state['ships']) else None
     sa=wait(ready_ships)
+    # No war against a protected beginner: 7 days at 1x, 17 minutes at STARZ_SPEED=600.
+    print('waiting for the end of the beginner protection',flush=True)
+    wait(lambda:not next(p for p in a('/api/universe')['players'] if p['name']==names[1])['protected_until'],1200)
     scout=next(s['id'] for s in sa['ships'] if s['hull_id']=='scout_hull')
     body={'planet_id':ap,'ship_ids':[scout],'mission':'RECON','target_planet_id':bp}
     preview=a('/api/universe/mission-preview',body);assert preview['threat']['status']=='UNKNOWN'

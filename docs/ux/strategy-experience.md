@@ -62,7 +62,7 @@ As capturas completas de página mostram a barra mobile fixa na altura da viewpo
 
 `npm run typecheck`, `npm test`, `git diff --check`. Build: `docker compose -f compose.persistent.yaml build universe-app`; subir: `docker compose -f compose.persistent.yaml up -d --wait universe-app`. Não é necessário reconstruir o banco.
 
-`scripts/strategy_visual_qa.cjs` captura a interface sem emitir ordens. Recebe `PLAYWRIGHT_MODULE`, `CHROMIUM_PATH`, `STARZ_QA_USER` e `STARZ_QA_PASSWORD` via ambiente. `scripts/ux_first_session.cjs` cria uma conta QA nova e executa a primeira sessão real somente em localhost:8030. Credenciais não são gravadas no relatório.
+`scripts/strategy_visual_qa.cjs` captura a interface sem emitir ordens. Recebe `PLAYWRIGHT_MODULE`, `CHROMIUM_PATH`, `STARZ_QA_USER` e `STARZ_QA_PASSWORD` via ambiente. `tests/visual-qa/first-session.cjs` cria uma conta nova e joga a primeira sessão num servidor descartável. Credenciais não são gravadas no relatório.
 
 ## Limites restantes
 

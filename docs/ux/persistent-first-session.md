@@ -201,25 +201,13 @@ comércio, acolhimento populacional e relatórios anteriores foram mantidos.
   servido pelo aplicativo antigo, não foi sobrescrito.
 - Backend, regras, conteúdo YAML, migrações e configuração de banco inalterados.
 
-E2E reproduzível em `scripts/ux_first_session.cjs` (requer Playwright/Chromium
-instalados como ferramentas de teste; nenhuma dependência de runtime adicionada):
+O roteiro E2E desta revisão foi removido, porque não roda nas telas de hoje. A primeira
+sessão num servidor real é jogada por `tests/visual-qa/first-session.cjs` (comando acima).
+O retorno depois de fechar a página está em `tests/ux_experience.test.tsx`, a pesquisa
+bloqueada em `tests/research_domains.test.tsx` e a falta de recursos em
+`tests/development_compact.test.tsx`, com dados preparados.
 
-```bash
-docker compose -f compose.persistent.yaml up -d --build --wait
-PLAYWRIGHT_MODULE=/caminho/node_modules/playwright \
-CHROMIUM_PATH=/caminho/do/chromium \
-node scripts/ux_first_session.cjs
-```
-
-O teste cria uma conta nova no ambiente isolado `localhost:8030`, registra requests
-reais e percorre recursos → construir extrator → pesquisar energia → sair durante
-pesquisa → retornar → montar Horizon → escolher sistema no mapa → revisar e enviar
-exploração. Confere os resultados no State da API, sem modificar relógio/banco nem
-injetar recursos. Também verifica reload do guia, pesquisa bloqueada, insuficiência
-real após uma ampliação de campo solar, nomes visíveis na navegação mobile e ausência
-de overflow horizontal. Não precisa esperar a missão de exploração inteira terminar.
-
-Capturas atuais e evidência JSON: `tmp/ux-review/after/`. Relatório do E2E em
+Capturas e evidência JSON daquela revisão: `tmp/ux-review/after/`. Relatório do E2E em
 `e2e.json`; antes em `tmp/ux-review/before/`. São arquivos locais não versionados.
 Contas `ux_audit_*`/`ux_play_*` são somente atores novos de QA no banco experimental;
 nenhuma partida anterior foi apagada ou reinicializada.

@@ -58,7 +58,7 @@ docker compose -f compose.warfare.yaml build universe-app
 git diff --check
 ```
 
-`python scripts/warfare_smoke.py` creates two fresh accounts at 8033, builds eight scouts and a freighter, researches the defender's naval doctrine, builds a local cannon and ship, sends reconnaissance, reviews the actual resulting threat, declares war, attacks, checks both owners' reports/losses and waits for return. It uses normal HTTP actions and real elapsed time, with no database injection or accelerated clock. Allow roughly 20 minutes depending on actual homeworld separation. `--resume` can reuse the local QA accounts during setup; do not replay a completed operation as if it were a fresh scenario.
+`python scripts/warfare_smoke.py` creates two fresh accounts at 8033, builds their first installations, eight scouts and a freighter, researches the defender's naval doctrine, builds a local cannon and ship, sends reconnaissance, reviews the actual resulting threat, declares war, attacks, checks both owners' reports/losses and waits for return. It uses normal HTTP actions and real elapsed time, with no database injection. Start `compose.warfare.yaml` with `STARZ_SPEED=600`: no war is allowed during the beginner protection, which takes 7 days at 1x and 17 minutes at 600x. `--resume` can reuse the local QA accounts during setup; do not replay a completed operation as if it were a fresh scenario.
 
 `scripts/warfare_qa.cjs` validates the 12 requested main sections plus the contextual Planet View at 1920×1080, 1440×900, 1366×768 and 390×844, plus dialogs and reports. Supply installed `PLAYWRIGHT_MODULE` and `CHROMIUM_PATH`. Screenshots/results are under `tmp/warfare-2/`; account credentials there are local test artifacts, not committed content.
 

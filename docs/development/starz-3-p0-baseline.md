@@ -32,7 +32,7 @@
 | Combate/defesa | `tests/test_planetary_defense.py`, `tests/test_fleet_intelligence.py`, `tests/warfare_ux.test.tsx` | Base para B01–B18, doutrinas, escudos, EW, interdição |
 | Servidor persistente | `tests/test_persistent_universe.py`, `tests/test_postgres.py`, `tests/test_fleet_integration.py` | Transações, concorrência, guerra, retorno, reconciliação offline e unicidade estelar |
 | Mundo/visual | `tests/galaxy_identity.test.tsx`, `tests/galaxy_spatial.test.tsx`, `tests/planet_procedural.test.tsx` | Estado de estrela capturada/ausente e identidade de `StarSystem`, além de âncoras de destroço |
-| QA navegador | `scripts/research_qa.cjs`, `scripts/warfare_qa.cjs`, `scripts/visual-qa.cjs` | Fluxos reais em ambientes de teste/contas sintéticas quando autorizados |
+| QA navegador | `scripts/warfare_qa.cjs`, `scripts/visual-qa.cjs` | Fluxos reais em ambientes de teste/contas sintéticas quando autorizados |
 
 **Compatibilidade com saves descartáveis:** `test_legacy_work_and_levels_migrate_without_reset`, testes de migração antiga de defesas/planetário e backfills podem continuar sendo úteis à engine existente, mas **não devem impor backfill para os novos recursos STARZ 3.0**. Não apagar testes existentes sem revisar sua função no contrato atual; adequar a política de QA apenas na implementação aprovada.
 

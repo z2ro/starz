@@ -8,14 +8,22 @@ suffix=str(int(time.time()))[-6:]
 users=['pilot_a_'+suffix,'pilot_b_'+suffix]
 def post(c,path,body):
  r=c.post('/api/'+path,json=body);assert r.status_code==200,(path,r.status_code,r.text);return r.json()
+def order(c,path,body,limit=60):
+ # Repeat an order the game refuses for now (a busy team, a building not ready); after the limit, stop with the reason.
+ end=time.time()+limit
+ while (r:=c.post('/api/'+path,json=body)).status_code==400 and time.time()<end:time.sleep(1)
+ assert r.status_code==200,(path,body,r.status_code,r.text);return r.json()
 assert httpx.get(ROOT+'/api/state').status_code==401
 assert httpx.post(ROOT+'/api/auth/register',json={'username':'bad','password':'local-password-123'}).status_code==403
 for c,name in zip((a,b),users):post(c,'auth/register',{'username':name,'password':'local-starz-password-123'})
 sa=a.get('/api/state').json();sb=b.get('/api/state').json()
 assert sa['active_planet']['id']!=sb['active_planet']['id']
 assert a.get('/api/state',params={'planet_id':sb['active_planet']['id']}).status_code==400
-post(a,'research',{'id':'computing'});post(a,'build-ship',{'hull_id':'scout_hull','propulsion_id':'chemical_drive','fuel_id':'ion_fuel'})
-post(b,'research',{'id':'logistics'})
+# A new home planet has no installations: energy first, then what uses it.
+for key in ('solar_field','research_lab','ore_extractor','solar_field','orbital_shipyard'):order(a,'build',{'id':key})
+for key in ('solar_field','research_lab'):order(b,'build',{'id':key})
+order(a,'research',{'id':'computing'});order(a,'build-ship',{'hull_id':'scout_hull','propulsion_id':'chemical_drive','fuel_id':'ion_fuel'})
+order(b,'research',{'id':'logistics'})
 post(b,'universe/market',{'action':'offer','give':'volatiles','want':'raw_ore','give_amount':30,'want_amount':20})
 start=time.time();ore=sa['stocks']['raw_ore'];first=False;second=False
 while time.time()-start<600:
