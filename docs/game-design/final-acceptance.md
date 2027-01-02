@@ -49,24 +49,25 @@ Os registros do servidor das partes 1 a 6 não têm erro 500. Nas partes 3, 4 e 
 | Parte | Achado | Estado |
 |---|---|---|
 | 7 | `scripts/persistent_smoke.py` falhava numa conta nova, que começa sem instalações | corrigido |
-| 1 | O aviso "Guia concluído" cobre a barra do alto a 1440×900 e impede o clique em Guia | em correção |
-| 1 | "Astrofísica insuficiente", ao fundar colônia, não leva à pesquisa | em correção |
-| 1 e 5 | "Calcular missão" continua ligado para uma colônia impossível, e o servidor responde 400 | em correção |
-| 1 | Uma etapa pulada do guia continua "(pulada)" depois de feita | em correção |
-| 1 e 5 | "Energia" na barra do alto mostra a geração e esconde a falta: 35,7 com margem de −179 | em correção |
-| 2 | Digitar as coordenadas da própria colônia não a escolhe, e a remessa com módulo é recusada | em correção |
-| 2 | Uma recusa antiga continua na tela depois de a ordem ser aceita | em correção |
-| 3 | O inimigo em guerra não é avisado da extinção; só os aliados são | em correção |
-| 3 | O alvo de uma espionagem lê "Reconhecimento de … detectado" | em correção |
-| 3 | O relatório de batalha dá ao atacante a munição exata que resta ao defensor | em correção |
-| 3 | "Novidades do império" pode mostrar os avisos na ordem inversa | em correção |
-| 3 | "1 UNIDADES" e "lançamento de 1 mísseis" | em correção |
-| 4 | A mira escolhida some sem aviso quando a página é recarregada | em correção |
-| 4 | A opção vazia de Subsistema diz "sem pesquisa de mira" também a quem tem a pesquisa | em correção |
-| 6 | Pedir uma nave que já não está na frota responde "Nave não pertence ao jogador." | em correção |
+| 1 | O aviso "Guia concluído" cobria a barra do alto a 1440×900 e impedia o clique em Guia | corrigido; de 321 a 324 px de largura resta uma pequena sobreposição |
+| 1 | "Astrofísica insuficiente", ao fundar colônia, não levava à pesquisa | corrigido |
+| 1 e 5 | "Calcular missão" continuava ligado para uma colônia impossível, e o servidor respondia 400 | corrigido |
+| 1 | Uma etapa pulada do guia continuava "(pulada)" depois de feita | corrigido |
+| 1 e 5 | "Energia" na barra do alto mostrava a geração e escondia a falta: 35,7 com margem de −179 | corrigido |
+| 2 | Digitar as coordenadas da própria colônia não a escolhia, e a remessa com módulo era recusada | corrigido; com mais de um planeta seu no lugar, a recusa pede a escolha na lista |
+| 2 | Uma recusa antiga continuava na tela depois de a ordem ser aceita | corrigido |
+| 3 | O inimigo em guerra não era avisado da extinção; só os aliados eram | corrigido |
+| 3 | O alvo de uma espionagem lia "Reconhecimento de … detectado" | corrigido |
+| 3 | O relatório de batalha dá ao atacante a munição exata que resta ao defensor | fica como está |
+| 3 | "Novidades do império" podia mostrar os avisos na ordem inversa | corrigido; uma pesquisa ou instalação cujo aviso já saiu dos cinco últimos entra com a hora do mais antigo deles |
+| 3 | "1 UNIDADES" e "lançamento de 1 mísseis" | corrigido |
+| 4 | A mira escolhida sumia sem aviso quando a página era recarregada | corrigido |
+| 4 | A opção vazia de Subsistema dizia "sem pesquisa de mira" também a quem tem a pesquisa | corrigido |
+| 6 | Pedir uma nave que já não está na frota responde "Nave não pertence ao jogador." | fica como está |
 
 ## O que não foi verificado
 
+- **Correções:** foram feitas depois do jogo. As sete partes não foram jogadas de novo no código corrigido; cada correção foi testada separadamente.
 - **Caminho inteiro:** uma só conta, à mão, do cadastro à Stargrave; uma partida sem interrupção até a paz no código final; a paz depois da destruição.
 - **Stargrave:** o resultado de um ataque com mira pela tela; cancelar o conserto, ou uma batalha que o interrompa; a custódia do núcleo depois de 24 h; o resultado do bombardeio na partida por programas.
 - **Guerra:** mísseis ou frotas em voo quando chega a paz ou a extinção; recusar a paz; romper uma aliança; consertar defesas; extinção com colônias, trocas ou Stargrave; ordens de guerra no celular, fora as da parte 4.
