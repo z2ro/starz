@@ -333,14 +333,20 @@ export type Visit = {at:number;planet:string;stocks:Record<string,number>;levels
 export function visitSnapshot(state:State,before?:Visit|null):Visit{const planet=state.active_planet?.id??'';return {at:state.observed_at??Date.now()/1000,planet,stocks:{...state.stocks},levels:{...state.empire_levels},worlds:{...before?.worlds,[planet]:{...state.districts}},fleets:Object.fromEntries(state.fleets.map(f=>[f.id,f.status])),ships:Object.fromEntries(state.ships.map(s=>[s.id,s.ready_at])),notices:[...state.notices],unlocks:[...state.unlocked_content]};}
 /** Is this answer older than the last one that the news saw? The kept answer of another planet is, until the server answers again. */
 export function isPast(before:Visit,state:State){return !!before.worlds&&state.observed_at!==undefined&&state.observed_at<before.at;}
-export function changesSince(before:Visit,state:State,catalog:Catalog):string[]{
- const name=(id:string)=>label(catalog,id);
- const changes:string[]=[],planet=state.active_planet?.id??'',built=before.worlds?before.worlds[planet]:before.planet===planet?before.districts??{}:undefined;
- for(const [id,n] of Object.entries(state.empire_levels??{}))if(n>(before.levels?.[id]??0))changes.push(`Pesquisa concluída: ${name(id)} · nível ${n}.`);
- if(built)for(const [id,n] of Object.entries(state.districts))if(n>(built[id]??0))changes.push(`Instalação concluída: ${name(id)} · nível ${n}.`);
- for(const f of state.fleets)if(before.fleets?.[f.id]==='TRANSIT'&&f.status==='ARRIVED')changes.push(state.planets?.some(p=>p.x===f.x&&p.y===f.y)?`Frota em casa, no sistema ${f.x}:${f.y}.`:`Frota chegou ao sistema ${f.x}:${f.y}.`);
- for(const id of state.unlocked_content)if(!(before.unlocks??[]).includes(id))changes.push(`Novo desbloqueio: ${name(id)}.`);
- for(const ship of state.ships)if(ship.ready_at>before.at&&ship.ready_at<=(state.observed_at??Date.now()/1000))changes.push(`Nave pronta: ${name(ship.hull_id)}.`);
- for(const notice of state.notices)if(!(before.notices??[]).includes(notice)&&!notice.startsWith('Pesquisa concluída:')&&!notice.startsWith('Construção concluída:'))changes.push(notice);
- return changes;
+export type News = {text:string;at:number};
+/** In place, and the same second keeps the order that it has. */
+export const newestFirst=<T extends {at:number}>(news:T[])=>news.sort((a,b)=>Math.floor(b.at)-Math.floor(a.at));
+export function changesSince(before:Visit,state:State,catalog:Catalog):News[]{
+ const name=(id:string)=>label(catalog,id),now=state.observed_at??Date.now()/1000,times=state.notice_times??[];
+ // What the notices no longer show is older than each of them.
+ const noticed=(text:string)=>times[state.notices.indexOf(text)]??times.at(-1)??now;
+ const learned=(id:string)=>noticed(`Pesquisa concluída: ${name(id)}.`);
+ const changes:News[]=[],planet=state.active_planet?.id??'',built=before.worlds?before.worlds[planet]:before.planet===planet?before.districts??{}:undefined;
+ for(const [id,n] of Object.entries(state.empire_levels??{}))if(n>(before.levels?.[id]??0))changes.push({text:`Pesquisa concluída: ${name(id)} · nível ${n}.`,at:learned(id)});
+ if(built)for(const [id,n] of Object.entries(state.districts))if(n>(built[id]??0))changes.push({text:`Instalação concluída: ${name(id)} · nível ${n}.`,at:noticed(`Construção concluída: ${name(id)}.`)});
+ for(const f of state.fleets)if(before.fleets?.[f.id]==='TRANSIT'&&f.status==='ARRIVED')changes.push({text:state.planets?.some(p=>p.x===f.x&&p.y===f.y)?`Frota em casa, no sistema ${f.x}:${f.y}.`:`Frota chegou ao sistema ${f.x}:${f.y}.`,at:f.arrival_at});
+ for(const id of state.unlocked_content)if(!(before.unlocks??[]).includes(id)){const by=catalog.technologies.find(t=>t.unlocks.includes(id)&&(state.empire_levels?.[t.id]??0)>(before.levels?.[t.id]??0));changes.push({text:`Novo desbloqueio: ${name(id)}.`,at:by?learned(by.id):now});}
+ for(const ship of state.ships)if(ship.ready_at>before.at&&ship.ready_at<=now)changes.push({text:`Nave pronta: ${name(ship.hull_id)}.`,at:ship.ready_at});
+ state.notices.forEach((notice,i)=>{if(!(before.notices??[]).includes(notice)&&!notice.startsWith('Pesquisa concluída:')&&!notice.startsWith('Construção concluída:'))changes.push({text:notice,at:times[i]??now});});
+ return newestFirst(changes);
 }

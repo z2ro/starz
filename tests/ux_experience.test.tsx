@@ -2,25 +2,26 @@ import { afterEach,describe,expect,it,vi } from 'vitest';
 import { act,cleanup,fireEvent,render,screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ReturnSummary } from '../frontend/src/universe/ReturnSummary';
-import { changesSince,shortage,visitSnapshot } from '../frontend/src/universe/experience';
+import { changesSince,shortage,visitSnapshot,type Visit } from '../frontend/src/universe/experience';
 import { planetSnapshot } from './fixtures/planetIntegration';
 import { label } from '../frontend/src/app/format';
 import rawCatalog from './fixtures/fleet-api-catalog.json';
 import type { Catalog,State } from '../frontend/src/types/game';
 const state=()=>({...planetSnapshot(),empire_levels:{}} as State);
 const catalog=rawCatalog as Catalog;
+const texts=(before:Visit,s:State)=>changesSince(before,s,catalog).map(news=>news.text);
 afterEach(()=>{localStorage.clear();});
 it('reports actual completions and does not mix planet development',()=>{
  const s=state();s.empire_levels={energy_engineering:0};const visit=visitSnapshot(s);
  s.empire_levels.energy_engineering=1;s.districts.ore_extractor=(s.districts.ore_extractor??0)+1;
- let changes=changesSince(visit,s,catalog);expect(changes.some(x=>x.includes('Pesquisa concluída'))).toBe(true);expect(changes.some(x=>x.includes('Instalação concluída'))).toBe(true);
- s.active_planet={id:'different-world',home:false,planet_index:0};changes=changesSince(visit,s,catalog);
+ let changes=texts(visit,s);expect(changes.some(x=>x.includes('Pesquisa concluída'))).toBe(true);expect(changes.some(x=>x.includes('Instalação concluída'))).toBe(true);
+ s.active_planet={id:'different-world',home:false,planet_index:0};changes=texts(visit,s);
  expect(changes.some(x=>x.includes('Instalação concluída'))).toBe(false);
 });
 it('shows precise shortages using local stock',()=>{expect(shortage({components:4},{components:10,raw_ore:2})).toEqual([{id:'components',missing:6},{id:'raw_ore',missing:2}]);});
 
-it('reports real completed ship assembly and new private notices',()=>{const s=state();const now=Date.now()/1000;s.observed_at=now;s.ships=[{id:'ship-a',hull_id:'scout_hull',ready_at:now+5,crew:3,mass:10,propulsion_id:'chemical_drive',fuel_id:'ion_fuel'}];const before=visitSnapshot(s);s.observed_at=now+10;s.notices=['Uma carga foi entregue.'];const found=changesSince(before,s,catalog);expect(found.some(x=>x.startsWith('Nave pronta:'))).toBe(true);expect(found).toContain('Uma carga foi entregue.');});
-it('announces actual unlocks without inventing a completed technology',()=>{const s=state();const before=visitSnapshot(s);s.unlocked_content.push('nuclear_drive');expect(changesSince(before,s,catalog).some(x=>x.startsWith('Novo desbloqueio:'))).toBe(true);expect(changesSince(before,s,catalog).some(x=>x.startsWith('Pesquisa concluída:'))).toBe(false);});
+it('reports real completed ship assembly and new private notices',()=>{const s=state();const now=Date.now()/1000;s.observed_at=now;s.ships=[{id:'ship-a',hull_id:'scout_hull',ready_at:now+5,crew:3,mass:10,propulsion_id:'chemical_drive',fuel_id:'ion_fuel'}];const before=visitSnapshot(s);s.observed_at=now+10;s.notices=['Uma carga foi entregue.'];const found=texts(before,s);expect(found.some(x=>x.startsWith('Nave pronta:'))).toBe(true);expect(found).toContain('Uma carga foi entregue.');});
+it('announces actual unlocks without inventing a completed technology',()=>{const s=state();const before=visitSnapshot(s);s.unlocked_content.push('nuclear_drive');expect(texts(before,s).some(x=>x.startsWith('Novo desbloqueio:'))).toBe(true);expect(texts(before,s).some(x=>x.startsWith('Pesquisa concluída:'))).toBe(false);});
 
 describe('the news of a ship that is ready',()=>{
  const NOW=1_800_000_000,ready=NOW+20;
@@ -84,6 +85,21 @@ describe('the news of an empire with two planets',()=>{
   shown.rerender(summary(at(9000,'home')));shown.rerender(summary(at(9020,'home')));shown.rerender(summary(at(9010,'colony',built)));shown.rerender(summary(at(9030,'colony',built)));expect(button()).toBeNull();
   shown.rerender(summary(at(9040,'home')));shown.unmount();shown=render(summary(at(9900,'home')));expect(button()).toBeNull();
   shown.rerender(summary(at(9910,'colony',{districts:{ore_extractor:3}})));expect(lines()).toEqual([`Instalação concluída: ${extractor} · nível 3.`]);
+ });
+ it('stand in one order, the newest first, and in the order of the server within a second',()=>{
+  const research=label(catalog,'energy_engineering'),shown=render(summary(at(0,'home',{ships:[ship(25)],fleets:flight('TRANSIT')})));
+  const fleets=flight('ARRIVED').map(f=>({...f,arrival_at:NOW+10})),after={ships:[ship(25)],fleets,districts:{ore_extractor:2},empire_levels:{energy_engineering:1}};
+  shown.rerender(summary(at(40,'home',{...after,notices:['Último.','Segundo.','Primeiro.',`Construção concluída: ${extractor}.`,`Pesquisa concluída: ${research}.`],notice_times:[30,20.2,20.9,15,5].map(s=>NOW+s)})));
+  const first=['Último.',`Nave pronta: ${horizon}.`,'Segundo.','Primeiro.',`Instalação concluída: ${extractor} · nível 2.`,'Frota chegou ao sistema 7:7.',`Pesquisa concluída: ${research} · nível 1.`];
+  expect(lines()).toEqual(first);
+  // News that come later in the page, one of them older than what is shown, and one that is there already.
+  shown.rerender(summary(at(60,'home',{...after,ships:[ship(25),ship(50,1)],notices:['Novo.','Antigo.'],notice_times:[NOW+55,NOW+12]})));
+  expect(lines()).toEqual(['Novo.',`2 naves prontas: ${horizon}.`,'Último.','Segundo.','Primeiro.',`Instalação concluída: ${extractor} · nível 2.`,'Antigo.','Frota chegou ao sistema 7:7.',`Pesquisa concluída: ${research} · nível 1.`]);
+ });
+ it('put an unlock beside the research that gave it',()=>{
+  const tech=catalog.technologies.find(t=>t.unlocks.length)!,id=tech.unlocks[0],before={empire_levels:{[tech.id]:0}},shown=render(summary(at(0,'home',before)));
+  shown.rerender(summary(at(40,'home',{empire_levels:{[tech.id]:1},unlocked_content:[id],notices:['Depois.',`Pesquisa concluída: ${tech.name}.`],notice_times:[NOW+30,NOW+5]})));
+  expect(lines()).toEqual(['Depois.',`Pesquisa concluída: ${tech.name} · nível 1.`,`Novo desbloqueio: ${label(catalog,id)}.`]);
  });
  it('say nothing of the buildings of a planet that is seen for the first time',()=>{const shown=render(summary(at(0,'home')));shown.rerender(summary(at(10,'colony',{districts:{ore_extractor:4}})));expect(button()).toBeNull();});
  it('count two ships of one model as two, when they are ready together or one after the other',()=>{

@@ -201,6 +201,27 @@ class OneDiary(Diaries, lifecycle_fixtures.Universe):
         self.assertIn(f'Inteligência de {self.place(b)}: qualidade {quality}/3. Consulte Registros.', mine)
         self.assertEqual(theirs, [f'Reconhecimento de ana detectado em {self.place(b)}. Reveja suas defesas.'])
 
+    def test_the_target_of_an_espionage_reads_that_it_was_an_espionage(self):
+        b = self.player('bia', rich=True)
+        sent = self.send(self.a, 'ESPIONAGE', self.home(b), self.ships(self.a, 'scout_hull'))
+        before, self.now[0] = self.diaries(b), sent['arrival_at']
+        self.store.tick()
+        self.assertEqual(self.since(before), [[f'Espionagem de ana detectada em {self.place(b)}. Reveja suas defesas.']])
+
+    def test_the_state_says_when_each_of_its_notices_was_written(self):
+        sent = self.send(self.a, 'SURVEY', None, self.ships(self.a, 'scout_hull'), x=1, y=0)
+        self.now[0] = sent['arrival_at'] + 50
+        token = api.current_empire.set(self.a)
+        self.addCleanup(api.current_empire.reset, token)
+        with patch.object(api.app.state, 'store', self.store, create=True):
+            state = api.state()
+        diary = self.store.transaction(self.a, self.store.overview)['reports']
+        self.assertEqual(len(state['notice_times']), len(state['notices']))
+        times = dict(zip(state['notices'], state['notice_times']))
+        self.assertEqual(times['Sistema 1:0 mapeado.'], sent['arrival_at'])
+        for line in diary[:len(state['notices'])]:
+            self.assertEqual(times[line['message']], line['at'])
+
     def test_a_proposal_that_comes_again_moves_to_the_top_of_both(self):
         b = self.player('bia')
         for intent in ('propose', 'neutral', 'propose'):
@@ -361,6 +382,7 @@ class Stargraves(Diaries, many_fixtures.Universe):
         self.store.tick()
         self.assertEqual(self.since(before), [[
             f'Operação Stargrave: bombardeio em {place} não realizado, porque o império do alvo foi extinto.',
+            f'O império de {name}, com quem você estava em guerra, foi extinto. A guerra acabou.',
             f'O império {name} foi extinto. A Stargrave conclui a manobra sem combate.']])
 
     def test_an_attack_whose_target_left_the_war_says_so(self):
@@ -382,7 +404,6 @@ class Stargraves(Diaries, many_fixtures.Universe):
             row = session.get(m.StellarUnit, UUID(unit))
             row.payload = {**row.payload, 'hp': 1, 'shield': 0, 'subsystems': {**row.payload['subsystems'], 'shielding': 0}}
 
-            f'O império de {name}, com quem você estava em guerra, foi extinto. A guerra acabou.',
     def destroy(self, **extra):
         """Bia destroys the Stargrave of ana above her planet, and carla looks on."""
         a, b, unit, planet = self.besieged()
