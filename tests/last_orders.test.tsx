@@ -43,10 +43,12 @@ it.each(['TRANSPORT','REINFORCE'])('typed coordinates with one own planet send %
 });
 it('typed coordinates of the own system mean the other planet there, not the one that sends the transport',async()=>{open({mission:'TRANSPORT'});type('Coordenada X','0');expect(value('Planeta de destino')).toBe('irma');await calculate();expect(body().target_planet_id).toBe('irma');});
 it('typed coordinates win over an older target',()=>{open({mission:'TRANSPORT',target:'irma'});type('Coordenada X','6');expect(value('Planeta de destino')).toBe('colonia');type('Coordenada X','5');expect(value('Planeta de destino')).toBe('');expect(saved()).toMatchObject({target:'',x:5,y:0});});
-it('typed coordinates with several own planets, or none, ask for the planet in the list',()=>{
- open({mission:'TRANSPORT'},empire([world('casa','Casa',0,0),world('b','B',6,1),world('c','C',6,2)]));type('Coordenada X','6');expect(calc()).toBeDisabled();expect(review().getByText('Você tem 2 planetas em 6:0. Escolha o planeta na lista Planeta de destino.')).toBeInTheDocument();
- type('Coordenada X','4');expect(calc()).toBeDisabled();expect(review().getByText('Nenhum planeta seu em 4:0 recebe esta missão. Escolha o planeta na lista Planeta de destino.')).toBeInTheDocument();
- type('Planeta de destino','c');expect(calc()).toBeEnabled();expect(screen.queryByText(/Escolha o planeta na lista/)).toBeNull();
+it.each([['TRANSPORT','Transporte exige destino colonizado.'],['REINFORCE','Reforço exige um planeta do próprio império.']])('the refusal of %s to several own planets, or to none, asks for the planet in the list',async(mission,refusal)=>{
+ open({mission},empire([world('casa','Casa',0,0),world('b','B',6,1),world('c','C',6,2)]));mock.api.mockRejectedValue(new Error(refusal));
+ type('Coordenada X','6');fireEvent.click(calc());await waitFor(()=>expect(screen.getAllByText('Você tem 2 planetas em 6:0. Escolha o planeta na lista Planeta de destino.')).toHaveLength(2));
+ type('Coordenada X','4');fireEvent.click(calc());await waitFor(()=>expect(screen.getAllByText('Nenhum planeta seu em 4:0 recebe esta missão. Escolha o planeta na lista Planeta de destino.')).toHaveLength(2));expect(screen.queryByText(refusal)).toBeNull();
+ // Another refusal keeps its words.
+ mock.api.mockRejectedValue(new Error('Frota retida.'));fireEvent.click(calc());await waitFor(()=>expect(screen.getAllByText('Frota retida.')).toHaveLength(2));
 });
 it('typed coordinates choose no planet for a mission to a system',async()=>{open({mission:'MOVE'});type('Coordenada X','6');expect(value('Planeta de destino')).toBe('');await calculate();expect(body().target_planet_id).toBeNull();});
 it('a transport takes the own colony in the system of the home planet from the list',async()=>{
