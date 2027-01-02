@@ -43,6 +43,8 @@ export type State = {
   ships: Ship[];
   travel_modes: TravelMode[];
   notices: string[];
+  /** When each of the notices was written, in their order: the newest first. */
+  notice_times?: number[];
   unlocked_content: string[];
 };
 export type GalaxyPlanet = { planet_index: number; name: string; gravity: number; temperature: number; water: number; radiation: number; viability: 'VIABLE' | 'HOSTILE' | 'UNINHABITABLE'; ownership: 'OWNED' | 'OCCUPIED' | 'UNCLAIMED'; colonization: { eligible: boolean; reason: string | null; population: number; cost: Record<string, number> } };

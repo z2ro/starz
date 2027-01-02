@@ -118,7 +118,9 @@ def extinguish(store, session, account, now):
         store.tell_each(session, empire.universe_id, now, {op.actor_id: wording.core_order(
             op.kind, planet_place(session, seed, store.catalog, op.planet_id), f'encerrada, porque o império {who} foi extinto')})
     store.tell_each(session, empire.universe_id, now, dict.fromkeys(
-        store.allies(session, empire), f'O império de {empire.name}, seu aliado, foi extinto.'))
+        store.related(session, empire, 'allied'), f'O império de {empire.name}, seu aliado, foi extinto.'))
+    store.tell_each(session, empire.universe_id, now, dict.fromkeys(
+        store.related(session, empire, 'war'), f'O império de {empire.name}, com quem você estava em guerra, foi extinto. A guerra acabou.'))
     session.execute(delete(m.UniverseOrder).where(
         m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy',
         m.UniverseOrder.payload['parties'].contains([str(empire.id)])))

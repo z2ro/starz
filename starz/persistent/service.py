@@ -329,11 +329,11 @@ class PersistentStore:
                 notice.created_at = utc(e.state.last_updated)
                 session.flush()
 
-    def allies(self, session, empire):
-        """The empires that are allied to this one at this moment."""
+    def related(self, session, empire, status):
+        """The empires that have this relation with this one at this moment."""
         rows = session.scalars(select(m.UniverseOrder.payload).where(
             m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy',
-            m.UniverseOrder.payload['parties'].contains([str(empire.id)]), m.UniverseOrder.payload['status'].astext == 'allied'))
+            m.UniverseOrder.payload['parties'].contains([str(empire.id)]), m.UniverseOrder.payload['status'].astext == status))
         return {UUID(party) for row in rows for party in row['parties']} - {empire.id}
 
     def tell_each(self, session, universe_id, now, lines):
@@ -385,7 +385,7 @@ class PersistentStore:
             end_war(self, session, empire, e, other)
         if (before['status'] == 'war') != (payload['status'] == 'war'):
             act, sides = 'war' if payload['status'] == 'war' else 'peace', ((empire, other), (other, empire))
-            friends = {side.id: self.allies(session, side) - {enemy.id} for side, enemy in sides}
+            friends = {side.id: self.related(session, side, 'allied') - {enemy.id} for side, enemy in sides}
             self.tell_each(session, empire.universe_id, e.state.last_updated, {
                 ally: wording.allied_act(act, [side.name for side, _ in sides if ally in friends[side.id]],
                                          next(enemy.name for side, enemy in sides if ally in friends[side.id]))
@@ -623,7 +623,9 @@ class PersistentStore:
                 observation={'planet_id':str(target.id),'planet_name':physical.name,'coordinates':[star.x,star.y,target.planet_index]}
             intelligence=gather_intelligence(e,target_engine,ships,mission,stellar_units=observed,observation=observation)
             self.report(e,f"Inteligência de {wording.place(intelligence['planet_name'],intelligence['coordinates'])}: qualidade {intelligence['quality']}/3. Consulte Registros.")
-            if intelligence['detected']:self.report(target_engine,f"Reconhecimento de {session.get(m.Empire,order.empire_id).name} detectado em {wording.place(intelligence['planet_name'],intelligence['coordinates'])}. Reveja suas defesas.")
+            if intelligence['detected']:
+                what,seen=('Espionagem','detectada') if mission=='ESPIONAGE' else ('Reconhecimento','detectado')
+                self.report(target_engine,f"{what} de {session.get(m.Empire,order.empire_id).name} {seen} em {wording.place(intelligence['planet_name'],intelligence['coordinates'])}. Reveja suas defesas.")
         elif mission=='ATTACK' and target:
             # War follows the actual orbital opponent, never an unrelated planet owner.
             if target_engine and lifecycle.may_harm(self,session,order.empire_id,opponent_id,e.state.last_updated):
