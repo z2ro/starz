@@ -623,7 +623,9 @@ class PersistentStore:
                 observation={'planet_id':str(target.id),'planet_name':physical.name,'coordinates':[star.x,star.y,target.planet_index]}
             intelligence=gather_intelligence(e,target_engine,ships,mission,stellar_units=observed,observation=observation)
             self.report(e,f"Inteligência de {wording.place(intelligence['planet_name'],intelligence['coordinates'])}: qualidade {intelligence['quality']}/3. Consulte Registros.")
-            if intelligence['detected']:self.report(target_engine,f"Reconhecimento de {session.get(m.Empire,order.empire_id).name} detectado em {wording.place(intelligence['planet_name'],intelligence['coordinates'])}. Reveja suas defesas.")
+            if intelligence['detected']:
+                what,seen=('Espionagem','detectada') if mission=='ESPIONAGE' else ('Reconhecimento','detectado')
+                self.report(target_engine,f"{what} de {session.get(m.Empire,order.empire_id).name} {seen} em {wording.place(intelligence['planet_name'],intelligence['coordinates'])}. Reveja suas defesas.")
         elif mission=='ATTACK' and target:
             # War follows the actual orbital opponent, never an unrelated planet owner.
             if target_engine and lifecycle.may_harm(self,session,order.empire_id,opponent_id,e.state.last_updated):
