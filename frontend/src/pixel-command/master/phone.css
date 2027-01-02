@@ -379,3 +379,15 @@
 }
 /* On the narrowest phones the icon stands for the word "Energia": its number would lie over the link beside it. */
 @media(max-width:350px){.master-ui .resource-energy .resource-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* On an upright phone the word "déficit" takes the place of "livre"; on a phone on its side it stands under the number. */
+@media(max-width:559px),(max-width:700px) and (min-height:501px){
+ .master-ui .resource-energy[data-short] .energy-free{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@media(min-width:560px) and (max-width:760px) and (max-height:500px){
+ .master-ui .resource-energy strong>small{display:block;font-size:10px;line-height:1}
+}
+/* From a thousand on that number needs the place of the name, for which the icon stands: the link beside it starts there. */
+@media(max-width:430px){
+ .master-ui .resource-energy[data-short]>div{gap:4px}
+ .master-ui .resource-energy[data-short=long] .resource-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
