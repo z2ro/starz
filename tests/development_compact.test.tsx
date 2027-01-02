@@ -98,8 +98,8 @@ it('maps the six additional installations to their own artwork',()=>{
  }
 });
 describe('the price of 10 inhabitants',()=>{
- const show=(stocks:Record<string,number>,level=0)=>{
-  const state=planetSnapshot();state.population={total:100,available:100,capacity:200};state.stocks=stocks;state.empire_levels={recruitment:level};
+ const show=(stocks:Record<string,number>,level=0,capacity=200)=>{
+  const state=planetSnapshot();state.population={total:100,available:100,capacity};state.stocks=stocks;state.empire_levels={recruitment:level};
   const technologies=[{id:'recruitment',name:'Apoio populacional',unlocks:[],effects:{recruitment:.08}}];
   mocks.context={state,catalog:{...rawCatalog as Catalog,technologies},activePlanetId:'planet-test',execute:vi.fn(),busy:false,setFeedback:vi.fn()};
   mocks.universe={data:{buildings:[]},isFetching:false};
@@ -118,6 +118,18 @@ describe('the price of 10 inhabitants',()=>{
  it('says what is missing before the click',()=>{
   const {button,section}=show({volatiles:371,components:39});
   expect(within(section).getByText(/Recursos insuficientes:.*29 faltando.*1 faltando/)).toBeTruthy();expect(button).toBeDisabled();
+ });
+ describe('and the one of 100',()=>{
+  const many=()=>screen.getByRole('button',{name:'Acolher 100 habitantes'}),say=()=>document.getElementById('recruit-many')!.textContent;
+  it('is the same for each person, and is paid whole',()=>{
+   show({volatiles:4000,components:400});expect(many()).toBeEnabled();expect(many()).toHaveAccessibleDescription('Para 100: Voláteis 4.000 · Componentes 400.');cleanup();
+   show({volatiles:3999,components:400});expect(many()).toBeDisabled();expect(say()).toBe('Para 100: faltam Voláteis 1.');cleanup();
+   show({volatiles:399,components:400});expect(many()).toBeDisabled();expect(document.getElementById('recruit-many')).toBeNull();
+  });
+  it('asks for a house for each of them',()=>{
+   show({volatiles:9000,components:900},0,201);expect(many()).toBeEnabled();cleanup();
+   const {button}=show({volatiles:9000,components:900},0,199);expect(many()).toBeDisabled();expect(say()).toBe('Para 100: não há casa; lugares livres: 99.');expect(button).toBeEnabled();
+  });
  });
 });
 
@@ -292,12 +304,15 @@ describe('a double click on an order outside the buildings sends one',()=>{
  it.each<[string,()=>React.ReactNode,()=>void]>([
   ['a defense',DefenseView,press('Construir defesa')],['a repair',DefenseView,press('Confirmar reparo')],
   ['the missiles',DefenseView,()=>{fireEvent.change(screen.getByLabelText('Planeta alvo'),{target:{value:'target'}});press('Confirmar lançamento de 1 mísseis')();}],
-  ['the people',DevelopmentView,press('Acolher 10 habitantes')],
+  ['the people',DevelopmentView,press('Acolher 10 habitantes')],['100 people',DevelopmentView,press('Acolher 100 habitantes')],['100 people after 10',DevelopmentView,()=>{press('Acolher 10 habitantes')();press('Acolher 100 habitantes')();}],
  ])('%s, also when the answer comes between both clicks; the next order goes after the rest',async(_,View,click)=>{
   for(const gap of [50,200,500,650]){
    const {send,draw}=mount(View);click();await wait(20);answer();draw();await wait(gap-20);click();await wait(0);expect(send,`${gap} ms`).toHaveBeenCalledTimes(1);
    await wait(700-gap);click();await wait(0);expect(send,`the next after ${gap} ms`).toHaveBeenCalledTimes(2);cleanup();vi.useRealTimers();
   }
+ });
+ it.each([['Acolher 10 habitantes','Acolher 100 habitantes'],['Acolher 100 habitantes','Acolher 10 habitantes']])('%s also takes the button of %s away',async(given,other)=>{
+  const {draw}=mount(DevelopmentView),beside=()=>screen.getByRole('button',{name:other,hidden:true});expect(beside()).toBeEnabled();press(given)();await wait(900);expect(beside()).toBeDisabled();answer();draw();expect(beside()).toBeEnabled();
  });
  it.each<[string,()=>React.ReactNode,string]>([['a defense',DefenseView,'Construir defesa'],['the people',DevelopmentView,'Acolher 10 habitantes']])('%s waits for the answer that counts the order, and is free again after a refusal',async(_,View,name)=>{
   const {send,draw}=mount(View);press(name)();await wait(3000);expect(screen.getByRole('button',{name,hidden:true})).toBeDisabled();answer();draw();expect(screen.getByRole('button',{name,hidden:true})).toBeEnabled();expect(send).toHaveBeenCalledTimes(1);cleanup();vi.useRealTimers();
@@ -314,6 +329,14 @@ describe('what the next level adds, against the server',()=>{
   for(const [r,n]of Object.entries(uses))close(said.find(text=>text.startsWith('Consome mais')&&text.includes(` ${label(live,r)}/min`)),n);
   expect(said).toHaveLength(Object.keys(gives).length+Object.keys(uses).length);expect(said.join()).not.toContain('nominal');
   const tile=within(screen.getByRole('region',{name:'Instalações disponíveis'})).getByRole('button',{pressed:true});expect(tile).toHaveTextContent(said[0]);
+ });
+});
+describe('the price beside the name of an installation',()=>{
+ it.each([[{raw_ore:120},500,/^Custo: Ferrita.* 120$/,false],[{raw_ore:120},119,/^Custo: Ferrita.* 120$/,true],[{},0,/^Custo: Sem custo$/,false]] as const)('%j with %d in the store',(price,stock,text,missing)=>{
+  const state=planetSnapshot();state.stocks={raw_ore:stock};state.building_quotes={ore_extractor:{level:0,next_level:1,cost:price,duration:10}} as never;
+  mocks.context={state,catalog:rawCatalog,activePlanetId:'planet-test',execute:vi.fn(),busy:false,setFeedback:vi.fn()};mocks.universe={};
+  render(<MemoryRouter initialEntries={['/development?building=ore_extractor']}><DevelopmentView/></MemoryRouter>);const line=document.querySelector('.installation-price')!;
+  expect(line.textContent).toMatch(text);expect(line.hasAttribute('data-missing')).toBe(missing);
  });
 });
 describe('a planet with nothing built',()=>{

@@ -10,18 +10,18 @@ import {duration} from '../frontend/src/app/format';
 import {ApiError} from '../frontend/src/api/client';
 import {planetSnapshot} from './fixtures/planetIntegration';
 import catalog from './fixtures/fleet-api-catalog.json';
-const mock=vi.hoisted(()=>({api:vi.fn(),answeredAt:undefined as number|undefined,/** The custody answers at its own time, when a test sets it. */custodyAt:undefined as number|undefined,industry:{},stellar:{} as StellarSnapshot,custody:{units:[] as StellarUnit[],operations:[]},invalidate:vi.fn().mockResolvedValue(undefined)}));
-vi.mock('../frontend/src/universe/stellar',async importOriginal=>({...await importOriginal<typeof import('../frontend/src/universe/stellar')>(),useStellar:()=>({data:mock.stellar,dataUpdatedAt:mock.answeredAt}),useCustody:()=>({data:mock.custody,dataUpdatedAt:mock.custodyAt??mock.answeredAt})}));
-vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{empire_id:'self',players:[{id:'self',name:'Meu império',self:true,planets:[{id:'home',x:0,y:0,index:0}]},{id:'other',name:'Outro império',self:false,planets:[{id:'target',x:1,y:0,index:0}]}],intelligence:[]}})}));
+const mock=vi.hoisted(()=>({api:vi.fn(),answeredAt:undefined as number|undefined,custodyError:undefined as Error|undefined,/** The custody answers at its own time, when a test sets it. */custodyAt:undefined as number|undefined,industry:{},stellar:{} as StellarSnapshot,custody:{units:[] as StellarUnit[],operations:[]},invalidate:vi.fn().mockResolvedValue(undefined)}));
+vi.mock('../frontend/src/universe/stellar',async importOriginal=>({...await importOriginal<typeof import('../frontend/src/universe/stellar')>(),useStellar:()=>({data:mock.stellar,dataUpdatedAt:mock.answeredAt}),useCustody:()=>({data:mock.custody,error:mock.custodyError,dataUpdatedAt:mock.custodyAt??mock.answeredAt})}));
+vi.mock('../frontend/src/universe/useUniverse',()=>({useUniverse:()=>({data:{empire_id:'self',players:[{id:'self',name:'Meu império',self:true,planets:[{id:'home',x:0,y:0,index:0},{id:'colony',x:2,y:0,index:0}]},{id:'other',name:'Outro império',self:false,planets:[{id:'target',x:1,y:0,index:0}]}],intelligence:[]}})}));
 vi.mock('@tanstack/react-query',()=>({useQueryClient:()=>({invalidateQueries:mock.invalidate})}));
 vi.mock('../frontend/src/api/client',async importOriginal=>({...await importOriginal<typeof import('../frontend/src/api/client')>(),apiRequest:mock.api}));
 vi.mock('../frontend/src/components/ships/ShipPreviewScene',()=>({default:()=> <p>Modelo aprovado</p>}));
-beforeEach(()=>{mock.answeredAt=mock.custodyAt=undefined;mock.industry={};mock.api.mockReset().mockResolvedValue({});const unit:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:'home',state:'operational',roles:{operational_owner:true,historical_owner:true,custodian:false,controller:true},payload:{hp:100,shield:50,energy:1000,subsystems:{containment:100,shielding:100,control:100,propulsion:100,weapons:100}}};mock.stellar={projects:[],modules:[],units:[unit],contacts:[],profile:'experimental-stellar-v1',experimental:true,module_cargo:50,module_cost:{components:100},module_work:600,phase_seconds:600,phases:[]};mock.custody={units:[unit],operations:[]};});
+beforeEach(()=>{mock.answeredAt=mock.custodyAt=mock.custodyError=undefined;mock.industry={};mock.api.mockReset().mockResolvedValue({});const unit:StellarUnit={id:'unit',source_id:'source',system_id:'system',planet_id:'home',state:'operational',roles:{operational_owner:true,historical_owner:true,custodian:false,controller:true},payload:{hp:100,shield:50,energy:1000,subsystems:{containment:100,shielding:100,control:100,propulsion:100,weapons:100}}};mock.stellar={projects:[],modules:[],units:[unit],contacts:[],profile:'experimental-stellar-v1',experimental:true,module_cargo:50,module_cost:{components:100},module_work:600,phase_seconds:600,phases:[]};mock.custody={units:[unit],operations:[]};});
 afterEach(()=>{cleanup();sessionStorage.clear();vi.clearAllMocks();});
 function mount(tab='projects',shipCount=0,speed?:number,setFeedback=vi.fn()){const state=planetSnapshot();state.speed=speed;state.planets=[...state.planets!,{...state.planets![0],id:'home',name:'Planeta natal'}];Object.assign(state.capacities,mock.industry);if(shipCount)state.ships=Array.from({length:shipCount},(_,i)=>({id:`ship-${i}`,hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',crew:1,mass:1,ready_at:0}));state.fleets=[];state.empire_levels={stellar_extraction:1,megastructure_engineering:1,precision_manufacturing:1};return render(<MemoryRouter initialEntries={[`/stellar?tab=${tab}`]}><Routes><Route element={<Outlet context={{state,catalog,activePlanetId:'home',setFeedback}}/>}><Route path='/stellar' element={<StellarView/>}/></Route></Routes></MemoryRouter>);}
 it('keeps the UUID idempotency key on retry and surfaces the exact server blocker',async()=>{mock.api.mockRejectedValueOnce(new ApiError('Estrela já reservada.',400));mount();fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));expect(await screen.findByRole('alert')).toHaveTextContent('Estrela já reservada.');fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));await waitFor(()=>expect(mock.api).toHaveBeenCalledTimes(2));const first=JSON.parse(mock.api.mock.calls[0][1].body),second=JSON.parse(mock.api.mock.calls[1][1].body);expect(first.planet_id).toBe('home');expect(first.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);expect(second.idempotency_key).toBe(first.idempotency_key);expect(mock.api.mock.calls[0][0]).toBe('/api/universe/stellar/reserve');});
 it('manufactures a real selected module at the selected planet',async()=>{mount('modules');fireEvent.change(screen.getByLabelText('Tipo de módulo'),{target:{value:'propulsion'}});fireEvent.click(screen.getByRole('button',{name:'Fabricar módulo'}));await waitFor(()=>expect(mock.api).toHaveBeenCalled());expect(JSON.parse(mock.api.mock.calls[0][1].body)).toMatchObject({planet_id:'home',kind:'propulsion'});});
-it('requires a fresh server preview when unit order input changes',async()=>{mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeEnabled());expect(JSON.parse(mock.api.mock.calls[0][1].body)).toMatchObject({unit_id:'unit',target_planet_id:'home',action:'move',preview:true});fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'attack'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();});
+it('requires a fresh server preview when unit order input changes',async()=>{mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'colony'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));await waitFor(()=>expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeEnabled());expect(JSON.parse(mock.api.mock.calls[0][1].body)).toMatchObject({unit_id:'unit',target_planet_id:'colony',action:'move',preview:true});fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'attack'}});expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeDisabled();});
 it('does not turn a historical ownership role or terminal relic into operational rights',()=>{const sealed={...mock.stellar.units[0],state:'sealed_wreck',roles:{operational_owner:false,historical_owner:true,custodian:false,controller:false}};expect(custodyAttempts(sealed,[],'self')).toEqual([]);expect(custodyAttempts({...sealed,state:'sealed_relic',roles:{...sealed.roles,custodian:true}},[],'self')).toEqual([]);expect(custodyAttempts({...sealed,roles:{...sealed.roles,custodian:true}},[],'self')).toEqual(['offer','rebuild','repatriate','withdraw','decommission']);});
 it('offers only received active transfers for acceptance',()=>{const op={operation_id:'offer',unit_id:'unit',kind:'offer',status:'offered',complete_at:null,actor_id:'other',recipient_id:'self'};expect(custodyAttempts(mock.stellar.units[0],[op],'self')).toContain('accept');expect(custodyAttempts(mock.stellar.units[0],[{...op,status:'cancelled'}],'self')).not.toContain('accept');});
 it('preserves all new mission fields in planet-specific drafts',()=>{saveMissionDraft('home',{ids:['ship'],mission:'ATTACK',target:'home',x:0,y:0,index:0,resource:'components',amount:0,doctrine:'rupture',weapon_profile:'anti_shield',target_stellar_id:'enemy',target_subsystem:'control',stellar_project_id:'project',module_ids:['module']});expect(readMissionDraft('home')).toMatchObject({doctrine:'rupture',weapon_profile:'anti_shield',target_stellar_id:'enemy',target_subsystem:'control',stellar_project_id:'project',module_ids:['module']});expect(readMissionDraft('other')).toEqual({});});
@@ -122,7 +122,7 @@ describe('one order for a double click',()=>{
   ['the end of a project','projects',project,()=>{},'Cancelar projeto','stellar/cancel',{project_id:'project'}],
   ['a module','modules',()=>{},()=>{},'Fabricar módulo','stellar/module',{kind:'containment'}],
   ['the custody','custody',()=>{const unit=mock.stellar.units[0];unit.state='sealed_wreck';unit.roles={operational_owner:false,historical_owner:true,custodian:false,controller:true};},()=>press('Revisar custódia'),'Confirmar reivindicar custódia','stellar/custody',{action:'claim'}],
-  ['a unit','units',()=>{},async()=>{operation();fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});press('Calcular operação estelar');await wait(0);},'Confirmar operação estelar','stargrave',{action:'move',preview:false}],
+  ['a unit','units',()=>{},async()=>{operation();fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'colony'}});press('Calcular operação estelar');await wait(0);},'Confirmar operação estelar','stargrave',{action:'move',preview:false}],
   ['a repair','units',()=>{offer();},()=>operation(),'Consertar','stargrave',{action:'repair'}],
   ['the end of a repair','units',()=>{repairing();},async()=>{operation();press('Cancelar conserto');await wait(700);},'Confirmar','stargrave',{action:'cancel'}],
   ['the end of a bombardment','units',()=>{const unit=mock.stellar.units[0];unit.cancellable={order_id:'order',target_planet_id:'target',until:4e9};unit.payload={...unit.payload!,active_order_id:'order'};},async()=>{operation();press('Cancelar bombardeio');await wait(700);},'Confirmar','stargrave',{action:'cancel'}],
@@ -155,6 +155,11 @@ describe('one order for a double click',()=>{
  });
  it('an order of the custody waits for the answer about the custody too',async()=>{
   const [,tab,prepare,before,name]=orders[4];prepare();mock.custodyAt=++answers;const view=open(tab);await before();fireEvent.click(button(name));await wait(3000);view.state();view.stellar();expect(first(name)).toBeDisabled();view.custody();expect(first(name)).toBeEnabled();
+ });
+ it('an order of the custody waits for that answer also when the player left the tab and came back',async()=>{
+  const [,tab,prepare,before,name]=orders[4],go=(to:string)=>fireEvent.click(within(screen.getByRole('tablist',{name:'Engenharia estelar'})).getByRole('tab',{name:to}));
+  prepare();mock.custodyAt=++answers;const view=open(tab);await before();fireEvent.click(button(name));go('Módulos');expect(button('Fabricar módulo')).toBeDisabled();await wait(3000);view.state();view.stellar();
+  expect(button('Fabricar módulo')).toBeEnabled();go('Custódia');await before();expect(button(name)).toBeDisabled();view.custody();expect(button(name)).toBeEnabled();
  });
  it.each([orders[0],...orders.slice(5)])('%s goes with a key also on a page without HTTPS, where crypto.randomUUID does not exist',async(_,tab,prepare,before,name,path,body)=>{
   const real=crypto;vi.stubGlobal('crypto',{getRandomValues:(bytes:Uint8Array<ArrayBuffer>)=>real.getRandomValues(bytes)});
@@ -301,14 +306,14 @@ describe('the repair of a Stargrave',()=>{
  it('lets a unit under repair leave, tells what that ends, and offers no attack',async()=>{
   repairing();mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});open();
   expect(within(screen.getByLabelText('Operação')).getAllByRole('option').filter(o=>(o as HTMLOptionElement).disabled).map(o=>o.textContent)).toEqual(['Ataque orbital','Preparar bombardeio']);
-  fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'move'}});fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});
+  fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'move'}});fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'colony'}});
   fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));
   expect(await screen.findByText(/^Energia 20/)).toHaveTextContent('A partida encerra o conserto');expect(screen.getByRole('button',{name:'Confirmar operação estelar'})).toBeEnabled();
  });
 });
 it('puts the result of a calculation before the fields, and both orders under the pages',async()=>{
  mock.api.mockResolvedValue({departure_at:100,arrival_at:200,energy_cost:20});const view=mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));
- fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'home'}});fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));
+ fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'colony'}});fireEvent.click(screen.getByRole('button',{name:'Calcular operação estelar'}));
  const result=await screen.findByText(/^Energia 20/);expect(view.container.querySelector('.content-pages[aria-label="Operação da unidade"] .page-item')).toContainElement(result);
  for(const name of ['Calcular operação estelar','Confirmar operação estelar'])expect(screen.getByRole('button',{name}).closest('.content-pages')).toBeNull();
 });
@@ -395,6 +400,26 @@ describe('no raw word of the server on the screen of the units',()=>{
   fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'attack'}});fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:'target'}});
   const options=within(screen.getByLabelText('Unidade alvo')).getAllByRole('option').slice(1).map(option=>option.textContent);
   expect(Object.keys(stellarStateLabels)).toEqual(expect.arrayContaining(states));expect(options).toEqual(states.map(state=>`contact- · ${stellarStateLabels[state]}`));
-  expect(view.container.querySelector('.stellar-profile')?.outerHTML).not.toContain(mock.stellar.profile);
+  expect(view.container.innerHTML).not.toContain(mock.stellar.profile);
  });
+});
+it('shows an error of the custody only where its answer is read',()=>{
+ mock.custodyError=new Error('Custódia sem resposta.');const shown=(tab:string)=>{mount(tab);const text=screen.queryByRole('alert')?.textContent;cleanup();return text;};
+ expect(['projects','modules','units','custody'].map(shown)).toEqual([undefined,undefined,'Custódia sem resposta.','Custódia sem resposta.']);
+ // Without an answer the units are those of the projects.
+ (mock as {custody?:unknown}).custody=undefined;expect(['units','custody'].map(shown)).toEqual([undefined,'Custódia sem resposta.']);
+});
+it('leaves the refusal of an order on the tab where it was given',async()=>{
+ mock.api.mockRejectedValueOnce(new ApiError('Estrela já reservada.',400));mount();fireEvent.click(screen.getByRole('button',{name:'Reservar estrela'}));expect(await screen.findByRole('alert')).toBeTruthy();
+ fireEvent.click(within(screen.getByRole('tablist',{name:'Engenharia estelar'})).getByRole('tab',{name:'Módulos'}));expect(screen.queryByRole('alert')).toBeNull();
+});
+it('does not move a Stargrave to the planet where it is, and says so',()=>{
+ mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));const target=(id:string)=>fireEvent.change(screen.getByLabelText('Planeta de destino'),{target:{value:id}}),calculate=()=>screen.getByRole('button',{name:'Calcular operação estelar'}),reason=()=>screen.queryByText('A Stargrave já está neste planeta. Escolha outro destino.');
+ target('home');expect(reason()).toBeTruthy();expect(calculate()).toBeDisabled();target('colony');expect(reason()).toBeNull();expect(calculate()).toBeEnabled();
+ // A bombardment is an order for the orbit where the unit is.
+ mock.stellar.units[0].planet_id='target';cleanup();mount('units');fireEvent.click(screen.getByRole('tab',{name:'Operação',exact:true}));fireEvent.change(screen.getByLabelText('Operação'),{target:{value:'bombard'}});target('target');expect(reason()).toBeNull();expect(calculate()).toBeEnabled();
+});
+it('names the pages of the form that reserves a star, and leaves each field a part of its own',()=>{
+ mount();const pages=document.querySelector('.content-pages[aria-label="Reserva de estrela"]')!;expect(pages).toBeTruthy();expect(document.querySelector('[aria-label="Fases do projeto"]')).toBeNull();
+ expect(pages.querySelectorAll('.page-item').length).toBeGreaterThan(3);expect(screen.queryByText(/Perfil experimental/)).toBeNull();
 });

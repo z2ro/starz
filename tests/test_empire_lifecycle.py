@@ -597,13 +597,15 @@ class Access(Universe):
         visitor, account = self.enter('someone', 'register')
         empire = UUID(account['empire_id'])
         self.now[0] += 2 * DAY
-        other, _ = self.enter('other', 'register')
+        other, rival = self.enter('other', 'register')
         self.now[0] += 364 * DAY
         with patch.object(lifecycle, '_seal_stars', side_effect=RuntimeError('broken')), self.assertLogs('starz.orders', 'ERROR'):
             self.store.tick()
-            # The other account is due only now, and no extinction of it failed.
+            # The other account is due only now, and no tick has seen it.
             self.now[0] += 2 * DAY
-            self.assert_extinct(other.get('/api/auth/me'))
+            # Its request tries the extinction at once, which fails too.
+            self.assertEqual(other.get('/api/auth/me').status_code, 200)
+            self.assertIsNone(self.empire(UUID(rival['empire_id'])).extinct_at)
             # The empire is there, and a login gives it back: no answer may say that it is extinct.
             response = visitor.get('/api/auth/me')
             self.assertEqual((response.status_code, response.json().get('empire_id')), (200, str(empire)), response.text)
@@ -614,6 +616,12 @@ class Access(Universe):
         self.store.tick()
         self.assertIsNone(self.empire(empire).extinct_at)
         self.assertEqual(visitor.get('/api/universe').status_code, 200)
+
+    def test_an_open_session_that_comes_before_the_tick_reads_of_an_extinction_that_is_done(self):
+        visitor, account = self.enter('someone', 'register')
+        self.now[0] += 366 * DAY
+        self.assert_extinct(visitor.get('/api/auth/me'))
+        self.assertIsNotNone(self.empire(UUID(account['empire_id'])).extinct_at)
 
     def assert_extinct(self, response):
         self.assertEqual((response.status_code, 'extinto por inatividade' in response.text), (401, True), response.text)

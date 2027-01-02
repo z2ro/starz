@@ -109,6 +109,17 @@ proposta aberta também vai para o diário do outro lado, com o nome de quem agi
 ato não gera outra linha lá. Uma linha que volta sem que o outro lado tenha agido sobe para o topo
 em vez de se somar, para um império não encher o diário do outro trocando de proposta.
 
+O que mais o diário conta:
+
+- Quem age lê o que fez. Um ato diplomático que não muda nada não gera linha.
+- Um aliado lê que o seu aliado entrou em guerra, fez as pazes ou foi extinto: só os nomes.
+- O dono de um projeto estelar lê cada fase concluída, o comissionamento e a perda da Stargrave.
+- As linhas das operações de Stargrave e de núcleo dizem qual operação foi e em que lugar.
+- Uma frota que retorna diz onde chegou e com quantas naves.
+
+Registros e Relatórios › Diário mostram as mesmas 100 linhas mais recentes. Depois delas, o Diário mostra os
+relatórios mais antigos que ainda estão guardados.
+
 O alvo lê que um bombardeio estelar está em preparação e, se ele não acontece, lê o motivo. Na hora
 em que venceria: a superioridade orbital foi perdida ou a Stargrave perdeu a capacidade de bombardear;
 o que ela perdeu não é dito ao alvo. Antes da hora: o dono da Stargrave cancelou a ordem, ou os dois

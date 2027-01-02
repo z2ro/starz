@@ -11,7 +11,7 @@ from sqlalchemy import and_, delete, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from ..db import models as m
-from ..db.store import utc
+from ..db.store import epoch, utc
 from .. import pace, wording
 from .set_aside import database_failed, logger
 
@@ -56,22 +56,30 @@ def may_harm(store, session, attacker_id, target_id, now):
 
 
 def record_access(store, account):
-    """Reset the count of inactivity. False when it has already run out: the empire is lost, even if no tick saw it yet.
+    """Reset the count of inactivity. False when the empire is extinct.
 
-    An empire whose extinction failed still exists, so an open session goes on in it, as a login does.
+    Where the count has run out and no tick saw it yet, the extinction comes first, as before a login. An empire whose
+    extinction failed still exists, so an open session goes on in it.
     """
     now = utc(store.clock())
     if now <= account.last_access_at:
         return True
-    with Session(store.database) as session, session.begin():
-        # A tick with a later clock may hold this lock to end the empire. The next read then sees the end.
-        current = session.get(m.PlayerAccount, account.id, with_for_update=True)
-        failed = (current.id, current.last_access_at) in store.unfinished
-        if (current.last_access_at <= now - inactivity(store.catalog) and not failed
-                or session.get(m.Empire, account.empire_id).extinct_at is not None):
-            return False
-        current.last_access_at = now + ACCESS_STEP
-        return True
+    for due in (True, False):
+        with Session(store.database) as session, session.begin():
+            # A tick with a later clock may hold this lock to end the empire. The next read then sees the end.
+            current = session.get(m.PlayerAccount, account.id, with_for_update=True)
+            if session.get(m.Empire, account.empire_id).extinct_at is not None:
+                return False
+            if (current.last_access_at > now - inactivity(store.catalog)
+                    or (current.id, current.last_access_at) in store.unfinished):
+                current.last_access_at = now + ACCESS_STEP
+                return True
+        if due:
+            # The lock of the universe comes before the one of an account.
+            with Session(store.database) as session, session.begin():
+                store.lock(session)
+                store.settle(session, store.universe(session), epoch(now))
+    return False
 
 
 def next_extinction(store, session, universe, stamp):
@@ -105,8 +113,10 @@ def extinguish(store, session, account, now):
     from .stellar import planet_place
     seed = session.get(m.Universe, empire.universe_id).seed
     for op in ended:
+        # No answer of the API tells who conquers a core the name of its holder.
+        who = 'que tinha a custódia' if op.kind == 'conquer' else empire.name
         store.tell_each(session, empire.universe_id, now, {op.actor_id: wording.core_order(
-            op.kind, planet_place(session, seed, store.catalog, op.planet_id), f'encerrada, porque o império {empire.name} foi extinto')})
+            op.kind, planet_place(session, seed, store.catalog, op.planet_id), f'encerrada, porque o império {who} foi extinto')})
     store.tell_each(session, empire.universe_id, now, dict.fromkeys(
         store.allies(session, empire), f'O império de {empire.name}, seu aliado, foi extinto.'))
     session.execute(delete(m.UniverseOrder).where(

@@ -4,7 +4,7 @@ const {execFileSync}=require('node:child_process');
 const {launch}=require('./visual-qa/browser.cjs');
 const {caseKey,successfulCases,copyCase}=require('./visual-qa/case-cache.cjs');
 const {relationsFlow}=require('./visual-qa/relations-flow.cjs');
-const {phoneFlow,phoneStates,phoneScreens,phoneSizes,phoneData,phoneVisit}=require('./visual-qa/phone-flow.cjs');
+const {phoneFlow,phoneStates,phoneOnly,phoneScreens,phoneSizes,phoneData,phoneVisit}=require('./visual-qa/phone-flow.cjs');
 const {stellarConfirmations}=require('../tests/visual-qa/stellar-confirmations.cjs');
 const {masterFlow}=require('./visual-qa/master-flow.cjs');
 const {inspectLayout,exerciseNavigation,auditContentPages,inspectNavigationTargets}=require('./visual-qa/checks.cjs');
@@ -45,7 +45,7 @@ for(const [width,height]of [[768,1024],[820,1180],[1024,768],[844,390],[932,430]
 const inReach=['missing-critical-control','clipped-critical-control','occluded-critical-control','inspector-content-unreachable-without-scroll'];
 if(!views||views.includes('phone')||views.includes('tablet-installations'))for(const stateName of ['empty','populated'])cases.push({stateName,width:768,height:1024,profile:{...pages.find(p=>p.id==='installations'),id:'tablet-installations',only:inReach}});
 // The account comes before the game: it has no state.
-for(const stateName of Object.keys(phoneStates))for(const profile of phonePages)if(stateName==='populated'||profile.view!=='login'&&!profile.walk)for(const [width,height]of phoneSizes)cases.push({stateName,width,height,profile});
+for(const stateName of Object.keys(phoneStates))for(const profile of phonePages)if(stateName==='populated'||profile.view!=='login'&&!profile.walk&&[undefined,profile.view].includes(phoneOnly[stateName]?.view))for(const [width,height]of phoneOnly[stateName]?.sizes??phoneSizes)cases.push({stateName,width,height,profile});
 // STARZ_QA_SHARD=k/n runs the part k (from 0) of n, in an output folder of its own.
 const [shard,shards]=(process.env.STARZ_QA_SHARD??'0/1').split('/').map(Number);
 if(!(Number.isInteger(shard)&&Number.isInteger(shards)&&shard>=0&&shard<shards))throw Error('STARZ_QA_SHARD must be k/n, with k from 0 to n-1.');

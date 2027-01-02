@@ -14,7 +14,7 @@ async function planetResearchFlow(page, { view, output }) {
     await page.getByRole('button', { name: 'Imagem', exact: true }).click();
     assert.equal(await page.locator('.planet-procedural-stage').count(), 0);
     await capture('image');
-    await page.getByRole('button', { name: 'Procedural', exact: true }).click();
+    await page.getByRole('button', { name: 'Gerado', exact: true }).click();
     const canvas = page.locator('.planet-procedural-stage canvas'), guide = page.locator('.master-orbit-guide');
     await canvas.waitFor(); await page.waitForFunction(() => parseFloat(document.querySelector('.master-orbit-guide')?.style.width) > 0);
     await page.waitForTimeout(600);
@@ -55,7 +55,7 @@ async function planetResearchFlow(page, { view, output }) {
     await page.getByRole('button', { name: 'Imagem', exact: true }).click();
     assert.equal(await page.locator('.planet-procedural-stage').count(), 0);
     assert.equal(await page.getByRole('button', { name: 'Imagem', exact: true }).getAttribute('aria-pressed'), 'true');
-    await page.getByRole('button', { name: 'Procedural', exact: true }).click(); await canvas.waitFor();
+    await page.getByRole('button', { name: 'Gerado', exact: true }).click(); await canvas.waitFor();
     return { kind: 'planet-input', passed: true, checks: ['guide contained', 'canvas hit testing', mobile ? 'touch rotation' : 'mouse rotation', 'camera zoom', 'image unmount', 'procedural restoration'] };
   }
   const verify = async () => {

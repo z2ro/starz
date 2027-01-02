@@ -22,7 +22,7 @@ const fs=require('node:fs');const path=require('node:path');const assert=require
  await page.screenshot({path:path.join(out,'390-help.png'),fullPage:true});
  await page.getByRole('button',{name:'Fechar ajuda'}).click();assert.equal(await page.getByRole('region',{name:'Ajuda de comando'}).count(),0);
  await page.getByRole('button',{name:'Imagem',exact:true}).click();assert.equal(await page.locator('.strategy-world-scene canvas').count(),0);
- await page.getByRole('button',{name:'Procedural',exact:true}).click();await page.locator('.strategy-world-scene canvas').waitFor();
+ await page.getByRole('button',{name:'Gerado',exact:true}).click();await page.locator('.strategy-world-scene canvas').waitFor();
  await page.getByRole('button',{name:/Registros/}).click();await page.getByRole('region',{name:'Registros recentes'}).waitFor();await page.getByRole('button',{name:/Registros/}).click();
  await page.getByRole('button',{name:/Produção e detalhes/}).click();assert(await page.getByText(/Taxas nominais das instalações/).isVisible());
  await page.getByRole('button',{name:'Ajuda',exact:true}).focus();await page.keyboard.press('Enter');assert(await page.getByRole('region',{name:'Ajuda de comando'}).isVisible());await page.getByRole('button',{name:'Fechar ajuda'}).click();

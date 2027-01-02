@@ -190,7 +190,9 @@ class Engine:
             if fleet["status"] == "TRANSIT" and fleet["arrival_at"] <= now:
                 fleet["x"], fleet["y"] = fleet["destination_x"], fleet["destination_y"]
                 fleet["status"] = "ARRIVED"
-                self.state.notices.insert(0, f"{wording.fleet(fleet['name'])} chegou ao sistema de destino.")
+                # A fleet that returns has a line of its own, with the place where it came home.
+                if fleet.get('operation') != 'RETURN':
+                    self.state.notices.insert(0, f"{wording.fleet(fleet['name'])} chegou ao sistema de destino.")
                 if fleet.get('mission', 'MOVE') == 'SURVEY':
                     self._survey(fleet['x'], fleet['y'], fleet['arrival_at'])
                     self.first('mission')

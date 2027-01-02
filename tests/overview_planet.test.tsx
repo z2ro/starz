@@ -6,6 +6,7 @@ import type { Catalog } from '../frontend/src/types/game';
 import catalog from './fixtures/fleet-api-catalog.json';
 import { planetSnapshot } from './fixtures/planetIntegration';
 const gpu = vi.hoisted(() => ({ mount: vi.fn(), dispose: vi.fn() }));
+vi.mock('../frontend/src/universe/stellar',async original=>({...await original<typeof import('../frontend/src/universe/stellar')>(),useStellar:()=>({})}));
 vi.mock('../frontend/src/universe/useUniverse', () => ({ useUniverse: () => ({}) }));
 vi.mock('../frontend/src/components/planet/PlanetProceduralView', async () => {
   const { useEffect } = await import('react');
@@ -24,7 +25,7 @@ it('keeps Overview visual mode, interactive mount and contained guide synchroniz
   expect(scene).toHaveAttribute('data-visual-mode', 'image'); expect(scene.querySelector('canvas')).toBeNull();
   expect(screen.getByRole('button', { name: 'Imagem', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(gpu.dispose).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Procedural', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Gerado', exact: true }));
   expect(scene).toHaveAttribute('data-visual-mode', 'procedural'); expect(scene.querySelector('canvas')).toBeTruthy();
   expect(gpu.mount).toHaveBeenCalledTimes(2);
 });

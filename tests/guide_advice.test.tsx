@@ -123,7 +123,7 @@ describe('the advice of the guide',()=>{
   ['is of a later tier',{tier:2},{}],['is a breakthrough',{kind:'breakthrough'},{}],['asks for a technology',{requires:['naval_doctrine']},{}],['asks for a level',{level_requires:{orbital_engineering:2}},{}],['asks for a building',{infrastructure:{civil_lab:1}},{}],
   ['is too dear at its level',{},{empire_levels:{first:5}}],['is too dear, and the catalog names no growth of the price',{level_cost_growth:undefined},{empire_levels:{first:5}}],['is in a domain that is busy',{},{research_domains:{civil:{active:'x'}}}],
  ] as [string,object,object][])('advises the next research when the first one %s',(_,tech,change)=>{
-  expect(resting({},{},[FIRST,SECOND]).path).toBe('/research?tech=first');expect(resting(change as Partial<State>,{},[{...FIRST,...tech},SECOND])).toMatchObject({path:'/research?tech=computing',text:expect.stringContaining('Enquanto isso, pesquise Computação de frotas, em outro domínio.')});
+  expect(resting({},{},[FIRST,SECOND]).path).toBe('/research?tech=first');expect(resting(change as Partial<State>,{},[{...FIRST,...tech},SECOND])).toMatchObject({path:'/research?tech=computing',text:expect.stringContaining(`Enquanto isso, pesquise Computação de frotas${'research_domains' in change?', em outro domínio':''}.`)});
  });
  it('advises no research without a laboratory or without energy for it',()=>{
   const without=flying().districts;quiet(resting({districts:{...without,civil_district:2,volatile_well:1,fuel_refinery:1}},{},[FIRST]));quiet(resting({},{energy_coverage:0},[FIRST]));
@@ -166,7 +166,7 @@ describe('the advice of the guide',()=>{
  });
  /** The base stands and a Horizon is at home, unless a case says something else. */
  const HOME={id:'h',hull_id:'scout_hull',propulsion_id:'chemical_drive',fuel_id:'ion_fuel',mass:10,ready_at:-1},AWAY={id:'f',ship_ids:['h'],status:'TRANSIT',operation:'MOVE',x:0,y:0,destination_x:1,destination_y:0,departure_at:-60,arrival_at:120};
- const stands=(change:object={},capacities:object={})=>ready({first_session:['solar_field','orbital_shipyard','civil_district','ore_extractor','research_lab','processor','ship','research'],system:{x:0,y:0} as never,ships:[HOME] as never,fleets:[],districts:{...MAKERS,orbital_shipyard:1,civil_district:1,research_lab:1,fuel_refinery:1},stocks:{refined_alloy:4000,components:1800,raw_ore:900,volatiles:3000,ion_fuel:400},population:{total:120,available:60,capacity:180},...change},capacities);
+ const stands=(change:object={},capacities:object={})=>ready({first_session:['solar_field','orbital_shipyard','civil_district','ore_extractor','research_lab','processor','ship','research'],system:{x:0,y:0} as never,planets:[{id:'home',x:0,y:0}] as never,ships:[HOME] as never,fleets:[],districts:{...MAKERS,orbital_shipyard:1,civil_district:1,research_lab:1,fuel_refinery:1},stocks:{refined_alloy:4000,components:1800,raw_ore:900,volatiles:3000,ion_fuel:400},population:{total:120,available:60,capacity:180},...change},capacities);
  const without=(id:string)=>{const {[id]:_,...districts}=stands().districts;return districts;},mission=(change:object={},capacities:object={})=>says(stands(change,capacities),step('mission'));
  it('builds the Estaleiro before the Horizon that a skipped step left out, and asks for all that the ship needs',()=>{
   const none=(change:object={},capacities:object={})=>mission({ships:[],...change},capacities);
@@ -185,7 +185,24 @@ describe('the advice of the guide',()=>{
   const others=[1,2].map(i=>({...AWAY,id:`o${i}`,ship_ids:[`o${i}`],arrival_at:60*i}));
   expect(mission({fleets:others})).toMatchObject({until:60,text:expect.stringMatching(/^Já há 2 frotas em viagem, e este é o limite\. A próxima chega em 1min\./)});expect(mission({fleets:others.slice(1)}).path).toBe('/galaxy');expect(mission({fleets:others,empire_levels:{computing:1}}).path).toBe('/galaxy');
   expect(mission({fleets:[AWAY]})).toEqual({path:'/fleets',cta:'Ver a viagem',until:120,text:'Sua Horizon está em viagem por mais 2min.'});
-  expect(mission({fleets:[{...AWAY,status:'ARRIVED',x:1}]})).toEqual({path:'/fleets',cta:'Ver frotas',text:'Nenhuma Horizon está neste planeta. Veja em Frotas como trazer uma de volta.'});
+  const parked=(change:object={},rest:object={})=>mission({fleets:[{...AWAY,status:'ARRIVED',x:1,...change}],...rest});
+  // 10 back: with less the one outside cannot return alone, and the yard takes the order for another one.
+  expect(parked({fuel_reserve:9})).toEqual({path:'/shipyard',cta:'Ir ao Estaleiro',text:'Nenhuma Horizon está neste planeta, e a que está fora não tem combustível para voltar. Construa outra no Estaleiro.'});
+  for(const answer of [parked({fuel_reserve:10}),parked({fuel_reserve:9},{stocks:{...stands().stocks,refined_alloy:0}}),parked({fuel_reserve:9},{districts:without('orbital_shipyard')})])expect(answer.path).toBe('/fleets');
+  expect(parked()).toEqual({path:'/fleets',cta:'Ver frotas',text:'Nenhuma Horizon está neste planeta. Veja em Frotas como trazer uma de volta.'});
+ });
+ it('asks for another Horizon only when each one outside is parked without the fuel to reach an own planet',()=>{
+  const planets=[{id:'home',x:0,y:0},{id:'colony',x:5,y:0}],built={...HOME,id:'b',planet_id:'colony',system_x:5,system_y:0},out={...HOME,planet_id:null},fleet=(fuel_reserve:number,change:object={})=>({...AWAY,status:'ARRIVED',x:2,fuel_reserve,...change});
+  const path=(ships:object[],fleets:object[])=>{const state={planets,ships,fleets} as never,answer=mission(state);expect(recommendation(catalog,stands(state),0)).toMatchObject({text:answer.text,path:answer.path});return answer.path;};
+  // Built at another own colony, it has no fleet, and that colony pays its flight.
+  for(const ship of [built,{...built,planet_id:null}])expect(path([ship],[])).toBe('/fleets');
+  // From 2:0 it is 20 to the home planet and 30 to the colony.
+  expect(path([out],[fleet(20)])).toBe('/fleets');expect(path([out],[fleet(19)])).toBe('/shipyard');
+  expect(path([out],[fleet(10,{x:4})])).toBe('/fleets');expect(path([out],[fleet(9,{x:4})])).toBe('/shipyard');
+  for(const ships of [[built,out],[out,built]])expect(path(ships,[fleet(19)])).toBe('/fleets');
+  const second={...out,id:'s'};expect(path([out,second],[fleet(19),fleet(20,{id:'g',ship_ids:['s']})])).toBe('/fleets');expect(path([out,second],[fleet(19),fleet(19,{id:'g',ship_ids:['s']})])).toBe('/shipyard');
+  // A fleet that is parked on the colony leaves with the fuel of the colony.
+  expect(path([{...out,planet_id:'colony'}],[fleet(0,{x:5})])).toBe('/fleets');
  });
  it('welcomes people only with the volatiles for it, and says when they are there or what makes them',()=>{
   const few=(change:object)=>says(ready({first_session:['solar_field'],population:{total:100,available:4,capacity:180},...change}),SHIP);

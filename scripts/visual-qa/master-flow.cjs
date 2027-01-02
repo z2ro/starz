@@ -16,7 +16,7 @@ async function masterFlow(page,{fixture,updateSnapshots,output}) {
  await dialog(page.getByRole('button',{name:/^Operações ·/}),'Operações em andamento');
  if(mobile){const tab=page.getByRole('tab',{name:'Planeta',exact:true});await tab.focus();await tab.press('Enter');}
  const image=page.getByRole('button',{name:'Imagem',exact:true});await image.focus();await image.press('Enter');assert.equal(await image.getAttribute('aria-pressed'),'true');await page.locator('.planet-procedural-stage canvas').waitFor({state:'detached'});
- await page.getByRole('button',{name:'Procedural',exact:true}).click();await ready();await fits();
+ await page.getByRole('button',{name:'Gerado',exact:true}).click();await ready();await fits();
  const canvas=await page.locator('.planet-procedural-stage canvas').elementHandle();assert(canvas);await canvas.evaluate(el=>el.dataset.reviewIdentity='retained');
  const key=await page.locator('.planet-procedural-stage').getAttribute('data-planet-key');home.stocks.raw_ore=12345;home.population.total+=1;home.planets.find(p=>p.id===homeId).population_total=home.population.total;await page.clock.fastForward(15001);
  await page.waitForFunction(()=>document.querySelector('.resource-raw_ore strong')?.textContent==='12.345');
