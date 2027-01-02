@@ -92,7 +92,7 @@ function strandedPanel(){
 }
 /** Runs in the browser: whether a line about the orbit says so in sight and keeps its text in its box. Only the names at its end may be cut. */
 function orbitLines(){
- const problems=[],lines=[...document.querySelectorAll('.strategy-orbit')].filter(el=>el.checkVisibility());
+ const problems=[],lines=document.querySelector('dialog[open]')?[]:[...document.querySelectorAll('.strategy-orbit')].filter(el=>el.checkVisibility());
  for(const el of lines){
   const box=el.getBoundingClientRect(),walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),range=document.createRange();let words=0;
   for(let node;(node=walker.nextNode());)for(const {0:word,index}of node.data.matchAll(/na(?= sua)|sua|órbita/g)){range.setStart(node,index);range.setEnd(node,index+word.length);const r=range.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);if(hit&&!hit.closest('button,a')&&r.left>=box.left&&r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1)words++;}
@@ -129,8 +129,8 @@ async function phoneFlow(page,{view,who='populated',onPage,refuse}){
  // The answer to an order comes later on a busy machine.
  const answered=async()=>{for(let n=0;n<40&&!await page.locator('.toast').count();n++){await page.waitForTimeout(50);await pause();}};
  const look=async (where,part)=>{
-  // The frame of the game was never fitted to 320 px: there only the screen itself is looked at.
-  if(page.viewportSize().width<360)part??='.strategy-command';
+  // The frame of the game was never fitted to 320 px: there only the screen itself is looked at, or the window over it.
+  if(page.viewportSize().width<360&&!await page.locator('dialog[open]').count())part??='.strategy-command';
   const inspect=async()=>{const r=await page.evaluate(inspectReach,{whole:true,pans,part}),lists=await page.evaluate(wrappedLists);return {...r,problems:r.problems.filter(p=>!/^text "(\d )?Stargraves? na sua órbita.*: (ellipsis|cut by .*strategy-orbit)$/.test(p)&&!(p.startsWith('option "')&&lists.wraps.some(name=>p.endsWith(` does not fit in ${name}`)))).concat(lists.cut)};};screens++;let r=await inspect();
   // The pages are measured again after a change; only what stays is a problem.
   for(let n=0;n<4&&[...r.problems,...r.small].some(p=>!known.has(p));n++){await page.waitForTimeout(n*80);await pause(200);r=await inspect();}
