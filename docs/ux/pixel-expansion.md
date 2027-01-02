@@ -50,7 +50,7 @@ npm test
 git diff --check
 ```
 
-Abrir `http://localhost:8030/#/universe`. `scripts/pixel_game_qa.cjs` e `scripts/pixel_command_qa.cjs` usam `PLAYWRIGHT_MODULE`, `CHROMIUM_PATH`, `STARZ_QA_STORAGE` (storageState privado de uma conta local de QA). O primeiro percorre todas as telas e gera a galeria; ambos são read-only em gameplay. `scripts/ux_first_session.cjs` cria uma conta isolada e executa ordens reais em localhost:8030.
+Abrir `http://localhost:8030/#/universe`. `scripts/pixel_game_qa.cjs` e `scripts/pixel_command_qa.cjs` usam `PLAYWRIGHT_MODULE`, `CHROMIUM_PATH`, `STARZ_QA_STORAGE` (storageState privado de uma conta local de QA). O primeiro percorre todas as telas e gera a galeria; ambos são read-only em gameplay. `tests/visual-qa/first-session.cjs` cria uma conta e executa ordens reais num servidor descartável.
 
 ## Limitações
 
