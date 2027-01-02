@@ -9,7 +9,7 @@ The source arrived as `starz-master-ui.png.png`; its original bytes and name wer
 | Element | Reference geometry / hierarchy | Implementation decision |
 |---|---|---|
 | Sidebar | x≈12–259; full-height framed column; logo and civilization above five groups | 248px sidebar, independent full-height grid area; shorter-height adaptation, sector dialog on mobile. |
-| Resource HUD | x≈273, bottom y≈110; one compact band, resource icon then name/value; selector and records/help at right | One selected-planet resource band. Six resource identities plus actual energy generation; rates/details remain in explicit disclosure. |
+| Resource HUD | x≈273, bottom y≈110; one compact band, resource icon then name/value; selector and records/help at right | One selected-planet resource band. Six resource identities plus free energy (generation less demand), with the word of a shortage; rates/details remain in explicit disclosure. |
 | Navigation | Pixel uppercase categories, readable item labels, inset cyan active frame | Existing destinations and active-state rules; group icons and a framed selected item. No new gameplay route. |
 | Main hierarchy | Breadcrumb near y≈143; title near y≈191; hero x≈295,y≈234 | Existing operations dialog becomes the breadcrumb action. Title, accent rule, hero and colony strip form one finite workspace. |
 | Hero | Approximately 1352×544; planet left, development right; modes at lower left | Same procedural component/adapter, no generator/camera/shader modifications. Host placement frames the real planet; no screenshot artwork in runtime. |
