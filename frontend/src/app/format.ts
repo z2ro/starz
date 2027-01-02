@@ -1,6 +1,8 @@
 import type { Catalog, Content, Hull, State } from '../types/game';
 
 export const fmt = (value: number | undefined, digits = 0) => Number(value ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: digits });
+/** A number with its word: 1 míssil, 2 mísseis. */
+export const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** API planetary temperatures are Kelvin; convert only at player-facing boundaries. */
 export function formatTemperatureKelvin(value:unknown):string {
   if(typeof value!=='number'||!Number.isFinite(value)||value<0)return 'Não informado';

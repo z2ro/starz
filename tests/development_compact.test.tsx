@@ -303,7 +303,7 @@ describe('a double click on an order outside the buildings sends one',()=>{
  const press=(name:string)=>()=>fireEvent.click(screen.getByRole('button',{name,hidden:true}));
  it.each<[string,()=>React.ReactNode,()=>void]>([
   ['a defense',DefenseView,press('Construir defesa')],['a repair',DefenseView,press('Confirmar reparo')],
-  ['the missiles',DefenseView,()=>{fireEvent.change(screen.getByLabelText('Planeta alvo'),{target:{value:'target'}});press('Confirmar lançamento de 1 mísseis')();}],
+  ['the missiles',DefenseView,()=>{fireEvent.change(screen.getByLabelText('Planeta alvo'),{target:{value:'target'}});press('Confirmar lançamento de 1 míssil')();}],
   ['the people',DevelopmentView,press('Acolher 10 habitantes')],['100 people',DevelopmentView,press('Acolher 100 habitantes')],['100 people after 10',DevelopmentView,()=>{press('Acolher 10 habitantes')();press('Acolher 100 habitantes')();}],
  ])('%s, also when the answer comes between both clicks; the next order goes after the rest',async(_,View,click)=>{
   for(const gap of [50,200,500,650]){
