@@ -329,11 +329,11 @@ class PersistentStore:
                 notice.created_at = utc(e.state.last_updated)
                 session.flush()
 
-    def allies(self, session, empire):
-        """The empires that are allied to this one at this moment."""
+    def related(self, session, empire, status):
+        """The empires that have this relation with this one at this moment."""
         rows = session.scalars(select(m.UniverseOrder.payload).where(
             m.UniverseOrder.universe_id == empire.universe_id, m.UniverseOrder.kind == 'diplomacy',
-            m.UniverseOrder.payload['parties'].contains([str(empire.id)]), m.UniverseOrder.payload['status'].astext == 'allied'))
+            m.UniverseOrder.payload['parties'].contains([str(empire.id)]), m.UniverseOrder.payload['status'].astext == status))
         return {UUID(party) for row in rows for party in row['parties']} - {empire.id}
 
     def tell_each(self, session, universe_id, now, lines):
@@ -385,7 +385,7 @@ class PersistentStore:
             end_war(self, session, empire, e, other)
         if (before['status'] == 'war') != (payload['status'] == 'war'):
             act, sides = 'war' if payload['status'] == 'war' else 'peace', ((empire, other), (other, empire))
-            friends = {side.id: self.allies(session, side) - {enemy.id} for side, enemy in sides}
+            friends = {side.id: self.related(session, side, 'allied') - {enemy.id} for side, enemy in sides}
             self.tell_each(session, empire.universe_id, e.state.last_updated, {
                 ally: wording.allied_act(act, [side.name for side, _ in sides if ally in friends[side.id]],
                                          next(enemy.name for side, enemy in sides if ally in friends[side.id]))

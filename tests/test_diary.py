@@ -121,7 +121,27 @@ class Allies(Diaries, lifecycle_fixtures.Universe):
         before = self.diaries(self.ana, self.caio, self.davi)
         self.extinguish(self.bia)
         self.store.tick()
-        self.assertEqual(self.since(before), [['O império de bia, seu aliado, foi extinto.'], [], []])
+        self.assertEqual(self.since(before), [
+            ['O império de bia, seu aliado, foi extinto.'],
+            ['O império de bia, com quem você estava em guerra, foi extinto. A guerra acabou.'], []])
+
+    def test_an_enemy_with_an_order_under_way_reads_once_that_the_war_is_over(self):
+        self.store.run(self.caio, self.enrich)
+        self.intent(self.bia, self.caio, 'war')
+        self.send(self.caio, 'RECON', self.home(self.bia), self.ships(self.caio, 'scout_hull'))
+        before = self.diaries(self.caio)
+        self.extinguish(self.bia)
+        self.store.tick()
+        lines = self.since(before)[0]
+        self.assertEqual(lines[0], 'O império de bia, com quem você estava em guerra, foi extinto. A guerra acabou.')
+        self.assertEqual((sum('guerra' in line for line in lines), sum('retorna à origem' in line for line in lines)), (1, 1), lines)
+
+    def test_an_enemy_that_made_peace_reads_nothing_of_the_extinction(self):
+        self.intent(self.bia, self.caio, 'war')
+        self.peace(self.bia, self.caio)
+        before = self.diaries(self.caio)
+        self.extinguish(self.bia)
+        self.assertEqual(self.since(before), [[]])
 
     def test_an_ally_that_cannot_be_brought_forward_stops_neither_a_war_nor_an_extinction(self):
         self.ally(self.davi, self.bia)
@@ -362,6 +382,7 @@ class Stargraves(Diaries, many_fixtures.Universe):
             row = session.get(m.StellarUnit, UUID(unit))
             row.payload = {**row.payload, 'hp': 1, 'shield': 0, 'subsystems': {**row.payload['subsystems'], 'shielding': 0}}
 
+            f'O império de {name}, com quem você estava em guerra, foi extinto. A guerra acabou.',
     def destroy(self, **extra):
         """Bia destroys the Stargrave of ana above her planet, and carla looks on."""
         a, b, unit, planet = self.besieged()
@@ -420,7 +441,9 @@ class Cores(Diaries, lifecycle_fixtures.Universe):
         self.act(store, a, unit, 'conquer')
         before = self.diaries(a, c, d)
         self.extinguish(b)
-        self.assertEqual(self.since(before), [[f'Conquista do núcleo em {place} encerrada, porque o império que tinha a custódia foi extinto.'], [], []])
+        self.assertEqual(self.since(before), [[
+            'O império de bia, com quem você estava em guerra, foi extinto. A guerra acabou.',
+            f'Conquista do núcleo em {place} encerrada, porque o império que tinha a custódia foi extinto.'], [], []])
         now[0] = self.act(store, a, unit, 'claim')['complete_at']
         store.tick()
         self.act(store, a, unit, 'offer', recipient_id=str(c))
