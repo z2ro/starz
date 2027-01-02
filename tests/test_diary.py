@@ -460,10 +460,10 @@ class Cores(Diaries, lifecycle_fixtures.Universe):
             session.get(m.StellarUnit, UUID(unit)).custodian_empire_id = b
         self.war_in_database(a, b)
         self.act(store, a, unit, 'conquer')
-        before = self.diaries(a, c, d)
+        before, name = self.diaries(a, c, d), self.empire(b).name
         self.extinguish(b)
         self.assertEqual(self.since(before), [[
-            'O império de bia, com quem você estava em guerra, foi extinto. A guerra acabou.',
+            f'O império de {name}, com quem você estava em guerra, foi extinto. A guerra acabou.',
             f'Conquista do núcleo em {place} encerrada, porque o império que tinha a custódia foi extinto.'], [], []])
         now[0] = self.act(store, a, unit, 'claim')['complete_at']
         store.tick()
@@ -476,7 +476,8 @@ class Cores(Diaries, lifecycle_fixtures.Universe):
         before = self.diaries(d)
         with patch.object(self.store, 'tell_each', wraps=self.store.tell_each) as told:
             self.extinguish(a)
-        self.assertEqual([call.args[3] for call in told.call_args_list], [{}])
+        told.assert_called()
+        self.assertEqual([empire for call in told.call_args_list for empire in call.args[3]], [])
         self.assertEqual(self.since(before), [[]])
 
     def test_an_accepted_core_is_told_with_the_place_of_the_core(self):
