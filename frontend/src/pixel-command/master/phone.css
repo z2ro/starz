@@ -7,7 +7,7 @@
 }
 /* The shell between a tablet and a small laptop: short names, and two rows of stocks where one is too narrow. */
 @media(min-width:701px) and (max-width:1180px) and (min-height:501px){
- .master-ui .resource-hud .px-resources{grid-template-columns:repeat(7,minmax(0,1fr))}
+ .master-ui .resource-hud .px-resources{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(max-content,1fr)}
  .master-ui .resource-indicator{padding:0 4px;gap:5px}
  .master-ui .resource-indicator>.px-icon{width:20px;height:20px}
  .master-ui .resource-indicator span{font-size:12px}
@@ -211,7 +211,7 @@
  .master-ui .strategy-planet-picker{order:-1;width:30%;min-width:150px;height:44px}
  .master-ui .strategy-planet-picker>span{display:none}
  .master-ui .px-header-actions{gap:6px}
- .master-ui .resource-hud .px-resources{grid-template-columns:repeat(7,minmax(0,1fr));gap:0;height:36px;align-items:center}
+ .master-ui .resource-hud .px-resources{grid-template-columns:repeat(6,minmax(0,1fr)) minmax(max-content,1fr);gap:0;height:36px;align-items:center}
  .master-ui .resource-indicator,.master-ui .resource-energy{grid-column:auto;height:34px;padding:0 4px;gap:4px}
  .master-ui .resource-indicator>.px-icon,.master-ui .resource-energy>.px-icon{width:18px;height:18px}
  .master-ui .resource-energy>div{display:block}
@@ -377,5 +377,14 @@
 @media(max-height:500px){
  .master-ui .ship-comparison :is(th,td){padding-block:3px}
 }
-/* On the narrowest phones the icon stands for the word "Energia": its number would lie over the link beside it. */
-@media(max-width:350px){.master-ui .resource-energy .resource-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* On the narrowest phones the icon stands for the name of the energy; the word of a shortage stays. */
+@media(max-width:350px){.master-ui .resource-energy:not([data-short]) .resource-name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+/* On an upright phone the energy and the link beside it share one row: the link takes at most 45% of it, in two lines where it needs them. */
+@media(max-width:559px),(max-width:700px) and (min-height:501px){
+ .master-ui .resource-hud .hud-details{max-width:45%;padding:0;line-height:12px;white-space:normal}
+ .master-ui .resource-energy>div{gap:6px}
+}
+/* On a small phone on its side the icons stand for the names, but the word of a shortage stays over its number. */
+@media(min-width:560px) and (max-width:760px) and (max-height:500px){
+ .master-ui .resource-energy[data-short] .resource-name{position:static;clip-path:none;width:auto;height:auto;font-size:10px;line-height:1}
+}
