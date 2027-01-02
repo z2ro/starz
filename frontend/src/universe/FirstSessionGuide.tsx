@@ -21,7 +21,9 @@ export function useGuide(state:State,empireId?:string,protectedUntil?:number|nul
 }
 export function FirstSessionGuide({state,catalog,guide,protectedUntil,manual,onClose}:{state:State;catalog:Catalog;guide:ReturnType<typeof useGuide>;protectedUntil?:number|null;manual?:ReactNode;onClose:()=>void}){
  const {current,done,skipped,finished,choose}=guide,waiting=!!current&&guideAdvice(catalog,state,current,serverNow(state)).until!==undefined,now=useServerNow(state,waiting),advice=current&&guideAdvice(catalog,state,current,now);
- const turned=useRef(-Infinity);
+ const turned=useRef(-Infinity),record=new Set(state.first_session??[]);
+ // A step that was skipped and done afterwards is done.
+ const passed=(s:typeof GUIDE_STEPS[number])=>skipped.includes(s.id)&&![...(s.builds??[]),...(s.order?[s.order]:[])].every(part=>record.has(part));
  // A link to the screen that is already open changes no address, so the dialog closes by itself.
  const next=finished?nextOfBase(catalog,state,now):undefined;
  const go=(path:string,name:string,className:string)=><Link className={className} to={path} onClick={onClose}>{name}</Link>;
@@ -34,6 +36,6 @@ export function FirstSessionGuide({state,catalog,guide,protectedUntil,manual,onC
   {!current&&<div className="ux-guide-body" data-page-title="No longo prazo"><p>Funde colônias e faça alianças ou guerras com outros jogadores. A maior obra do jogo é a Stargrave: uma nave de guerra construída em torno de uma estrela.</p>
    <div className="ux-guide-actions">{go(next?.path??'/development?building=processor',next?.cta??'Ver o Processador','button')}<button onClick={onClose}>Continuar jogando</button></div></div>}
   {!current&&manual}
-  {(current||finished)&&<section className="ux-guide-steps" data-page-title="Etapas do guia"><h3>Etapas do guia</h3><ol>{GUIDE_STEPS.map(s=><li key={s.id} data-done={done.has(s.id)} aria-current={s===current?'step':undefined}>{go(s.path,`${skipped.includes(s.id)?'':done.has(s.id)?'✓ ':''}${s.title}${skipped.includes(s.id)?' (pulada)':''}`,'action-link')}</li>)}</ol></section>}
+  {(current||finished)&&<section className="ux-guide-steps" data-page-title="Etapas do guia"><h3>Etapas do guia</h3><ol>{GUIDE_STEPS.map(s=><li key={s.id} data-done={done.has(s.id)} aria-current={s===current?'step':undefined}>{go(s.path,`${passed(s)?'':done.has(s.id)?'✓ ':''}${s.title}${passed(s)?' (pulada)':''}`,'action-link')}</li>)}</ol></section>}
  </ContentPages></section>;
 }
