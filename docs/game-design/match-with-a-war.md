@@ -1,6 +1,6 @@
 # Partida com guerra, até a luta da Stargrave
 
-Quatro contas jogadas por um programa, só pela API pública, em 01/01/2027. O servidor é o de `f5bc474`. Continua o registro de [accelerated-match.md](accelerated-match.md).
+Quatro contas jogadas por um programa, só pela API pública, em 01/01/2027. O servidor é o de `f5bc474`. Continua o registro de [accelerated-match.md](accelerated-match.md). O registro seguinte é a [aceitação final](final-acceptance.md).
 
 ```bash
 scripts/playtest/run.sh   # a 1500×, de um banco vazio até a paz depois da luta (39 min); sai com 0 só se a Stargrave atacou e foi atacada

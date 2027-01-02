@@ -12,6 +12,8 @@ Esta matriz relaciona os critérios aprovados [D07 T01–T16](../game-design/com
 
 Os 34 cenários que passaram de PARTIAL a PASS nesta data têm evidência dos aliases AG, AS, AB, CI, SB e SG, executada em 31/12/2026 com PostgreSQL 17. T33 e T59 foram dispensados por decisão de 31/12/2026. As demais linhas conservam a evidência anterior.
 
+O jogo terminado foi jogado em sete partes em 1 e 2 de janeiro de 2027: [aceitação final](../game-design/final-acceptance.md). Esse registro não muda o estado de nenhuma linha desta matriz.
+
 ## Significado dos estados e limites
 
 - **PASS:** um teste identificado e executado comprova diretamente o comportamento delimitado, na revisão de código daquela execução. Não significa aprovação de todo o subsistema, de todos os modos de falha ou da versão final atual.
